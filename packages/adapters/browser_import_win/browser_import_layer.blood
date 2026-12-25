@@ -1,0 +1,189 @@
+namespace artery.browser_import_win
+
+priv fn read_cell_str(rows: bsqlite.RowSet, row: u64, col: u64) -> str {
+    let .Some(v) = rows.cell(row, col) else { return "" }
+    match v.as_str() {
+        .Some(s) => s,
+        .None => "",
+    }
+}
+
+priv fn read_cell_i64(rows: bsqlite.RowSet, row: u64, col: u64) -> i64 {
+    let .Some(v) = rows.cell(row, col) else { return 0 }
+    v.as_i64() ?? 0
+}
+
+priv fn read_bookmarks_from_dir(profile_dir: str) -> Vec<artery.importer.ParsedBookmark> needs { std.sys.Fs } fails { artery.core.ImportError } {
+    let path = std.path.join(profile_dir, "Bookmarks")
+    if !file_exists(path) {
+        return []
+    }
+    let json = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => fail .Failed { reason: "Failed to read Bookmarks file." },
+        std.Malformed { .. } => fail .Failed { reason: "Bookmarks file is not valid UTF-8." },
+    }
+    artery.importer.dedup_bookmarks(artery.importer.parse_chrome_bookmarks_json(json))
+}
+
+/// Counts importable bookmarks and `http(s)` history URLs without mutating stores.
+pub fn preview_profile_paths(
+    profile_dir: str,
+    profile_id: str,
+    temp_dir: str,
+) -> artery.core.ImportPreview needs { std.sys.Fs, std.sys.Clock } fails { artery.core.ImportError } {
+    if !file_exists(profile_dir) {
+        fail .NotFound
+    }
+    let bookmarks = read_bookmarks_from_dir(profile_dir)?
+    let bm_len = bookmarks.len()
+    let bookmarks_count: u32 = if bm_len > 4_294_967_295 { 4_294_967_295 } else { bm_len.to_u32() }
+    let history_count: u32 = 0
+    if file_exists(std.path.join(profile_dir, "History")) {
+        let tmp_db = try {
+            copy_history_bundle(profile_dir, temp_dir)?
+        } catch {
+            e => fail .Failed { reason: "History copy failed: $e" },
+        }
+        defer cleanup_history_bundle(tmp_db)
+        let db = try {
+            bsqlite.Database.open(tmp_db)?
+        } catch {
+            e => fail .Failed { reason: bsqlite.error_text(e) },
+        }
+        defer bsqlite.Database.close(move db)
+        let rows = try {
+            db.query("SELECT url FROM urls")?
+        } catch {
+            e => fail .Failed { reason: bsqlite.error_text(e) },
+        }
+        for i in 0..rows.len() {
+            if artery.importer.is_importable_url(read_cell_str(rows, i, 0)) {
+                history_count += 1
+            }
+        }
+    }
+    artery.core.ImportPreview {
+        profile_id: profile_id.clone(),
+        bookmarks_count,
+        history_count,
+    }
+}
+
+/// Imports bookmarks and history from `profile_dir` into the injected stores.
+pub fn import_profile_paths(
+    profile_dir: str,
+    temp_dir: str,
+    include_bookmarks: bool,
+    include_history: bool,
+) -> artery.core.ImportReport needs { artery.core.BookmarkStore, artery.core.HistoryStore, std.sys.Fs, std.sys.Clock } fails { artery.core.ImportError } {
+    if !file_exists(profile_dir) {
+        fail .NotFound
+    }
+    let bookmarks_added: u32 = 0
+    let history_added: u32 = 0
+    let skipped: u32 = 0
+    let failed_msg: str = ""
+
+    if include_bookmarks {
+        let items = read_bookmarks_from_dir(profile_dir)?
+        for item in items {
+            let exists = try {
+                artery.core.BookmarkStore.contains(item.url)?
+            } catch {
+                artery.core.StoreError.Unavailable | artery.core.StoreError.Failed { .. } => false,
+            }
+            if exists {
+                skipped += 1
+                continue
+            }
+            let ok = try {
+                artery.core.BookmarkStore.add(item.url, item.title, item.folder)?
+                true
+            } catch {
+                artery.core.StoreError.Unavailable | artery.core.StoreError.Failed { .. } => false,
+            }
+            if ok {
+                bookmarks_added += 1
+            } else if failed_msg.is_empty() {
+                failed_msg = "Failed to save one or more bookmarks."
+            }
+        }
+    }
+
+    if include_history && file_exists(std.path.join(profile_dir, "History")) {
+        let tmp_db = try {
+            copy_history_bundle(profile_dir, temp_dir)?
+        } catch {
+            e => fail .Failed { reason: "History copy failed: $e" },
+        }
+        defer cleanup_history_bundle(tmp_db)
+        let db = try {
+            bsqlite.Database.open(tmp_db)?
+        } catch {
+            e => fail .Failed { reason: bsqlite.error_text(e) },
+        }
+        defer bsqlite.Database.close(move db)
+        let rows = try {
+            db.query("SELECT url, title, last_visit_time FROM urls ORDER BY last_visit_time ASC")?
+        } catch {
+            e => fail .Failed { reason: bsqlite.error_text(e) },
+        }
+        for i in 0..rows.len() {
+            let url = read_cell_str(rows, i, 0).trim()
+            if !artery.importer.is_importable_url(url) {
+                skipped += 1
+                continue
+            }
+            let title = read_cell_str(rows, i, 1)
+            let _ = artery.importer.webkit_us_to_unix_ms(read_cell_i64(rows, i, 2))
+            let ok = try {
+                artery.core.HistoryStore.record_visit(url, title)?
+                true
+            } catch {
+                artery.core.StoreError.Unavailable | artery.core.StoreError.Failed { .. } => false,
+            }
+            if ok {
+                history_added += 1
+            } else if failed_msg.is_empty() {
+                failed_msg = "Failed to save one or more history visits."
+            }
+        }
+    }
+
+    artery.core.ImportReport {
+        bookmarks_added,
+        history_added,
+        skipped,
+        failed_msg,
+    }
+}
+
+/// Windows Chrome/Edge adapter implementing `artery.core.LocalImporterPort`.
+pub layer LocalImporter.Windows(
+    local_app_data: str,
+    temp_dir: str,
+): artery.core.LocalImporterPort needs { artery.core.BookmarkStore, artery.core.HistoryStore, std.sys.Fs, std.sys.Clock } {
+    fn detect_profiles() -> Vec<artery.core.DetectedProfile> fails { artery.core.ImportError } {
+        detect_in_localappdata(local_app_data)
+    }
+
+    fn preview(profile_id: str) -> artery.core.ImportPreview fails { artery.core.ImportError } {
+        let .Some(dir) = resolve_profile_dir(local_app_data, profile_id) else {
+            fail .NotFound
+        }
+        preview_profile_paths(dir, profile_id, temp_dir)?
+    }
+
+    fn import_profile(
+        profile_id: str,
+        include_bookmarks: bool,
+        include_history: bool,
+    ) -> artery.core.ImportReport fails { artery.core.ImportError } {
+        let .Some(dir) = resolve_profile_dir(local_app_data, profile_id) else {
+            fail .NotFound
+        }
+        import_profile_paths(dir, temp_dir, include_bookmarks, include_history)?
+    }
+}

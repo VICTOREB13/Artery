@@ -10,6 +10,8 @@ Workspace {
         "packages/features/chrome_ui",
         "packages/features/tabs",
         "packages/adapters/webview2_win",
+        "packages/adapters/store_sqlite",
+        "packages/adapters/browser_import_win",
         "packages/app",
     ]
 }

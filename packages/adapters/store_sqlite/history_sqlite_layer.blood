@@ -1,0 +1,112 @@
+namespace artery.store_sqlite
+
+priv fn to_ascii_lower(s: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(s.len())
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b >= 'A' && b <= 'Z' {
+            out.push_byte(b + 32)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    try { out.to_str()? } catch { std.Malformed { .. } => s.clone() }
+}
+
+priv fn collect_history(rows: bsqlite.RowSet) -> Vec<artery.core.HistoryEntry> {
+    let out: Vec<artery.core.HistoryEntry> = Vec.with_capacity<artery.core.HistoryEntry>(rows.len())
+    for i in 0..rows.len() {
+        out.push(artery.core.HistoryEntry {
+            url: cell_str(rows, i, 0),
+            title: cell_str(rows, i, 1),
+            visit_count: cell_u32(rows, i, 2),
+            last_visited_ms: cell_u64(rows, i, 3),
+        })
+    }
+    out
+}
+
+/// Persistent `HistoryStore` adapter backed by `bsqlite` in WAL mode.
+pub layer HistoryStore.Sqlite(db_path: str): artery.core.HistoryStore needs { std.sys.Fs, std.sys.Clock } {
+    fn record_visit(url: str, title: str) -> () fails { artery.core.StoreError } {
+        let clean_url = url.trim()
+        if clean_url.is_empty() {
+            return
+        }
+        let db = open_db(db_path)?
+        defer bsqlite.Database.close(move db)
+        let now = now_unix_ms()
+        let sql = "INSERT INTO history (url, title, visit_count, last_visited_ms) VALUES (?, ?, 1, ?) ON CONFLICT(url) DO UPDATE SET title = CASE WHEN excluded.title = '' THEN history.title ELSE excluded.title END, visit_count = history.visit_count + 1, last_visited_ms = excluded.last_visited_ms"
+        let params: [bsqlite.OwnedVal; 3] = [
+            bsqlite.OwnedVal.text(clean_url),
+            bsqlite.OwnedVal.text(title),
+            bsqlite.OwnedVal.Int(now),
+        ]
+        try {
+            let _ = db.exec_params(sql, params)?
+        } catch {
+            e => fail map_bsqlite_err(e),
+        }
+    }
+
+    fn recent(limit: u32) -> Vec<artery.core.HistoryEntry> fails { artery.core.StoreError } {
+        if limit == 0 {
+            return []
+        }
+        let db = open_db(db_path)?
+        defer bsqlite.Database.close(move db)
+        let sql = "SELECT url, title, visit_count, last_visited_ms FROM history ORDER BY last_visited_ms DESC, url ASC LIMIT ?"
+        let params: [bsqlite.OwnedVal; 1] = [bsqlite.OwnedVal.Int(limit.to_i64())]
+        let rows = try {
+            db.query_params(sql, params)?
+        } catch {
+            e => fail map_bsqlite_err(e),
+        }
+        collect_history(rows)
+    }
+
+    fn search(query: str, limit: u32) -> Vec<artery.core.HistoryEntry> fails { artery.core.StoreError } {
+        if limit == 0 {
+            return []
+        }
+        let trimmed = query.trim()
+        if trimmed.is_empty() {
+            let db = open_db(db_path)?
+            defer bsqlite.Database.close(move db)
+            let sql = "SELECT url, title, visit_count, last_visited_ms FROM history ORDER BY last_visited_ms DESC, url ASC LIMIT ?"
+            let params: [bsqlite.OwnedVal; 1] = [bsqlite.OwnedVal.Int(limit.to_i64())]
+            let rows = try {
+                db.query_params(sql, params)?
+            } catch {
+                e => fail map_bsqlite_err(e),
+            }
+            return collect_history(rows)
+        }
+        let db = open_db(db_path)?
+        defer bsqlite.Database.close(move db)
+        let lower = to_ascii_lower(trimmed)
+        let pattern = "%$lower%"
+        let sql = "SELECT url, title, visit_count, last_visited_ms FROM history WHERE LOWER(url) LIKE ? OR LOWER(title) LIKE ? ORDER BY last_visited_ms DESC, url ASC LIMIT ?"
+        let params: [bsqlite.OwnedVal; 3] = [
+            bsqlite.OwnedVal.text(pattern),
+            bsqlite.OwnedVal.text(pattern),
+            bsqlite.OwnedVal.Int(limit.to_i64()),
+        ]
+        let rows = try {
+            db.query_params(sql, params)?
+        } catch {
+            e => fail map_bsqlite_err(e),
+        }
+        collect_history(rows)
+    }
+
+    fn clear() -> () fails { artery.core.StoreError } {
+        let db = open_db(db_path)?
+        defer bsqlite.Database.close(move db)
+        try {
+            let _ = db.exec("DELETE FROM history")?
+        } catch {
+            e => fail map_bsqlite_err(e),
+        }
+    }
+}

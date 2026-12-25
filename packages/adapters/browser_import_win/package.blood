@@ -1,0 +1,10 @@
+Package {
+    name: "artery.browser_import_win"
+    caps: [.Clock, .Env, .Fs, .Stdio]
+    test_caps: [.Env]
+    deps: [
+        Dep { name: "artery.core", source: .Path { path: "../../core" } }
+        Dep { name: "artery.importer", source: .Path { path: "../../features/importer" } }
+        Dep { name: "bsqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
+    ]
+}

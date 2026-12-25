@@ -1,0 +1,84 @@
+namespace artery.store_sqlite
+
+/// Converts a `bsqlite.Error` into the domain `artery.core.StoreError`.
+pub fn map_bsqlite_err(e: bsqlite.Error) -> artery.core.StoreError {
+    .Failed { reason: bsqlite.error_text(e) }
+}
+
+/// Returns current wall-clock time in nanoseconds since the Unix epoch.
+pub fn now_unix_ns() -> i64 needs { std.sys.Clock } {
+    std.sys.Clock.wall().ns
+}
+
+/// Returns current wall-clock time in milliseconds since the Unix epoch.
+pub fn now_unix_ms() -> i64 needs { std.sys.Clock } {
+    let ns = now_unix_ns()
+    if ns <= 0 { 0 } else { ns / 1_000_000 }
+}
+
+/// Enables WAL mode and creates the core persistence tables if missing.
+pub fn init_schema(mut db: bsqlite.Database) -> () needs { std.sys.Fs } fails { artery.core.StoreError } {
+    try {
+        let _ = db.exec("PRAGMA journal_mode=WAL")?
+        let _ = db.exec(
+            "CREATE TABLE IF NOT EXISTS history (url TEXT PRIMARY KEY, title TEXT NOT NULL, visit_count INTEGER NOT NULL, last_visited_ms INTEGER NOT NULL)"
+        )?
+        let _ = db.exec(
+            "CREATE TABLE IF NOT EXISTS bookmarks (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL UNIQUE, title TEXT NOT NULL, folder TEXT NOT NULL, created_ms INTEGER NOT NULL)"
+        )?
+        let _ = db.exec(
+            "CREATE TABLE IF NOT EXISTS workspaces (id INTEGER PRIMARY KEY, name TEXT NOT NULL, active_tab_id INTEGER NOT NULL)"
+        )?
+        let _ = db.exec(
+            "CREATE TABLE IF NOT EXISTS tabs (id INTEGER PRIMARY KEY, workspace_id INTEGER NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, pinned INTEGER NOT NULL)"
+        )?
+    } catch {
+        e => fail map_bsqlite_err(e),
+    }
+}
+
+/// Opens (creating if missing) the SQLite store database at `db_path` in WAL mode.
+pub fn open_db(db_path: str) -> bsqlite.Database needs { std.sys.Fs, std.sys.Clock } fails { artery.core.StoreError } {
+    let db = try {
+        bsqlite.Database.open_rw(db_path)?
+    } catch {
+        e => fail map_bsqlite_err(e),
+    }
+    errdefer bsqlite.Database.close(move db)
+    db.set_clock_wall_ns(now_unix_ns())
+    init_schema(mut db)?
+    db
+}
+
+/// Reads a `TEXT` cell as `str`, defaulting to `""`.
+pub fn cell_str(rows: bsqlite.RowSet, row: u64, col: u64) -> str {
+    let .Some(v) = rows.cell(row, col) else { return "" }
+    match v.as_str() {
+        .Some(s) => s,
+        .None => "",
+    }
+}
+
+/// Reads an `INTEGER` cell as `i64`, defaulting to `0`.
+pub fn cell_i64(rows: bsqlite.RowSet, row: u64, col: u64) -> i64 {
+    let .Some(v) = rows.cell(row, col) else { return 0 }
+    v.as_i64() ?? 0
+}
+
+/// Reads a non-negative `INTEGER` cell as `u64`, clamping negatives to `0`.
+pub fn cell_u64(rows: bsqlite.RowSet, row: u64, col: u64) -> u64 {
+    let n = cell_i64(rows, row, col)
+    if n <= 0 { 0 } else { n.to_u64() }
+}
+
+/// Reads a non-negative `INTEGER` cell as `u32`, clamping negatives to `0`.
+pub fn cell_u32(rows: bsqlite.RowSet, row: u64, col: u64) -> u32 {
+    let n = cell_i64(rows, row, col)
+    if n <= 0 {
+        0
+    } else if n > 4_294_967_295 {
+        4_294_967_295
+    } else {
+        n.to_u32()
+    }
+}

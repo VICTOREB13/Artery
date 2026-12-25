@@ -1,0 +1,70 @@
+namespace artery.store_sqlite
+
+/// Persistent `BookmarkStore` adapter backed by `bsqlite` in WAL mode.
+pub layer BookmarkStore.Sqlite(db_path: str): artery.core.BookmarkStore needs { std.sys.Fs, std.sys.Clock } {
+    fn add(url: str, title: str, folder: str) -> () fails { artery.core.StoreError } {
+        let clean_url = url.trim()
+        if clean_url.is_empty() {
+            return
+        }
+        let db = open_db(db_path)?
+        defer bsqlite.Database.close(move db)
+        let now = now_unix_ms()
+        let sql = "INSERT INTO bookmarks (url, title, folder, created_ms) VALUES (?, ?, ?, ?) ON CONFLICT(url) DO UPDATE SET title = excluded.title, folder = excluded.folder"
+        let params: [bsqlite.OwnedVal; 4] = [
+            bsqlite.OwnedVal.text(clean_url),
+            bsqlite.OwnedVal.text(title),
+            bsqlite.OwnedVal.text(folder),
+            bsqlite.OwnedVal.Int(now),
+        ]
+        try {
+            let _ = db.exec_params(sql, params)?
+        } catch {
+            e => fail map_bsqlite_err(e),
+        }
+    }
+
+    fn remove(url: str) -> () fails { artery.core.StoreError } {
+        let db = open_db(db_path)?
+        defer bsqlite.Database.close(move db)
+        let params: [bsqlite.OwnedVal; 1] = [bsqlite.OwnedVal.text(url.trim())]
+        try {
+            let _ = db.exec_params("DELETE FROM bookmarks WHERE url = ?", params)?
+        } catch {
+            e => fail map_bsqlite_err(e),
+        }
+    }
+
+    fn list() -> Vec<artery.core.BookmarkEntry> fails { artery.core.StoreError } {
+        let db = open_db(db_path)?
+        defer bsqlite.Database.close(move db)
+        let rows = try {
+            db.query("SELECT id, url, title, folder, created_ms FROM bookmarks ORDER BY id ASC")?
+        } catch {
+            e => fail map_bsqlite_err(e),
+        }
+        let out: Vec<artery.core.BookmarkEntry> = Vec.with_capacity<artery.core.BookmarkEntry>(rows.len())
+        for i in 0..rows.len() {
+            out.push(artery.core.BookmarkEntry {
+                id: cell_u64(rows, i, 0),
+                url: cell_str(rows, i, 1),
+                title: cell_str(rows, i, 2),
+                folder: cell_str(rows, i, 3),
+                created_ms: cell_u64(rows, i, 4),
+            })
+        }
+        out
+    }
+
+    fn contains(url: str) -> bool fails { artery.core.StoreError } {
+        let db = open_db(db_path)?
+        defer bsqlite.Database.close(move db)
+        let params: [bsqlite.OwnedVal; 1] = [bsqlite.OwnedVal.text(url.trim())]
+        let rows = try {
+            db.query_params("SELECT 1 FROM bookmarks WHERE url = ? LIMIT 1", params)?
+        } catch {
+            e => fail map_bsqlite_err(e),
+        }
+        !rows.is_empty()
+    }
+}
