@@ -2,6 +2,8 @@
 #include <string.h>
 
 ArteryWv2State g_wv2 = {
+    .eco_profile = 1u,
+    .tracker_blocking = 1u,
     .evt_lock = SRWLOCK_INIT
 };
 

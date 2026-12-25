@@ -24,6 +24,20 @@ pub enum ThemeId {
     HemoNight
 }
 
+/// Memory usage profile controlling WebView2 flags and tab sleep intervals.
+@derive(Copy, Eq, Show)
+pub enum MemoryProfile {
+    Eco
+    Balanced
+}
+
+/// Active WebView2 runtime source detected at startup.
+@derive(Copy, Eq, Show)
+pub enum RuntimeMode {
+    Standalone
+    SystemEvergreen
+}
+
 priv fn clamp_nonneg(v: f32) -> f32 {
     if v > 0.0 { v } else { 0.0 }
 }
@@ -69,6 +83,12 @@ pub service WebEngine {
     fn create_tab(tab_id: u64) -> ()
     fn select_tab(tab_id: u64) -> ()
     fn close_tab(tab_id: u64) -> ()
+    fn suspend_tab(tab_id: u64) -> ()
+    fn resume_tab(tab_id: u64) -> ()
+    fn trim_memory() -> ()
+    fn set_tracker_blocking(enabled: bool) -> ()
+    fn blocked_requests_count() -> u64
+    fn runtime_mode() -> RuntimeMode
 }
 
 /// Hexagonal port for browser chrome state rendering.

@@ -17,6 +17,12 @@ priv layer WebEngine.Memory(eng: view Shared<Mutex<FakeEngineState>>): artery.co
     fn create_tab(tab_id: u64) -> () { eng.with_mutex { e => e.created.push(tab_id) } }
     fn select_tab(tab_id: u64) -> () { eng.with_mutex { e => e.selected.push(tab_id) } }
     fn close_tab(tab_id: u64) -> () { eng.with_mutex { e => e.closed.push(tab_id) } }
+    fn suspend_tab(_tab_id: u64) -> () { () }
+    fn resume_tab(_tab_id: u64) -> () { () }
+    fn trim_memory() -> () { () }
+    fn set_tracker_blocking(_enabled: bool) -> () { () }
+    fn blocked_requests_count() -> u64 { 0u64 }
+    fn runtime_mode() -> artery.core.RuntimeMode { .SystemEvergreen }
 }
 
 // Boundary / Contract

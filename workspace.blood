@@ -10,6 +10,7 @@ Workspace {
         "packages/features/chrome_ui",
         "packages/features/tabs",
         "packages/features/releases",
+        "packages/features/memory_guard",
         "packages/adapters/webview2_win",
         "packages/adapters/store_sqlite",
         "packages/adapters/browser_import_win",

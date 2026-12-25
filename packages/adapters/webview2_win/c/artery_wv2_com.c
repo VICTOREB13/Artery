@@ -180,6 +180,7 @@ void artery_wv2_com_remove_tab_handlers(ArteryWv2Tab *tab) {
         REM_TOK(ICoreWebView2_remove_SourceChanged, tab->webview, tab->tok_source_changed, tab->has_tok_source_changed);
         REM_TOK(ICoreWebView2_remove_DocumentTitleChanged, tab->webview, tab->tok_title_changed, tab->has_tok_title_changed);
         REM_TOK(ICoreWebView2_remove_HistoryChanged, tab->webview, tab->tok_history_changed, tab->has_tok_history_changed);
+        artery_wv2_detach_tracker_filter(tab);
     }
     if (tab->controller) REM_TOK(ICoreWebView2Controller_remove_AcceleratorKeyPressed, tab->controller, tab->tok_accel, tab->has_tok_accel);
 }
@@ -209,6 +210,8 @@ static HRESULT STDMETHODCALLTYPE ctrl_invoke(
     tab->webview = webview;
     g_wv2.last_hr = S_OK;
     register_tab_handlers(tab, &g_tab_h[ctx.slot], ctx);
+    artery_wv2_attach_tracker_filter(tab, ctx.slot, ctx.tab_gen, ctx.env_gen);
+    artery_wv2_apply_memory_target(webview, is_active_slot(ctx.slot) ? 0u : 1u);
     artery_wv2_apply_tab_bounds_visibility(tab, is_active_slot(ctx.slot));
     artery_wv2_flush_tab_pending_url(tab);
     artery_wv2_push_event(ARTERY_WV2_EVT_READY, 0u, NULL, 0u);
@@ -262,7 +265,9 @@ HRESULT artery_wv2_com_create_controller(uint32_t slot_idx) {
 }
 
 HRESULT artery_wv2_com_start_env(PCWSTR user_data_folder, uint32_t env_gen) {
+    WCHAR rt_dir[1024];
+    uint32_t found = artery_wv2_detect_runtime_dir(rt_dir, 1024u);
     g_env_h.iface.lpVtbl = &k_env_vtbl;
     g_env_h.ctx = env_gen;
-    return g_wv2.create_env_fn(NULL, user_data_folder, NULL, &g_env_h.iface);
+    return g_wv2.create_env_fn(found ? rt_dir : NULL, user_data_folder, artery_wv2_env_options(), &g_env_h.iface);
 }

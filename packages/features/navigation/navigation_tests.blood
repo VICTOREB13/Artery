@@ -43,6 +43,12 @@ priv layer WebEngine.Memory(eng: view Shared<Mutex<FakeEngineState>>): artery.co
     fn create_tab(_tab_id: u64) -> () { () }
     fn select_tab(_tab_id: u64) -> () { () }
     fn close_tab(_tab_id: u64) -> () { () }
+    fn suspend_tab(_tab_id: u64) -> () { () }
+    fn resume_tab(_tab_id: u64) -> () { () }
+    fn trim_memory() -> () { () }
+    fn set_tracker_blocking(_enabled: bool) -> () { () }
+    fn blocked_requests_count() -> u64 { 0u64 }
+    fn runtime_mode() -> artery.core.RuntimeMode { .SystemEvergreen }
 }
 
 priv layer BrowserChrome.Memory(chrome: view Shared<Mutex<FakeChromeState>>): artery.core.BrowserChrome {

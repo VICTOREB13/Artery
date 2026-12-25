@@ -1,0 +1,119 @@
+namespace artery.memory_guard
+
+// Boundary / Contract
+
+test "MemoryGuardState.new defaults to Eco, tracker blocking on, SystemEvergreen" {
+    let state = MemoryGuardState.new()
+    assert state.profile == .Eco
+    assert state.block_trackers
+    assert state.tabs.is_empty()
+    assert state.last_trim_tick == 0u64
+    assert state.suspended_count == 0u64
+    assert state.blocked_count == 0u64
+    assert state.runtime_mode == .SystemEvergreen
+}
+
+test "extract_url_host strips scheme, userinfo, port, path, query, fragment, trailing dot" {
+    assert extract_url_host("https://Sub.DoubleClick.NET:443/ad?x=1#top") == "sub.doubleclick.net"
+    assert extract_url_host("http://user:pass@Example.COM:8080/path") == "example.com"
+    assert extract_url_host("HTTPS://WWW.GOOGLE-ANALYTICS.COM./collect") == "www.google-analytics.com"
+    assert extract_url_host("github.com/org/repo") == "github.com"
+    assert extract_url_host("") == ""
+    assert extract_url_host("https:///empty-host") == ""
+}
+
+// Business Happy Path
+
+test "collect_tabs_to_suspend enforces Eco vs Balanced and pinned thresholds" {
+    let eco = MemoryGuardState.new()
+    note_tab_active(mut eco, 1u64, false, 0u64)
+    note_tab_active(mut eco, 2u64, false, 0u64)
+    note_tab_active(mut eco, 3u64, true, 0u64)
+    let first = collect_tabs_to_suspend(mut eco, 1u64, ECO_IDLE_TICKS - 1u64)
+    assert first.is_empty() && eco.suspended_count == 0u64
+    let second = collect_tabs_to_suspend(mut eco, 1u64, ECO_IDLE_TICKS)
+    assert second == [2u64] && eco.suspended_count == 1u64
+    let third = collect_tabs_to_suspend(mut eco, 1u64, ECO_PINNED_IDLE_TICKS)
+    assert third == [3u64] && eco.suspended_count == 2u64
+
+    let bal = MemoryGuardState.new()
+    bal.profile = .Balanced
+    note_tab_active(mut bal, 1u64, false, 0u64)
+    note_tab_active(mut bal, 2u64, false, 0u64)
+    note_tab_active(mut bal, 3u64, true, 0u64)
+    assert collect_tabs_to_suspend(mut bal, 1u64, ECO_IDLE_TICKS).is_empty()
+    assert collect_tabs_to_suspend(mut bal, 1u64, BALANCED_IDLE_TICKS) == [2u64]
+    assert collect_tabs_to_suspend(mut bal, 1u64, BALANCED_PINNED_IDLE_TICKS - 1u64).is_empty()
+    assert collect_tabs_to_suspend(mut bal, 1u64, BALANCED_PINNED_IDLE_TICKS) == [3u64]
+    assert bal.suspended_count == 2u64
+}
+
+test "note_tab_active wakes suspended tab and note_tab_closed refreshes count" {
+    let state = MemoryGuardState.new()
+    note_tab_active(mut state, 1u64, false, 0u64)
+    note_tab_active(mut state, 2u64, false, 0u64)
+    note_tab_active(mut state, 3u64, false, 0u64)
+    assert collect_tabs_to_suspend(mut state, 1u64, ECO_IDLE_TICKS) == [2u64, 3u64]
+    assert state.suspended_count == 2u64
+
+    note_tab_active(mut state, 2u64, false, 100u64)
+    assert state.suspended_count == 1u64
+    assert collect_tabs_to_suspend(mut state, 1u64, 100u64).is_empty()
+
+    note_tab_closed(mut state, 3u64)
+    assert state.suspended_count == 0u64
+    assert state.tabs.len() == 2
+}
+
+test "should_trim_idle trims only when Eco, idle, and interval elapsed" {
+    let state = MemoryGuardState.new()
+    assert !should_trim_idle(mut state, 500u64, false)
+    assert !should_trim_idle(mut state, ECO_TRIM_INTERVAL_TICKS - 1u64, true)
+    assert should_trim_idle(mut state, ECO_TRIM_INTERVAL_TICKS, true)
+    assert state.last_trim_tick == ECO_TRIM_INTERVAL_TICKS
+    assert !should_trim_idle(mut state, ECO_TRIM_INTERVAL_TICKS + 100u64, true)
+    assert should_trim_idle(mut state, ECO_TRIM_INTERVAL_TICKS * 2u64, true)
+
+    state.profile = .Balanced
+    assert !should_trim_idle(mut state, 5000u64, true)
+}
+
+// Domain Invariants / Edge Cases
+
+test "should_block_tracker_url matches exact and subdomains without false positives" {
+    assert should_block_tracker_url("https://doubleclick.net/pixel")
+    assert should_block_tracker_url("https://stats.g.doubleclick.net/r/collect")
+    assert should_block_tracker_url("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js")
+    assert should_block_tracker_url("https://www.google-analytics.com/analytics.js")
+    assert should_block_tracker_url("https://www.googletagmanager.com/gtm.js")
+    assert should_block_tracker_url("https://adservice.google.com/adsid/integrator.js")
+    assert should_block_tracker_url("https://connect.facebook.net/en_US/fbevents.js")
+    assert should_block_tracker_url("https://sb.scorecardresearch.com/b")
+    assert should_block_tracker_url("https://cdn.taboola.com/libtrc/impl.js")
+    assert should_block_tracker_url("https://widgets.outbrain.com/outbrain.js")
+    assert should_block_tracker_url("https://static.criteo.net/skip") == false
+    assert should_block_tracker_url("https://sslwidget.criteo.com/event")
+    assert should_block_tracker_url("https://static.hotjar.com/c/hotjar.js")
+    assert should_block_tracker_url("https://www.clarity.ms/tag/abc")
+    assert should_block_tracker_url("https://api.segment.io/v1/t")
+    assert should_block_tracker_url("https://api-js.mixpanel.com/track")
+    assert should_block_tracker_url("https://o123.ingest.sentry.io/api/1/store/")
+    assert should_block_tracker_url("https://match.adsrvr.org/track")
+    assert should_block_tracker_url("https://hbopenbid.pubmatic.com/translator")
+    assert should_block_tracker_url("https://fastlane.rubiconproject.com/a/api")
+
+    assert !should_block_tracker_url("https://blood-lang.org/docs")
+    assert !should_block_tracker_url("https://github.com/anomalyco/blood")
+    assert !should_block_tracker_url("https://google.com/search?q=artery")
+    assert !should_block_tracker_url("https://example.com/")
+    assert !should_block_tracker_url("https://mygoogle-analytics.com/app.js")
+    assert !should_block_tracker_url("https://example.com/?ref=doubleclick.net")
+}
+
+test "collect_tabs_to_suspend guards against backward clock ticks" {
+    let state = MemoryGuardState.new()
+    note_tab_active(mut state, 1u64, false, 100u64)
+    note_tab_active(mut state, 2u64, false, 200u64)
+    assert collect_tabs_to_suspend(mut state, 1u64, 50u64).is_empty()
+    assert state.suspended_count == 0u64
+}

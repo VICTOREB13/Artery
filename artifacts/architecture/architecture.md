@@ -28,10 +28,11 @@ flowchart TB
   Omni --> Core
   UI --> Nav
   UI --> Core
+  Mem["packages/features/memory_guard (caps: [])"] --> Core
   Rel["packages/features/releases (caps: [])"] --> Core
   GH["packages/adapters/github_updates_win (WinHTTP + CNG)"] --> Core
   WV2 --> Core
-  WV2 --> Chromium["Edge WebView2 Runtime (Chromium)"]
+  WV2 --> Chromium["Edge WebView2 Runtime (dist/runtime o Evergreen)"]
   GH --> GHApi["GitHub Releases API (HTTPS)"]
 ```
 
@@ -43,6 +44,7 @@ flowchart TB
 | `packages/features/omnibox` | `caps: []` | Clasificación URL vs búsqueda y encoding UTF-8 | `resolve_input(raw, provider) -> OmniboxTarget` |
 | `packages/features/navigation` | `caps: []` | Máquina de estados de navegación | `handle_msg(mut state, move msg) needs { WebEngine, BrowserChrome }` |
 | `packages/features/releases` | `caps: []` | Versionado SemVer, parser de `CHANGELOG.md` y máquina de estados de actualización | `handle_msg(mut state, move msg) -> bool needs { ReleaseGateway }` |
+| `packages/features/memory_guard` | `caps: []` | Gobernador puro de sueño de pestañas, intervalos de trim y lista de bloqueo de rastreadores | `collect_tabs_to_suspend`, `should_trim_idle`, `should_block_tracker_url` |
 | `packages/features/chrome_ui` | `caps: []` (`ui` con `allow_ffi: true`) | Barra superior, pantalla de inicio y tema editorial | `draw_chrome(state, mut view)` con tokens de diseño y fuente **Allo** |
 | `packages/adapters/webview2_win` | `caps: []`, `ffi` (`artery_wv2_*`) | Único puente C23 + COM hacia WebView2 | `layer WebEngine.WebView2` con cola FIFO `SRWLOCK` |
 | `packages/adapters/github_updates_win` | `caps: []`, `ffi` (`artery_gh_*`) | Consulta HTTPS de GitHub Releases, descarga verificada SHA-256 y lanzamiento de updater | `layer ReleaseGateway.GitHub` (WinHTTP/Schannel + CNG `bcrypt.dll`) |
@@ -60,6 +62,32 @@ flowchart TB
   - **Portabilidad hexagonal:** el dominio solo conoce los puertos `HistoryStore`, `BookmarkStore` y `WorkspaceStore`, mientras que el adaptador habla contra la abstracción `sql.Db`. Migrar o sumar sincronización con un futuro adaptador `sql.pg` o Turso/libSQL no altera ni los slices ni la UI.
 - **ADR-07 (Invariante Z-order de overlays GPU y pool multi-controlador WebView2):** La superficie web hija (HWND Win32) nunca se renderiza por encima de un overlay nativo dibujado por `pkg/ui`. El adaptador respeta el invariante `mode is .Web && overlay is .None` para mostrar WebView2; al abrir cualquier overlay GPU (Command Palette, historial, marcadores, ajustes o importador), el contenedor web se oculta y la UI GPU ocupa todo el viewport. Además, el pool multi-controlador mantiene hasta **16 controladores de pestaña** compartiendo una única `ICoreWebView2Environment`, reduciendo memoria y tiempo de arranque al cambiar de pestaña.
 - **ADR-08 (Distribución vía GitHub Releases, auto-update WinHTTP/Schannel + CNG y texturas `.argz`):** Las actualizaciones de Artery en Windows se consultan y descargan exclusivamente contra HTTPS usando **WinHTTP/Schannel** nativo del sistema operativo y verificación **SHA-256** mediante Windows **CNG (`bcrypt.dll`)** en `packages/adapters/github_updates_win`, evitando `pkg/tls` y `std.crypto`. El reemplazo de binarios bloqueados en Windows se ejecuta de forma atómica fuera de proceso con `scripts/apply-update.ps1` (staging + respaldos `.bak` + rollback automático). La identidad visual **Victor Engineer** se empaqueta en texturas GPU `.argz` (cabecera `ARIG` + `u32 LE` ancho/alto + RGBA8 *straight-alpha* comprimido con GZip) en `assets/brand/`.
+- **ADR-09 (Gobernador de Memoria, Runtime Autocontenido `dist/runtime/` y Análisis de Sustitución Chromium → Blood):** Para reducir consumo sin sacrificar compatibilidad web ni seguridad TLS, Artery v0.3.2 añade `packages/features/memory_guard` (`caps: []`), `ICoreWebView2EnvironmentOptions` (perfil `Eco` vs `Balanced`), suspensión real (`ICoreWebView2_3_TrySuspend`/`Resume` + `ICoreWebView2_19_put_MemoryUsageTargetLevel`), filtrado nativo de 18 dominios rastreadores (`HTTP 204`), `FreeConsole` y detección automática de runtime autocontenido (`ARTERY_RUNTIME_DIR`, `<exe_dir>\runtime`, `dist\runtime`).
+
+  **Desglose real medido (`v0.3.1`, `https://example.com`, 5s):**
+
+  | Navegador | Working Set (WS) | Private Bytes | Procesos | Desglose principal |
+  | :--- | ---: | ---: | ---: | :--- |
+  | **Artery `v0.3.1`** | **429.29 MB** | **264.09 MB** | **8** | `artery.exe` `87.05 MB`, `conhost.exe` `10.56 MB`, `Browser Main` `120.78 MB`, `gpu-process` `73.05 MB` WS / `107.61 MB` Priv, `NetworkService` `45.07 MB`, `StorageService` `22.76 MB`, `crashpad-handler` `13.24 MB`, `1 renderer` `56.78 MB` |
+  | **Google Chrome** | **591.29 MB** | **435.78 MB** | **11** | Incluye `6 renderers` = `292.10 MB` WS |
+
+  **Componentes de Chromium sustituibles en Blood vs no sustituibles:**
+
+  | Componente | Estado en Artery | Motivo técnico |
+  | :--- | :--- | :--- |
+  | Chrome UI (barra, sidebar, overlays) | Sustituido en Blood | Renderizado GPU nativo vía `pkg/ui` |
+  | Historial, marcadores y sesión | Sustituido en Blood | SQLite 3 + WAL en `pkg/bsqlite` |
+  | Command Palette y sugerencias | Sustituido en Blood | Dominio puro sin IPC hacia Chromium |
+  | Filtro de rastreadores | Sustituido en Blood / hook 204 | Lista de 18 dominios en `memory_guard` + `WebResourceRequested` |
+  | Gobernador de suspensión de pestañas | Sustituido en Blood | Política `Eco`/`Balanced` en `memory_guard` + `TrySuspend` |
+  | Updater y verificación SHA-256 | Sustituido en Blood + Win32 | `WinHTTP/Schannel` + `CNG` (`bcrypt.dll`) |
+  | Eliminación de `conhost.exe` | Sustituido en adaptador Win32 | `FreeConsole()` al arranque GUI (`-10.56 MB`) |
+  | Motor Blink / CSS / Layout / Canvas / DOM | No sustituible en Blood `v0.0.23` | Millones de LoC de especificación web en evolución |
+  | V8 / Wasm JIT | No sustituible en Blood `v0.0.23` | Requiere compilador JIT tierizado y GC generacional maduro |
+  | Proceso GPU / DirectComposition / WebGL / Video | No sustituible en Blood `v0.0.23` | Sandbox gráfico ANGLE/Dawn/codecs hardware |
+  | TLS / HTTP2 / HTTP3 del renderer | No sustituible en Blood `v0.0.23` | Sandbox de red Chromium; `pkg/tls` no está auditado para navegación pública |
+
+  **Runtime autocontenido `dist/runtime/`:** adelgazado frente a los `1,142.99 MB` de EdgeWebView del sistema excluyendo/recortando `ResiliencyLinks`, `WidevineCdm`, `onnxruntime.dll`, `mip_core_gn.dll`, `oneauth.dll` y limitando `Locales` a `es`, `es-419` y `en-US`, con fallback transparente a Evergreen del sistema cuando `dist/runtime/` no existe.
 
 ## Hoja de Ruta v0.4.0
 

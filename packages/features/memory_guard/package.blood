@@ -1,0 +1,7 @@
+Package {
+    name: "artery.memory_guard"
+    caps: []
+    deps: [
+        Dep { name: "artery.core", source: .Path { path: "../../core" } }
+    ]
+}

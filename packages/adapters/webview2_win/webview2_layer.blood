@@ -32,6 +32,14 @@ pub extern service ArteryWv2Raw {
     fn close_tab(tab_id: u64) -> () = "artery_wv2_close_tab"
     fn style_window_dark(hwnd: u64) -> () = "artery_wv2_style_window_dark"
     fn focus_host(hwnd: u64) -> () = "artery_wv2_focus_host"
+    fn set_eco_profile(eco: u32) -> () = "artery_wv2_set_eco_profile"
+    fn detach_console() -> () = "artery_wv2_detach_console"
+    fn trim_memory() -> () = "artery_wv2_trim_memory"
+    fn runtime_mode() -> u32 = "artery_wv2_runtime_mode"
+    fn suspend_tab(tab_id: u64) -> () = "artery_wv2_suspend_tab"
+    fn resume_tab(tab_id: u64) -> () = "artery_wv2_resume_tab"
+    fn set_tracker_blocking(enabled: u32) -> () = "artery_wv2_set_tracker_blocking"
+    fn blocked_count() -> u64 = "artery_wv2_blocked_count"
     fn shutdown() -> () = "artery_wv2_shutdown"
 }
 
@@ -92,6 +100,46 @@ pub fn style_window_dark(hwnd: u64) -> () needs { ArteryWv2Raw } {
 /// Requests Win32 keyboard focus for the host window handle `hwnd`.
 pub fn focus_host(hwnd: u64) -> () needs { ArteryWv2Raw } {
     ArteryWv2Raw.focus_host(hwnd)
+}
+
+/// Configures the WebView2 environment memory profile (1 = Eco, 0 = Balanced).
+pub fn set_eco_profile(eco: bool) -> () needs { ArteryWv2Raw } {
+    ArteryWv2Raw.set_eco_profile(if eco { 1u32 } else { 0u32 })
+}
+
+/// Detaches the attached Win32 console window (`conhost.exe`) for GUI launches.
+pub fn detach_console() -> () needs { ArteryWv2Raw } {
+    ArteryWv2Raw.detach_console()
+}
+
+/// Trims the host process working set via `SetProcessWorkingSetSizeEx`.
+pub fn trim_memory() -> () needs { ArteryWv2Raw } {
+    ArteryWv2Raw.trim_memory()
+}
+
+/// Returns the detected WebView2 runtime source (`Standalone` or `SystemEvergreen`).
+pub fn runtime_mode() -> artery.core.RuntimeMode needs { ArteryWv2Raw } {
+    if ArteryWv2Raw.runtime_mode() != 0u32 { .Standalone } else { .SystemEvergreen }
+}
+
+/// Suspends a background tab controller and sets its memory target to `LOW`.
+pub fn suspend_tab(tab_id: u64) -> () needs { ArteryWv2Raw } {
+    ArteryWv2Raw.suspend_tab(tab_id)
+}
+
+/// Resumes a suspended tab controller and restores its memory target to `NORMAL`.
+pub fn resume_tab(tab_id: u64) -> () needs { ArteryWv2Raw } {
+    ArteryWv2Raw.resume_tab(tab_id)
+}
+
+/// Enables or disables the native WebView2 tracker-blocking request filter.
+pub fn set_tracker_blocking(enabled: bool) -> () needs { ArteryWv2Raw } {
+    ArteryWv2Raw.set_tracker_blocking(if enabled { 1u32 } else { 0u32 })
+}
+
+/// Returns the cumulative count of blocked tracker requests.
+pub fn blocked_count() -> u64 needs { ArteryWv2Raw } {
+    ArteryWv2Raw.blocked_count()
 }
 
 /// Releases all tab controllers, handlers, container HWNDs, environment, and loader DLL.
@@ -173,5 +221,29 @@ pub layer WebEngine.WebView2: artery.core.WebEngine needs { ArteryWv2Raw } {
 
     fn close_tab(tab_id: u64) -> () {
         ArteryWv2Raw.close_tab(tab_id)
+    }
+
+    fn suspend_tab(tab_id: u64) -> () {
+        ArteryWv2Raw.suspend_tab(tab_id)
+    }
+
+    fn resume_tab(tab_id: u64) -> () {
+        ArteryWv2Raw.resume_tab(tab_id)
+    }
+
+    fn trim_memory() -> () {
+        ArteryWv2Raw.trim_memory()
+    }
+
+    fn set_tracker_blocking(enabled: bool) -> () {
+        ArteryWv2Raw.set_tracker_blocking(if enabled { 1u32 } else { 0u32 })
+    }
+
+    fn blocked_requests_count() -> u64 {
+        ArteryWv2Raw.blocked_count()
+    }
+
+    fn runtime_mode() -> artery.core.RuntimeMode {
+        if ArteryWv2Raw.runtime_mode() != 0u32 { .Standalone } else { .SystemEvergreen }
     }
 }

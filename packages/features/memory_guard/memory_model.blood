@@ -1,0 +1,41 @@
+namespace artery.memory_guard
+
+/// Idle ticks before suspending an unpinned tab under Eco profile.
+pub const ECO_IDLE_TICKS: u64 = 60u64
+
+/// Idle ticks before suspending a pinned tab under Eco profile.
+pub const ECO_PINNED_IDLE_TICKS: u64 = 600u64
+
+/// Idle ticks before suspending an unpinned tab under Balanced profile.
+pub const BALANCED_IDLE_TICKS: u64 = 450u64
+
+/// Idle ticks before suspending a pinned tab under Balanced profile.
+pub const BALANCED_PINNED_IDLE_TICKS: u64 = 1800u64
+
+/// Minimum ticks between idle working-set trims under Eco profile.
+pub const ECO_TRIM_INTERVAL_TICKS: u64 = 300u64
+
+/// Sleep tracking record for one open browser tab.
+@derive(Copy, Eq, Show)
+pub struct TabSleepEntry {
+    pub tab_id: u64
+    pub last_active_tick: u64
+    pub suspended: bool
+    pub pinned: bool
+}
+
+/// Pure-Blood state owned by the memory governor slice.
+pub struct MemoryGuardState {
+    pub profile: artery.core.MemoryProfile = .Eco
+    pub block_trackers: bool = true
+    pub tabs: Vec<TabSleepEntry> = []
+    pub last_trim_tick: u64 = 0u64
+    pub suspended_count: u64 = 0u64
+    pub blocked_count: u64 = 0u64
+    pub runtime_mode: artery.core.RuntimeMode = .SystemEvergreen
+}
+
+/// Constructs a default Eco-profile memory guard state with tracker blocking enabled.
+pub fn MemoryGuardState.new() -> MemoryGuardState {
+    MemoryGuardState {}
+}
