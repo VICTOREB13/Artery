@@ -12,7 +12,28 @@ Registro histórico cronológico de hitos y releases de **Artery** (mantenido po
 
 ## [Unreleased]
 
-- Sin cambios pendientes en `main`; base limpia para iniciar el ciclo **v0.3.0**.
+- Sin cambios pendientes en `main`; base limpia para iniciar el ciclo **v0.4.0**.
+
+## [0.3.0] - 2026-12-25
+
+### Added
+- **Contratos hexagonales v0.3.0, ADR-06/ADR-07 y hoja de ruta v0.4.0 (PR #27, Issue #20):**
+  - Extensión de puertos en `packages/core` (`store_ports`, `import_ports`, `ThemeId`, `EngineEvent.Accelerator`, `WebEngine` multi-pestaña).
+  - Decisión **ADR-06** (`pkg/sql` + `pkg/bsqlite` WAL puro en Blood), **ADR-07** (invariante Z-order de overlays y pool de 16 controladores WebView2), `design_system.md` (3 temas) y sección `Hoja de Ruta v0.4.0`.
+- **Productividad, sugerencias y dominio de datos (PR #28, Issue #24):**
+  - Slices VSA (`caps: []`, `< 211 LoC`) para `command_palette`, `history`, `bookmarks`, `importer` y sugerencias en `omnibox` (`Bang` + marcador + historial).
+- **Pestañas laterales Zen, Workspaces y WebView2 multi-pestaña (PR #29, Issue #23):**
+  - Slice `packages/features/tabs` (espacios `Personal`/`Trabajo`, pestañas verticales/fijadas, modo compacto) y refactor de `packages/adapters/webview2_win` con pool de 16 controladores y `add_AcceleratorKeyPressed`.
+- **UI GPU v0.3.0 con 3 temas y overlays nativos (PR #30, Issue #25):**
+  - Barra superior v3, modo compacto (`6px`), barra lateral Zen (`240px`), temas `Editorial Dark`, `Editorial Light` y `Hemo Night`, y overlays/paneles en `packages/features/chrome_ui`.
+- **Persistencia SQLite WAL pura en Blood e importador 1-clic (PR #31, Issues #21 y #22):**
+  - Adaptador `packages/adapters/store_sqlite` (`pkg/bsqlite` WAL, `allow_ffi: false`, guardado transaccional) y `packages/adapters/browser_import_win` (escaneo Chrome/Edge, copia temporal segura de `History`/`-wal`/`-shm` e importación `Bookmarks` JSON).
+- **Cableado completo `packages/app` y compilación `dist/artery.exe` (Issue #26):**
+  - División modular de `packages/app` en 7 archivos (`< 240 LoC`: `package.blood`, `cli.blood`, `app_state.blood`, `app_storage.blood`, `app_wiring.blood`, `main.blood`, `app_tests.blood`), cableado de aceleradores, invariante ADR-07, flags CLI (`--theme`, `--compact`, `--no-sidebar`, `--url`, `--smoke-test`) y binario `dist/artery.exe` (`6.97 MiB`) con `bsqlite` WAL embebido.
+
+### Verified
+- Auditoría **W3-reviewer-v03** (`feat/issue-26-app` @ `4c10287`): **APPROVE** — 75 archivos fuente propios (`.blood`, `.c`, `.h`) `< 300 LoC`, `caps: []` en los 10 paquetes core/feature/webview2, bloque `ffi:` único en `packages/adapters/webview2_win/package.blood`, `0` `std.Unsafe` y `0` binarios/videos filtrados en git.
+- Verificación **W2-walker-v03** (`feat/issue-26-app` @ `4c10287`): **PASS** — `blood check/lint/test` (`104/104` passed), `bun run check:all` (`exit 0`, SkillScorer `100/100`, `152 pass`), smoke tests reales (`https://blood-lang.org` y `!gh blood`, `exit 0`), persistencia confirmada en `%LOCALAPPDATA%\Artery\artery.db` (`32,768` bytes) y restauración de sesión verificada en capturas HiDPI (`Editorial Dark` y `Hemo Night`).
 
 ## [0.2.0] - 2026-12-25
 
