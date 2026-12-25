@@ -63,7 +63,7 @@ priv fn draw_app(_id: u64, s: AppState, mut v: ui.View<AppMsg>) {
 }
 
 priv fn on_msg(mut state: AppState, move msg: AppMsg, mut cmds: ui.Cmds<AppMsg>)
-    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, std.sys.Stdio }
+    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, artery.core.ReleaseGateway, std.sys.Stdio }
 {
     match move msg {
         .Chrome(action) => handle_chrome_action(mut state, move action, mut cmds)
@@ -101,14 +101,20 @@ pub fn main() -> u8 {
         std.sys.SystemFs,
         std.sys.SystemStdio,
     } {
-        let cli = parse_cli_args(std.os.args().view_of())
+        let exe_args = std.os.args()
+        let cli = parse_cli_args(exe_args.view_of())
+        let install_dir = resolve_install_dir(exe_args.view_of())
         let lad_opt = std.sys.Env.var("LOCALAPPDATA")
         let local_app_data = match lad_opt { .Some(v) => v.clone(), .None => "" }
+        let gh_token = match std.sys.Env.var("ARTERY_GITHUB_TOKEN") { .Some(v) => v.clone(), .None => "" }
         let user_data_dir = resolve_user_data_dir(lad_opt)
         let db_path = resolve_db_path(lad_opt)
         let import_tmp = resolve_import_temp_dir(lad_opt)
+        let updates_dir = resolve_updates_dir(lad_opt)
+        let updater_script = resolve_updater_script()
         ensure_dir(user_data_dir)
         ensure_dir(import_tmp)
+        ensure_dir(updates_dir)
         provide {
             ui.WindowHost,
             artery.webview2_win.ArteryWv2Raw,
@@ -117,25 +123,46 @@ pub fn main() -> u8 {
             artery.store_sqlite.HistoryStore.Sqlite(db_path),
             artery.store_sqlite.BookmarkStore.Sqlite(db_path),
             artery.store_sqlite.WorkspaceStore.Sqlite(db_path),
+            artery.github_updates_win.ArteryGhRaw,
         } {
-            provide { artery.browser_import_win.LocalImporter.Windows(local_app_data, import_tmp) } {
+            provide {
+                artery.browser_import_win.LocalImporter.Windows(local_app_data, import_tmp),
+                artery.github_updates_win.ReleaseGateway.GitHub(
+                    artery.releases.GITHUB_OWNER,
+                    artery.releases.GITHUB_REPO,
+                    gh_token,
+                ),
+            } {
                 let tabs = artery.tabs.TabsState.new()
                 tabs.compact_mode = cli.compact_mode
                 tabs.sidebar_open = cli.sidebar_open
+                let initial_overlay: artery.chrome_ui.ChromeOverlay = if cli.open_settings {
+                    .Settings
+                } else if cli.open_changelog {
+                    .Changelog
+                } else {
+                    .None
+                }
                 let state = AppState {
                     nav: artery.navigation.NavState.new(DEFAULT_WIN_W, DEFAULT_WIN_H)
                     tabs
                     theme_id: cli.theme_id
+                    overlay: initial_overlay
                     palette: artery.command_palette.PaletteState.new()
                     history: artery.history.HistoryState.new()
                     bookmarks: artery.bookmarks.BookmarksState.new()
                     importer: artery.importer.ImporterState.new()
+                    releases: artery.releases.ReleasesState.new()
+                    install_dir
+                    updates_dir
+                    updater_script
                     initial_url: cli.initial_url
                     user_data_dir: user_data_dir.clone()
                     db_path: db_path.clone()
                     local_app_data: local_app_data.clone()
                     smoke_mode: cli.smoke_mode
                 }
+                let _ = artery.releases.handle_msg(mut state.releases, .SetChangelog { markdown: load_changelog_text() })
                 load_startup_data(mut state)
                 let r = ui.app.Runner.open<u64, AppMsg>()
                 defer { artery.webview2_win.shutdown_engine(); r.close() }
@@ -144,6 +171,7 @@ pub fn main() -> u8 {
                 while r.next(mut state, shell_app, draw_app, { mut s, move m, mut c =>
                     on_msg(mut s, move m, mut c)
                 }) {
+                    try_upload_brand_textures(mut r, mut state)
                     if r.window(MAIN_WIN) is .Some(info) {
                         state.last_win_w = info.w
                         state.last_win_h = info.h

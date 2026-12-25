@@ -138,10 +138,26 @@ priv fn draw_sidebar_footer(
     tabs: artery.tabs.TabsState,
     theme: ArteryTheme,
     theme_name: str,
+    update_available: bool,
     mut v: ui.View<ChromeAction>,
 ) {
     let compact_label = if tabs.compact_mode { "Expandir barra" } else { "Compacto" }
     let sep_style = v.style(ui.Style { bg: .Some(theme.border_hairline) })
+    let settings_btn_style = v.style(ui.Style {
+        bg: .Some(theme.surface_raised)
+        hover_bg: .Some(theme.surface_overlay)
+        pressed_bg: .Some(theme.surface_selected)
+        border: .Some(if update_available { theme.accent_pulse } else { theme.border_hairline })
+        hover_border: .Some(theme.ink_faint)
+        border_w: HAIRLINE_H
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        color: .Some(theme.ink_text)
+        font: font_medium(12.0)
+        text_trim: .Cap
+    })
+    let dot_style = v.style(ui.Style { bg: .Some(theme.accent_pulse), corners: .Circle })
+    let settings_lbl_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(12.0) })
     v.rect("footer_sep", ui.Box { w: .Fill, h: .Fixed { pt: HAIRLINE_H }, style: sep_style })
     v.decorative()
     v.col("quick_actions", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
@@ -153,6 +169,29 @@ priv fn draw_sidebar_footer(
             quick_action_btn("btn_import", "Importar", .OpenOverlay(.Importer), theme, mut v)
             quick_action_btn("btn_compact", compact_label, .Tab(.ToggleCompact), theme, mut v)
         }
+        v.row("row_app", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+            quick_action_btn("btn_changelog", "Novedades", .OpenOverlay(.Changelog), theme, mut v)
+            v.row("btn_settings", ui.Box {
+                w: .Fill
+                h: .Fixed { pt: 30.0 }
+                gap: 6.0
+                align: .Center
+                justify: .Center
+                pad: ui.Insets.xy(10.0, 0.0)
+                style: settings_btn_style
+            }) { mut v =>
+                v.on_click(.OpenOverlay(.Settings))
+                v.text("label", "Ajustes", settings_lbl_style)
+                if update_available {
+                    v.rect("update_dot", ui.Box {
+                        w: .Fixed { pt: PULSE_DOT_SIZE }
+                        h: .Fixed { pt: PULSE_DOT_SIZE }
+                        style: dot_style
+                    })
+                    v.decorative()
+                }
+            }
+        }
         quick_action_btn("btn_theme", "Tema: $theme_name", .CycleTheme, theme, mut v)
     }
 }
@@ -162,6 +201,7 @@ pub fn draw_sidebar(
     tabs: artery.tabs.TabsState,
     theme: ArteryTheme,
     theme_name: str,
+    update_available: bool,
     mut v: ui.View<ChromeAction>,
 ) {
     let shell_style = v.style(ui.Style { bg: .Some(theme.surface_base) })
@@ -216,7 +256,7 @@ pub fn draw_sidebar(
                     }
                 }
             }
-            draw_sidebar_footer(tabs, theme, theme_name, mut v)
+            draw_sidebar_footer(tabs, theme, theme_name, update_available, mut v)
         }
         v.rect("sidebar_border", ui.Box { w: .Fixed { pt: HAIRLINE_H }, h: .Fill, style: sep_style })
         v.decorative()

@@ -14,6 +14,25 @@ Registro histórico cronológico de hitos y releases de **Artery** (mantenido po
 
 - Sin cambios pendientes en `main`; base limpia para iniciar el ciclo **v0.4.0**.
 
+## [0.3.1] - 2026-12-25
+
+### Added
+- **Actualizaciones con GitHub, puerto `ReleaseGateway` y marca Victor Engineer (PR #37, Issues #33 y #34):**
+  - Puerto hexagonal `ReleaseGateway` en `packages/core/release_ports.blood` y slice `packages/features/releases` (`caps: []`) con SemVer, parser de `CHANGELOG.md` y máquina de estados `UpdateStatus`.
+  - Adaptador aislado `packages/adapters/github_updates_win` (`WinHTTP/Schannel` HTTPS + `CNG bcrypt.dll` SHA-256, cero `pkg/tls`) con `scripts/apply-update.ps1` (reemplazo atómico y rollback `.bak`) y workflow `.github/workflows/release.yml` para `windows-latest`.
+  - Activos oficiales dual-theme de **Victor Engineer** en `assets/brand/` (`ve-logo-dark.argz`, `ve-logo-light.argz`, `ve-isotipo-red.argz`, `ve-isotipo-red.png` y 3 SVGs), **ADR-08** en `architecture.md` y tokens de marca en `design_system.md`.
+- **Ajustes/Acerca de, panel Novedades y cableado GPU (Issue #35):**
+  - Comandos `OpenSettings`, `OpenChangelog` y `CheckUpdates` en `command_palette`.
+  - Panel `Ajustes` con logotipo horizontal dual-theme automático (`Editorial Dark`/`Hemo Night` vs `Editorial Light`), selector de 3 temas, controles de barra lateral/compacto y tarjeta de actualizaciones GitHub.
+  - Panel scrollable `Novedades` leyendo `CHANGELOG.md` local más banner de release remoto disponible, botón `Ajustes` con indicador de actualización en sidebar y pie de marca con isotipo `VE` en StartPage.
+  - Carga de texturas GPU `.argz` (`ARIG` + GZip RGBA8) vía `ui.Window.upload_image` en `packages/app/app_brand.blood` y flags `--open-settings` / `--open-changelog`.
+- **Harness de benchmarks reproducible (Issue #36):**
+  - `benchmarks/run-benchmarks.ps1` y `benchmarks/RESULTS.md` midiendo Artery `v0.3.1` (`10.55 MB` disco propio, `432.17 MB` RAM mediana) frente a Google Chrome `159` (`531.82 MB` disco, `591.38 MB` RAM mediana; Edge no instalado en este host).
+
+### Verified
+- Auditoría **W3-reviewer-v031**: **APPROVE** — `91/91` archivos propios `< 300 LoC`, `caps: []` en `core` y los 9 slices, `ffi:` aislado únicamente en `webview2_win` y `github_updates_win`, `0` `pkg/tls` / `std.crypto` / `std.Unsafe`, `0` binarios/secretos en git.
+- Walk en vivo **W2-walker-v031**: **PASS** — `blood check/lint/test` (`125/125` passed), `bun run check:all` (`exit 0`, SkillScorer `100/100`, `152 pass`), `--smoke-test "https://blood-lang.org"` (`exit 0`, `brand_uploaded=true`, `smoke=pass`), y 4 capturas HiDPI (`2560x1600`) confirmando ambos logos dual-theme, panel `Novedades` e isotipo `VE` en StartPage.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added

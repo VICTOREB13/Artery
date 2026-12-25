@@ -14,6 +14,9 @@ pub enum PaletteCommand {
     OpenHistory
     OpenBookmarks
     OpenImporter
+    OpenSettings
+    OpenChangelog
+    CheckUpdates
     NextTheme
     NextWorkspace
 }

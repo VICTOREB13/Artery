@@ -8,6 +8,8 @@ pub struct CliArgs {
     pub theme_id: artery.core.ThemeId = .EditorialDark
     pub compact_mode: bool = false
     pub sidebar_open: bool = true
+    pub open_settings: bool = false
+    pub open_changelog: bool = false
 }
 
 /// Physical-pixel metrics keeping the WebView2 HWND clear of GPU chrome.
@@ -64,6 +66,12 @@ pub fn parse_cli_args(args: [str]) -> CliArgs {
         } else if arg == "--no-sidebar" {
             out.sidebar_open = false
             i += 1u64
+        } else if arg == "--open-settings" {
+            out.open_settings = true
+            i += 1u64
+        } else if arg == "--open-changelog" {
+            out.open_changelog = true
+            i += 1u64
         } else {
             i += 1u64
         }
@@ -92,6 +100,14 @@ pub fn resolve_import_temp_dir(local_app_data: Option<str>) -> str {
     match local_app_data {
         .Some(base) if !base.is_empty() => "$base\\Artery\\import-tmp",
         _ => "./artery-import-tmp",
+    }
+}
+
+/// Resolves the staging directory used for verified GitHub release downloads.
+pub fn resolve_updates_dir(local_app_data: Option<str>) -> str {
+    match local_app_data {
+        .Some(base) if !base.is_empty() => "$base\\Artery\\updates",
+        _ => "./artery-updates",
     }
 }
 

@@ -36,6 +36,14 @@ pub struct AppState {
     pub history: artery.history.HistoryState
     pub bookmarks: artery.bookmarks.BookmarksState
     pub importer: artery.importer.ImporterState
+    pub releases: artery.releases.ReleasesState
+    pub brand_logo_dark_id: ui.ImageId = ui.ImageId.none()
+    pub brand_logo_light_id: ui.ImageId = ui.ImageId.none()
+    pub brand_mark_id: ui.ImageId = ui.ImageId.none()
+    pub brand_uploaded: bool = false
+    pub install_dir: str = "."
+    pub updates_dir: str = "./artery-updates"
+    pub updater_script: str = "scripts/apply-update.ps1"
     pub host_hwnd: u64 = 0u64
     pub wv2_attached: bool = false
     pub wv2_attach_attempts: u32 = 0u32
@@ -80,6 +88,10 @@ pub fn build_chrome_frame(state: AppState) -> artery.chrome_ui.ChromeFrame {
         history: state.history.clone()
         bookmarks: state.bookmarks.clone()
         importer: state.importer.clone()
+        releases: state.releases.clone()
+        brand_logo_dark_id: state.brand_logo_dark_id
+        brand_logo_light_id: state.brand_logo_light_id
+        brand_mark_id: state.brand_mark_id
     }
 }
 

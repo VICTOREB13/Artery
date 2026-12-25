@@ -1,0 +1,140 @@
+namespace artery.app
+
+/// Decoded straight-alpha RGBA8 image ready for GPU upload.
+pub struct DecodedImage {
+    pub w: u64
+    pub h: u64
+    pub rgba: Vec<u8>
+}
+
+priv fn read_u32_le(bytes: [u8], offset: u64) -> u32 {
+    let b0 = bytes[offset].to_u32()
+    let b1 = bytes[offset + 1u64].to_u32()
+    let b2 = bytes[offset + 2u64].to_u32()
+    let b3 = bytes[offset + 3u64].to_u32()
+    b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+}
+
+/// Decodes an Artery `ARIG` image container (`"ARIG"` + `u32 LE w` + `u32 LE h` + GZip RGBA8).
+pub fn decode_arig(bytes: [u8]) -> Option<DecodedImage> {
+    if bytes.len() < 12u64 {
+        return .None
+    }
+    if bytes[0] != 'A' || bytes[1] != 'R' || bytes[2] != 'I' || bytes[3] != 'G' {
+        return .None
+    }
+    let w = read_u32_le(bytes, 4u64).to_u64()
+    let h = read_u32_le(bytes, 8u64).to_u64()
+    if w == 0u64 || h == 0u64 || w > 2048u64 || h > 2048u64 {
+        return .None
+    }
+    let expected = w * h * 4u64
+    let rgba = match try std.compress.gzip.decompress(bytes[12..bytes.len()], expected) {
+        .Ok(buf) => buf
+        .Err(_) => return .None
+    }
+    if rgba.len() != expected {
+        return .None
+    }
+    .Some(DecodedImage { w, h, rgba })
+}
+
+/// Resolves an asset path relative to `assets/` or `dist/assets/`.
+pub fn resolve_asset_path(rel_under_assets: str) -> str needs { std.sys.Fs } {
+    let direct = "assets/$rel_under_assets"
+    if std.sys.Fs.exists(direct) ?? false { return direct }
+    let dist_path = "dist/assets/$rel_under_assets"
+    if std.sys.Fs.exists(dist_path) ?? false { return dist_path }
+    direct
+}
+
+/// Resolves the bundled or repository `CHANGELOG.md` path.
+pub fn resolve_changelog_path() -> str needs { std.sys.Fs } {
+    if std.sys.Fs.exists("artifacts/CHANGELOG.md") ?? false { return "artifacts/CHANGELOG.md" }
+    if std.sys.Fs.exists("assets/CHANGELOG.md") ?? false { return "assets/CHANGELOG.md" }
+    if std.sys.Fs.exists("dist/assets/CHANGELOG.md") ?? false { return "dist/assets/CHANGELOG.md" }
+    "artifacts/CHANGELOG.md"
+}
+
+/// Resolves the updater helper script path.
+pub fn resolve_updater_script() -> str needs { std.sys.Fs } {
+    if std.sys.Fs.exists("scripts/apply-update.ps1") ?? false { return "scripts/apply-update.ps1" }
+    if std.sys.Fs.exists("dist/scripts/apply-update.ps1") ?? false { return "dist/scripts/apply-update.ps1" }
+    "scripts/apply-update.ps1"
+}
+
+/// Extracts the parent directory of the running executable, falling back to `"."`.
+pub fn resolve_install_dir(exe_args: [str]) -> str {
+    if exe_args.is_empty() { return "." }
+    let exe = exe_args[0]
+    let last_sep: u64 = 0u64
+    let found = false
+    for i in 0..exe.len() {
+        let b = exe.byte(i)
+        if b == '\\' || b == '/' {
+            last_sep = i
+            found = true
+        }
+    }
+    if !found { return "." }
+    if last_sep == 0u64 { return exe[0..1].clone() }
+    exe[0..last_sep].clone()
+}
+
+/// Reads the local changelog markdown text, returning `""` on any read failure.
+pub fn load_changelog_text() -> str needs { std.sys.Fs, std.sys.Stdio } {
+    let path = resolve_changelog_path()
+    try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("[artery] changelog_io_err=$path")
+            ""
+        }
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("[artery] changelog_utf8_err=$path")
+            ""
+        }
+    }
+}
+
+priv fn load_arig_asset(rel_under_assets: str) -> Option<DecodedImage> needs { std.sys.Fs } {
+    let path = resolve_asset_path(rel_under_assets)
+    let bytes = match try std.sys.Fs.read(path) {
+        .Ok(b) => b
+        .Err(_) => return .None
+    }
+    decode_arig(bytes.view_of())
+}
+
+/// Decodes and uploads the dual-theme Victor Engineer brand textures once `MAIN_WIN` is open.
+pub fn try_upload_brand_textures(
+    mut r: ui.app.Runner<u64, AppMsg>,
+    mut state: AppState,
+) needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } {
+    if state.brand_uploaded { return }
+    let ix = match r.find_slot(MAIN_WIN) {
+        .Some(v) => v
+        .None => return
+    }
+    let dark_img = load_arig_asset("brand/ve-logo-dark.argz")
+    let light_img = load_arig_asset("brand/ve-logo-light.argz")
+    let mark_img = load_arig_asset("brand/ve-isotipo-red.argz")
+    let leased = r.take_slot(ix)
+    if move leased is .Some(lw) {
+        defer r.restore_slot(ix, move lw)
+        if dark_img is .Some(img) {
+            state.brand_logo_dark_id = lw.sh.upload_image(img.rgba.view_of(), img.w, img.h)
+        }
+        if light_img is .Some(img) {
+            state.brand_logo_light_id = lw.sh.upload_image(img.rgba.view_of(), img.w, img.h)
+        }
+        if mark_img is .Some(img) {
+            state.brand_mark_id = lw.sh.upload_image(img.rgba.view_of(), img.w, img.h)
+        }
+        state.brand_uploaded = true
+        if state.smoke_mode {
+            log_line("[artery] brand_uploaded=true")
+        }
+    }
+}
