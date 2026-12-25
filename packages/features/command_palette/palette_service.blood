@@ -1,0 +1,113 @@
+namespace artery.command_palette
+
+pub const MAX_RESULTS: u64 = 12
+
+pub fn builtin_commands() -> Vec<PaletteEntry> {
+    [
+        PaletteEntry { command: .NewTab, title: "New Tab", category: "Tabs", shortcut: "Ctrl+T" },
+        PaletteEntry { command: .CloseTab, title: "Close Tab", category: "Tabs", shortcut: "Ctrl+W" },
+        PaletteEntry { command: .Back, title: "Go Back", category: "Navigation", shortcut: "Alt+Left" },
+        PaletteEntry { command: .Forward, title: "Go Forward", category: "Navigation", shortcut: "Alt+Right" },
+        PaletteEntry { command: .Reload, title: "Reload Page", category: "Navigation", shortcut: "Ctrl+R" },
+        PaletteEntry { command: .GoHome, title: "Go Home", category: "Navigation", shortcut: "Alt+Home" },
+        PaletteEntry { command: .FocusOmnibox, title: "Focus Address Bar", category: "Navigation", shortcut: "Ctrl+L" },
+        PaletteEntry { command: .ToggleSidebar, title: "Toggle Sidebar", category: "Layout", shortcut: "Ctrl+B" },
+        PaletteEntry { command: .ToggleCompact, title: "Toggle Compact Mode", category: "Layout", shortcut: "Ctrl+Shift+M" },
+        PaletteEntry { command: .OpenHistory, title: "Open History", category: "Library", shortcut: "Ctrl+H" },
+        PaletteEntry { command: .OpenBookmarks, title: "Open Bookmarks", category: "Library", shortcut: "Ctrl+Shift+O" },
+        PaletteEntry { command: .OpenImporter, title: "Import Browser Data", category: "Library", shortcut: "" },
+        PaletteEntry { command: .NextTheme, title: "Next Theme", category: "Appearance", shortcut: "" },
+        PaletteEntry { command: .NextWorkspace, title: "Next Workspace", category: "Workspace", shortcut: "" },
+    ]
+}
+
+priv fn ascii_lower(b: u8) -> u8 {
+    if b >= 'A' && b <= 'Z' { b + 32 } else { b }
+}
+
+priv fn is_word_sep(b: u8) -> bool {
+    b == ' ' || b == '-' || b == '_' || b == '/' || b == ':'
+}
+
+priv fn starts_at_ci(haystack: str, needle: str, offset: u64) -> bool {
+    let nlen = needle.len()
+    if offset + nlen > haystack.len() { return false }
+    for i in 0..nlen {
+        if ascii_lower(haystack.byte(offset + i)) != ascii_lower(needle.byte(i)) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn score_text(text: str, query: str) -> u64 {
+    let qlen = query.len()
+    if qlen == 0 { return 1 }
+    if qlen > text.len() { return 0 }
+    if starts_at_ci(text, query, 0) { return 3 }
+    let limit = text.len() - qlen
+    let best: u64 = 0
+    for i in 1..=limit {
+        if starts_at_ci(text, query, i) {
+            if is_word_sep(text.byte(i - 1)) {
+                return 2
+            }
+            if best < 1 { best = 1 }
+        }
+    }
+    best
+}
+
+priv fn cmp_str_ci(a: str, b: str) -> Ordering {
+    let alen = a.len()
+    let blen = b.len()
+    let n = if alen < blen { alen } else { blen }
+    for i in 0..n {
+        let ca = ascii_lower(a.byte(i))
+        let cb = ascii_lower(b.byte(i))
+        if ca < cb { return .Less }
+        if ca > cb { return .Greater }
+    }
+    if alen < blen { .Less }
+    else if alen > blen { .Greater }
+    else { .Equal }
+}
+
+priv struct ScoredEntry {
+    score: u64
+    entry: PaletteEntry
+}
+
+pub fn filter_entries(entries: [PaletteEntry], query: str) -> Vec<PaletteEntry> {
+    let trimmed = query.trim()
+    let scored: Vec<ScoredEntry> = []
+    for entry in entries {
+        let s = if trimmed.is_empty() {
+            1
+        } else {
+            let ts = score_text(entry.title, trimmed)
+            let cs = score_text(entry.category, trimmed)
+            if ts >= cs { ts } else { cs }
+        }
+        if s > 0 {
+            scored.push(ScoredEntry { score: s, entry: entry.clone() })
+        }
+    }
+    scored.sort_by { a, b =>
+        if a.score > b.score { .Less }
+        else if a.score < b.score { .Greater }
+        else { cmp_str_ci(a.entry.title, b.entry.title) }
+    }
+    let out: Vec<PaletteEntry> = []
+    let count = if scored.len() < MAX_RESULTS { scored.len() } else { MAX_RESULTS }
+    for i in 0..count {
+        out.push(scored[i].entry.clone())
+    }
+    out
+}
+
+pub fn clamp_selection(selected: u64, count: u64) -> u64 {
+    if count == 0 { 0 }
+    else if selected >= count { count - 1 }
+    else { selected }
+}

@@ -1,0 +1,30 @@
+namespace artery.importer
+
+/// One bookmark extracted from an external browser profile.
+@derive(Eq, Show)
+pub struct ParsedBookmark {
+    pub url: str
+    pub title: str
+    pub folder: str
+    pub created_ms: u64
+}
+
+/// View model for the browser profile importer slice.
+pub struct ImporterState {
+    pub profiles: Vec<artery.core.DetectedProfile>
+    pub preview: Option<artery.core.ImportPreview>
+    pub report: Option<artery.core.ImportReport>
+    pub busy: bool
+    pub error: str
+}
+
+/// Creates an idle importer state.
+pub fn ImporterState.new() -> ImporterState {
+    ImporterState {
+        profiles: [],
+        preview: .None,
+        report: .None,
+        busy: false,
+        error: "",
+    }
+}

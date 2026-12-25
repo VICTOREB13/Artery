@@ -1,0 +1,19 @@
+namespace artery.bookmarks
+
+/// View model for the saved bookmarks library slice.
+pub struct BookmarksState {
+    pub entries: Vec<artery.core.BookmarkEntry>
+    pub error: str
+}
+
+/// User actions accepted by the bookmarks controller.
+pub enum BookmarksMsg {
+    Refresh
+    Toggle { url: str, title: str, folder: str }
+    Remove { url: str }
+}
+
+/// Creates an empty bookmarks state.
+pub fn BookmarksState.new() -> BookmarksState {
+    BookmarksState { entries: [], error: "" }
+}

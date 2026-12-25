@@ -1,0 +1,114 @@
+namespace artery.bookmarks
+
+priv struct MemBookmarks {
+    rows: Vec<artery.core.BookmarkEntry> = []
+    next_id: u64 = 1
+    fail_next: Option<artery.core.StoreError> = .None
+}
+
+priv fn take_bm_err(mut m: MemBookmarks) -> Option<artery.core.StoreError> {
+    std.mem.replace(mut m.fail_next, .None)
+}
+
+priv layer BookmarkStore.Memory(store: view Shared<Mutex<MemBookmarks>>): artery.core.BookmarkStore {
+    fn add(url: str, title: str, folder: str) -> () fails { artery.core.StoreError } {
+        let err = store.with_mutex { m =>
+            let e = take_bm_err(mut m)
+            if e is .Some(_) { return e }
+            for row in m.rows {
+                if row.url == url { return .None }
+            }
+            let id = m.next_id
+            m.next_id += 1
+            m.rows.push(artery.core.BookmarkEntry {
+                id,
+                url: url.clone(),
+                title: title.clone(),
+                folder: folder.clone(),
+                created_ms: id * 1000,
+            })
+            .None
+        }
+        if err is .Some(e) { fail e }
+    }
+
+    fn remove(url: str) -> () fails { artery.core.StoreError } {
+        let err = store.with_mutex { m =>
+            let e = take_bm_err(mut m)
+            if e is .Some(_) { return e }
+            let kept: Vec<artery.core.BookmarkEntry> = []
+            for row in m.rows {
+                if row.url != url { kept.push(row.clone()) }
+            }
+            m.rows = kept
+            .None
+        }
+        if err is .Some(e) { fail e }
+    }
+
+    fn list() -> Vec<artery.core.BookmarkEntry> fails { artery.core.StoreError } {
+        let res = store.with_mutex { m =>
+            if take_bm_err(mut m) is .Some(e) { return Result.Err(e) }
+            let out: Vec<artery.core.BookmarkEntry> = []
+            for row in m.rows { out.push(row.clone()) }
+            Result.Ok(out)
+        }
+        match res { .Ok(v) => v, .Err(e) => fail e }
+    }
+
+    fn contains(url: str) -> bool fails { artery.core.StoreError } {
+        let res = store.with_mutex { m =>
+            if take_bm_err(mut m) is .Some(e) { return Result.Err(e) }
+            for row in m.rows {
+                if row.url == url { return Result.Ok(true) }
+            }
+            Result.Ok(false)
+        }
+        match res { .Ok(v) => v, .Err(e) => fail e }
+    }
+}
+
+test "Toggle adds and removes bookmark and updates is_bookmarked" {
+    let mem = Shared.new_mutex(MemBookmarks {})
+    defer Shared.release_mutex(move mem)
+    let state = BookmarksState.new()
+    let url = "https://blood-lang.org"
+    provide { BookmarkStore.Memory(mem) } {
+        assert !is_bookmarked(state, url)
+        handle_msg(mut state, .Toggle { url: url.clone(), title: "Blood", folder: "Dev" })
+        assert is_bookmarked(state, url)
+        assert state.entries.len() == 1
+        assert state.entries[0].folder == "Dev"
+        handle_msg(mut state, .Toggle { url: url.clone(), title: "Blood", folder: "Dev" })
+        assert !is_bookmarked(state, url)
+        assert state.entries.is_empty()
+    }
+}
+
+test "Remove deletes target bookmark while keeping others" {
+    let mem = Shared.new_mutex(MemBookmarks {})
+    defer Shared.release_mutex(move mem)
+    let state = BookmarksState.new()
+    provide { BookmarkStore.Memory(mem) } {
+        handle_msg(mut state, .Toggle { url: "https://a.example", title: "A", folder: "" })
+        handle_msg(mut state, .Toggle { url: "https://b.example", title: "B", folder: "" })
+        handle_msg(mut state, .Remove { url: "https://a.example" })
+        assert !is_bookmarked(state, "https://a.example")
+        assert is_bookmarked(state, "https://b.example")
+        assert state.entries.len() == 1
+    }
+}
+
+test "empty URL and store errors surface cleanly" {
+    let mem = Shared.new_mutex(MemBookmarks { fail_next: .Some(.Unavailable) })
+    defer Shared.release_mutex(move mem)
+    let state = BookmarksState.new()
+    provide { BookmarkStore.Memory(mem) } {
+        handle_msg(mut state, .Toggle { url: "   ", title: "Bad", folder: "" })
+        assert !state.error.is_empty()
+        handle_msg(mut state, .Refresh)
+        assert state.error == "Bookmark storage is unavailable."
+        handle_msg(mut state, .Refresh)
+        assert state.error == ""
+    }
+}

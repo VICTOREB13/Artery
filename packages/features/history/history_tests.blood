@@ -1,0 +1,141 @@
+namespace artery.history
+
+priv struct MemHistory {
+    rows: Vec<artery.core.HistoryEntry> = []
+    next_ms: u64 = 1000
+    fail_next: Option<artery.core.StoreError> = .None
+}
+
+priv fn take_err(mut m: MemHistory) -> Option<artery.core.StoreError> {
+    std.mem.replace(mut m.fail_next, .None)
+}
+
+priv fn contains_ci(hay: str, needle: str) -> bool {
+    let nlen = needle.len()
+    if nlen == 0 { return true }
+    if nlen > hay.len() { return false }
+    let lim = hay.len() - nlen
+    for i in 0..=lim {
+        let ok = true
+        for j in 0..nlen {
+            let a = hay.byte(i + j)
+            let b = needle.byte(j)
+            let la = if a >= 'A' && a <= 'Z' { a + 32 } else { a }
+            let lb = if b >= 'A' && b <= 'Z' { b + 32 } else { b }
+            if la != lb { ok = false; break }
+        }
+        if ok { return true }
+    }
+    false
+}
+
+priv layer HistoryStore.Memory(store: view Shared<Mutex<MemHistory>>): artery.core.HistoryStore {
+    fn record_visit(url: str, title: str) -> () fails { artery.core.StoreError } {
+        let err = store.with_mutex { m =>
+            let e = take_err(mut m)
+            if e is .Some(_) { return e }
+            m.next_ms += 10
+            let ts = m.next_ms
+            for i in 0..m.rows.len() {
+                if m.rows[i].url == url {
+                    m.rows[i].visit_count += 1
+                    m.rows[i].last_visited_ms = ts
+                    if !title.is_empty() { m.rows[i].title = title.clone() }
+                    return .None
+                }
+            }
+            m.rows.push(artery.core.HistoryEntry {
+                url: url.clone(),
+                title: title.clone(),
+                visit_count: 1,
+                last_visited_ms: ts,
+            })
+            .None
+        }
+        if err is .Some(e) { fail e }
+    }
+
+    fn recent(limit: u32) -> Vec<artery.core.HistoryEntry> fails { artery.core.StoreError } {
+        let res = store.with_mutex { m =>
+            if take_err(mut m) is .Some(e) { return Result.Err(e) }
+            let out: Vec<artery.core.HistoryEntry> = []
+            let count = if m.rows.len() < limit.to_u64() { m.rows.len() } else { limit.to_u64() }
+            for i in 0..count {
+                out.push(m.rows[m.rows.len() - 1 - i].clone())
+            }
+            Result.Ok(out)
+        }
+        match res { .Ok(v) => v, .Err(e) => fail e }
+    }
+
+    fn search(query: str, limit: u32) -> Vec<artery.core.HistoryEntry> fails { artery.core.StoreError } {
+        let res = store.with_mutex { m =>
+            if take_err(mut m) is .Some(e) { return Result.Err(e) }
+            let out: Vec<artery.core.HistoryEntry> = []
+            for row in m.rows {
+                if out.len() >= limit.to_u64() { break }
+                if contains_ci(row.title, query) || contains_ci(row.url, query) {
+                    out.push(row.clone())
+                }
+            }
+            Result.Ok(out)
+        }
+        match res { .Ok(v) => v, .Err(e) => fail e }
+    }
+
+    fn clear() -> () fails { artery.core.StoreError } {
+        let err = store.with_mutex { m =>
+            let e = take_err(mut m)
+            if e is .Some(_) { return e }
+            m.rows.clear()
+            .None
+        }
+        if err is .Some(e) { fail e }
+    }
+}
+
+test "RecordVisit aggregates repeat visits and Refresh loads recent entries" {
+    let mem = Shared.new_mutex(MemHistory {})
+    defer Shared.release_mutex(move mem)
+    let state = HistoryState.new()
+    provide { HistoryStore.Memory(mem) } {
+        handle_msg(mut state, .RecordVisit { url: "https://blood-lang.org", title: "Blood" })
+        handle_msg(mut state, .RecordVisit { url: "https://github.com", title: "GitHub" })
+        handle_msg(mut state, .RecordVisit { url: "https://blood-lang.org", title: "Blood Docs" })
+    }
+    assert state.error == ""
+    assert state.entries.len() == 2
+    assert state.entries[0].url == "https://github.com"
+    assert state.entries[1].url == "https://blood-lang.org"
+    assert state.entries[1].visit_count == 2
+    assert state.entries[1].title == "Blood Docs"
+}
+
+test "EditQuery filters entries and ClearAll empties store" {
+    let mem = Shared.new_mutex(MemHistory {})
+    defer Shared.release_mutex(move mem)
+    let state = HistoryState.new()
+    provide { HistoryStore.Memory(mem) } {
+        handle_msg(mut state, .RecordVisit { url: "https://blood-lang.org", title: "Blood" })
+        handle_msg(mut state, .RecordVisit { url: "https://example.com", title: "Example" })
+        handle_msg(mut state, .EditQuery("BLOOD"))
+        assert state.entries.len() == 1
+        assert state.entries[0].title == "Blood"
+        handle_msg(mut state, .ClearAll)
+        assert state.entries.is_empty() && state.error == ""
+    }
+}
+
+test "empty URL and store errors surface cleanly" {
+    let mem = Shared.new_mutex(MemHistory { fail_next: .Some(.Unavailable) })
+    defer Shared.release_mutex(move mem)
+    let state = HistoryState.new()
+    provide { HistoryStore.Memory(mem) } {
+        handle_msg(mut state, .RecordVisit { url: "   ", title: "Bad" })
+        assert !state.error.is_empty()
+        handle_msg(mut state, .Refresh)
+        assert state.error == "History storage is unavailable."
+        handle_msg(mut state, .Refresh)
+        assert state.error == ""
+    }
+}

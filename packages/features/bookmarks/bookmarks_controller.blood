@@ -1,0 +1,74 @@
+namespace artery.bookmarks
+
+priv fn format_bookmark_error(err: artery.core.StoreError) -> str {
+    match err {
+        .Unavailable => "Bookmark storage is unavailable.",
+        .Failed { reason } => if reason.is_empty() { "Bookmark operation failed." } else { reason.clone() },
+    }
+}
+
+priv fn reload_bookmarks(mut state: BookmarksState) needs { artery.core.BookmarkStore } {
+    let loaded = try {
+        artery.core.BookmarkStore.list()?
+    } catch {
+        e => {
+            state.error = format_bookmark_error(e)
+            return
+        }
+    }
+    state.entries = loaded
+    state.error = ""
+}
+
+/// Returns whether `url` is present in the current bookmark snapshot.
+pub fn is_bookmarked(state: BookmarksState, url: str) -> bool {
+    for entry in state.entries {
+        if entry.url == url { return true }
+    }
+    false
+}
+
+/// Applies one bookmarks message against the injected `BookmarkStore` port.
+pub fn handle_msg(mut state: BookmarksState, move msg: BookmarksMsg) needs { artery.core.BookmarkStore } {
+    match msg {
+        .Refresh => reload_bookmarks(mut state),
+        .Toggle { url, title, folder } => {
+            if url.trim().is_empty() {
+                state.error = "Cannot bookmark an empty URL."
+                return
+            }
+            let exists = try {
+                artery.core.BookmarkStore.contains(url)?
+            } catch {
+                e => {
+                    state.error = format_bookmark_error(e)
+                    return
+                }
+            }
+            try {
+                if exists {
+                    artery.core.BookmarkStore.remove(url)?
+                } else {
+                    artery.core.BookmarkStore.add(url, title, folder)?
+                }
+            } catch {
+                e => {
+                    state.error = format_bookmark_error(e)
+                    return
+                }
+            }
+            reload_bookmarks(mut state)
+        },
+        .Remove { url } => {
+            try {
+                artery.core.BookmarkStore.remove(url)?
+            } catch {
+                e => {
+                    state.error = format_bookmark_error(e)
+                    return
+                }
+            }
+            reload_bookmarks(mut state)
+        },
+    }
+}

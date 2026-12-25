@@ -1,0 +1,21 @@
+namespace artery.history
+
+/// View model for the browsing history library slice.
+pub struct HistoryState {
+    pub query: str
+    pub entries: Vec<artery.core.HistoryEntry>
+    pub error: str
+}
+
+/// User actions accepted by the history controller.
+pub enum HistoryMsg {
+    Refresh
+    EditQuery(str)
+    ClearAll
+    RecordVisit { url: str, title: str }
+}
+
+/// Creates an empty history state.
+pub fn HistoryState.new() -> HistoryState {
+    HistoryState { query: "", entries: [], error: "" }
+}
