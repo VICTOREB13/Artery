@@ -1,0 +1,8 @@
+Package {
+    name: "artery.navigation"
+    caps: []
+    deps: [
+        Dep { name: "artery.core", source: .Path { path: "../../core" } }
+        Dep { name: "artery.omnibox", source: .Path { path: "../omnibox" } }
+    ]
+}

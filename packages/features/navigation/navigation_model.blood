@@ -1,0 +1,56 @@
+namespace artery.navigation
+
+/// Top-level surface currently shown by the browser window.
+@derive(Copy, Eq, Show)
+pub enum PageMode {
+    StartPage
+    Web
+}
+
+/// Complete client-side navigation state owned by the browser shell.
+pub struct NavState {
+    pub mode: PageMode = .StartPage
+    pub address_input: str = ""
+    pub start_search_input: str = ""
+    pub active_url: str = ""
+    pub title: str = "Artery"
+    pub is_loading: bool = false
+    pub can_back: bool = false
+    pub can_forward: bool = false
+    pub error_banner: str = ""
+    pub win_w: f32 = 1280.0
+    pub win_h: f32 = 820.0
+    pub layout: artery.core.ChromeLayout = artery.core.ChromeLayout {}
+    pub provider: artery.omnibox.SearchProvider = .Google
+}
+
+/// Creates a default navigation state sized for the given window dimensions.
+pub fn NavState.new(win_w: f32 = 1280.0, win_h: f32 = 820.0) -> NavState {
+    NavState { win_w, win_h }
+}
+
+/// Messages processed by the navigation state machine.
+@derive(Eq, Show)
+pub enum NavMsg {
+    EditAddress(str)
+    EditStartSearch(str)
+    SubmitAddress
+    SubmitStartSearch(str)
+    QuickOpen(str)
+    Back
+    Forward
+    Reload
+    GoHome
+    ViewportResized { w: f32, h: f32 }
+    EngineEvents { events: Vec<artery.core.EngineEvent> }
+}
+
+/// Converts a navigation error into a concise plain-language Spanish message.
+pub fn format_nav_error(err: artery.core.NavError) -> str {
+    match err {
+        .EmptyInput => "Escribe una URL o término de búsqueda.",
+        .InvalidUrl => "La dirección no es válida.",
+        .EngineNotReady => "El motor web aún no está listo.",
+        .NavigationFailed { .. } => "No se pudo abrir la página.",
+    }
+}

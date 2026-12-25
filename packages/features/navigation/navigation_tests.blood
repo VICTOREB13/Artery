@@ -1,0 +1,262 @@
+namespace artery.navigation
+
+priv struct FakeEngineState {
+    navigated: Vec<str> = []
+    bounds_calls: Vec<artery.core.ViewportRect> = []
+    visible_calls: Vec<bool> = []
+    back_count: u64 = 0
+    forward_count: u64 = 0
+    reload_count: u64 = 0
+    next_nav_error: Option<artery.core.NavError> = .None
+    pending_events: Vec<artery.core.EngineEvent> = []
+}
+
+@derive(Eq, Show)
+priv struct ChromeSync {
+    url: str
+    title: str
+    loading: bool
+    can_back: bool
+    can_forward: bool
+}
+
+priv struct FakeChromeState {
+    syncs: Vec<ChromeSync> = []
+}
+
+priv layer WebEngine.Memory(eng: view Shared<Mutex<FakeEngineState>>): artery.core.WebEngine {
+    fn navigate(url: str) -> () fails { artery.core.NavError } {
+        let err = eng.with_mutex { e =>
+            e.navigated.push(url.clone())
+            std.mem.replace(mut e.next_nav_error, .None)
+        }
+        if err is .Some(nav_err) { fail nav_err }
+    }
+    fn go_back() -> () { eng.with_mutex { e => e.back_count += 1 } }
+    fn go_forward() -> () { eng.with_mutex { e => e.forward_count += 1 } }
+    fn reload() -> () { eng.with_mutex { e => e.reload_count += 1 } }
+    fn set_bounds(rect: artery.core.ViewportRect) -> () { eng.with_mutex { e => e.bounds_calls.push(rect) } }
+    fn set_visible(visible: bool) -> () { eng.with_mutex { e => e.visible_calls.push(visible) } }
+    fn poll_events() -> Vec<artery.core.EngineEvent> {
+        eng.with_mutex { e => std.mem.replace(mut e.pending_events, []) }
+    }
+}
+
+priv layer BrowserChrome.Memory(chrome: view Shared<Mutex<FakeChromeState>>): artery.core.BrowserChrome {
+    fn sync_state(url: str, title: str, loading: bool, can_back: bool, can_forward: bool) -> () {
+        chrome.with_mutex { c =>
+            c.syncs.push(ChromeSync {
+                url: url.clone(),
+                title: title.clone(),
+                loading,
+                can_back,
+                can_forward,
+            })
+        }
+    }
+}
+
+// Boundary / Contract
+
+test "format_nav_error returns plain Spanish messages" {
+    assert format_nav_error(.EmptyInput) == "Escribe una URL o término de búsqueda."
+    assert format_nav_error(.InvalidUrl) == "La dirección no es válida."
+    assert format_nav_error(.EngineNotReady) == "El motor web aún no está listo."
+    assert format_nav_error(.NavigationFailed { reason: "HRESULT 0x80004005" }) == "No se pudo abrir la página."
+}
+
+test "empty and whitespace SubmitAddress keep StartPage and hide engine" {
+    let eng = Shared.new_mutex(FakeEngineState {})
+    defer Shared.release_mutex(move eng)
+    let chrome = Shared.new_mutex(FakeChromeState {})
+    defer Shared.release_mutex(move chrome)
+    let state = NavState.new()
+    provide { WebEngine.Memory(eng), BrowserChrome.Memory(chrome) } {
+        handle_msg(mut state, .EditAddress("   \t "))
+        handle_msg(mut state, .SubmitAddress)
+    }
+    assert state.mode == .StartPage && !state.is_loading
+    assert state.error_banner == "Escribe una URL o término de búsqueda."
+    eng.with_mutex { e =>
+        assert e.navigated.is_empty() && e.visible_calls.is_empty()
+    }
+    chrome.with_mutex { c =>
+        assert c.syncs.len() == 2
+        assert c.syncs[1] == ChromeSync { url: "", title: "Artery", loading: false, can_back: false, can_forward: false }
+    }
+}
+
+test "editing inputs clears error banner" {
+    let eng = Shared.new_mutex(FakeEngineState {})
+    defer Shared.release_mutex(move eng)
+    let chrome = Shared.new_mutex(FakeChromeState {})
+    defer Shared.release_mutex(move chrome)
+    let state = NavState.new()
+    provide { WebEngine.Memory(eng), BrowserChrome.Memory(chrome) } {
+        handle_msg(mut state, .SubmitAddress)
+        assert !state.error_banner.is_empty()
+        handle_msg(mut state, .EditStartSearch("hola"))
+        assert state.start_search_input == "hola" && state.error_banner == ""
+        handle_msg(mut state, .SubmitAddress)
+        assert !state.error_banner.is_empty()
+        handle_msg(mut state, .EditAddress("blood-lang.org"))
+        assert state.address_input == "blood-lang.org" && state.error_banner == ""
+    }
+}
+
+// Business Happy Path
+
+test "SubmitStartSearch switches to Web, sets bounds, shows engine, and syncs chrome" {
+    let eng = Shared.new_mutex(FakeEngineState {})
+    defer Shared.release_mutex(move eng)
+    let chrome = Shared.new_mutex(FakeChromeState {})
+    defer Shared.release_mutex(move chrome)
+    let state = NavState.new(1280.0, 820.0)
+    state.start_search_input = "pendiente"
+    let expected_url = "https://www.google.com/search?q=blood+programming+language"
+    provide { WebEngine.Memory(eng), BrowserChrome.Memory(chrome) } {
+        handle_msg(mut state, .SubmitStartSearch("blood programming language"))
+    }
+    assert state.mode == .Web && state.is_loading && state.error_banner == ""
+    assert state.active_url == expected_url && state.address_input == expected_url
+    assert state.start_search_input == ""
+    eng.with_mutex { e =>
+        assert e.navigated.len() == 1 && e.navigated[0] == expected_url
+        assert e.visible_calls.len() == 1 && e.visible_calls[0]
+        assert e.bounds_calls.len() == 1
+        let r = e.bounds_calls[0]
+        assert r.x == 0.0 && r.y == 52.0 && r.w == 1280.0 && r.h == 768.0
+    }
+    chrome.with_mutex { c =>
+        assert c.syncs.len() == 1
+        assert c.syncs[0] == ChromeSync { url: expected_url, title: "Artery", loading: true, can_back: false, can_forward: false }
+    }
+}
+
+test "QuickOpen navigates and artery newtab returns to StartPage" {
+    let eng = Shared.new_mutex(FakeEngineState {})
+    defer Shared.release_mutex(move eng)
+    let chrome = Shared.new_mutex(FakeChromeState {})
+    defer Shared.release_mutex(move chrome)
+    let state = NavState.new()
+    provide { WebEngine.Memory(eng), BrowserChrome.Memory(chrome) } {
+        handle_msg(mut state, .QuickOpen("https://blood-lang.org"))
+        assert state.mode == .Web && state.active_url == "https://blood-lang.org"
+        handle_msg(mut state, .EditAddress("artery://newtab"))
+        handle_msg(mut state, .SubmitAddress)
+    }
+    assert state.mode == .StartPage && state.title == "Artery"
+    assert state.active_url == "" && state.address_input == "" && state.start_search_input == ""
+    assert !state.is_loading && state.error_banner == ""
+    eng.with_mutex { e =>
+        assert e.navigated.len() == 1 && e.navigated[0] == "https://blood-lang.org"
+        assert e.visible_calls.len() == 2 && e.visible_calls[0] && !e.visible_calls[1]
+    }
+}
+
+test "Back, Forward, Reload, and GoHome respect mode and history guards" {
+    let eng = Shared.new_mutex(FakeEngineState {})
+    defer Shared.release_mutex(move eng)
+    let chrome = Shared.new_mutex(FakeChromeState {})
+    defer Shared.release_mutex(move chrome)
+    let state = NavState.new()
+    provide { WebEngine.Memory(eng), BrowserChrome.Memory(chrome) } {
+        handle_msg(mut state, .Back)
+        handle_msg(mut state, .Forward)
+        handle_msg(mut state, .Reload)
+        handle_msg(mut state, .QuickOpen("https://blood-lang.org"))
+        handle_msg(mut state, .Back)
+        handle_msg(mut state, .Forward)
+        handle_msg(mut state, .EngineEvents { events: [
+            .HistoryChanged { can_back: true, can_forward: true },
+            .LoadFinished { ok: true },
+        ] })
+        handle_msg(mut state, .Back)
+        handle_msg(mut state, .Forward)
+        assert !state.is_loading
+        handle_msg(mut state, .Reload)
+        assert state.is_loading
+        handle_msg(mut state, .GoHome)
+    }
+    assert state.mode == .StartPage && !state.is_loading
+    eng.with_mutex { e =>
+        assert e.back_count == 1 && e.forward_count == 1 && e.reload_count == 1
+        assert e.visible_calls.len() == 2 && e.visible_calls[0] && !e.visible_calls[1]
+    }
+}
+
+// Domain Invariants / Edge Cases
+
+test "ViewportResized honors Zen sidebar width" {
+    let eng = Shared.new_mutex(FakeEngineState {})
+    defer Shared.release_mutex(move eng)
+    let chrome = Shared.new_mutex(FakeChromeState {})
+    defer Shared.release_mutex(move chrome)
+    let state = NavState.new()
+    state.layout = artery.core.ChromeLayout { top_bar_h: 52.0, sidebar_w: 240.0 }
+    provide { WebEngine.Memory(eng), BrowserChrome.Memory(chrome) } {
+        handle_msg(mut state, .ViewportResized { w: 1440.0, h: 900.0 })
+    }
+    assert state.win_w == 1440.0 && state.win_h == 900.0
+    eng.with_mutex { e =>
+        assert e.bounds_calls.len() == 1
+        let r = e.bounds_calls[0]
+        assert r.x == 240.0 && r.y == 52.0 && r.w == 1200.0 && r.h == 848.0
+    }
+}
+
+test "drain_engine_events applies ordered lifecycle events and skips empty polls" {
+    let eng = Shared.new_mutex(FakeEngineState {})
+    defer Shared.release_mutex(move eng)
+    let chrome = Shared.new_mutex(FakeChromeState {})
+    defer Shared.release_mutex(move chrome)
+    let state = NavState.new()
+    provide { WebEngine.Memory(eng), BrowserChrome.Memory(chrome) } {
+        drain_engine_events(mut state)
+    }
+    chrome.with_mutex { c => assert c.syncs.is_empty() }
+    eng.with_mutex { e =>
+        e.pending_events = [
+            .LoadStarted,
+            .UrlChanged { url: "https://blood-lang.org/docs" },
+            .TitleChanged { title: "Blood Docs" },
+            .HistoryChanged { can_back: true, can_forward: false },
+            .LoadFinished { ok: true },
+        ]
+    }
+    provide { WebEngine.Memory(eng), BrowserChrome.Memory(chrome) } {
+        drain_engine_events(mut state)
+    }
+    assert state.active_url == "https://blood-lang.org/docs"
+    assert state.address_input == "https://blood-lang.org/docs"
+    assert state.title == "Blood Docs"
+    assert state.can_back && !state.can_forward && !state.is_loading && state.error_banner == ""
+    eng.with_mutex { e =>
+        e.pending_events = [.TitleChanged { title: "" }, .LoadFinished { ok: false }]
+    }
+    provide { WebEngine.Memory(eng), BrowserChrome.Memory(chrome) } {
+        drain_engine_events(mut state)
+    }
+    assert state.title == "Artery" && !state.is_loading
+    assert state.error_banner == "No se pudo cargar la página."
+    chrome.with_mutex { c => assert c.syncs.len() == 2 }
+}
+
+test "engine navigate failures clear loading and set error banner" {
+    let eng = Shared.new_mutex(FakeEngineState { next_nav_error: .Some(.EngineNotReady) })
+    defer Shared.release_mutex(move eng)
+    let chrome = Shared.new_mutex(FakeChromeState {})
+    defer Shared.release_mutex(move chrome)
+    let state = NavState.new()
+    provide { WebEngine.Memory(eng), BrowserChrome.Memory(chrome) } {
+        handle_msg(mut state, .QuickOpen("https://blood-lang.org"))
+        assert state.mode == .Web && !state.is_loading
+        assert state.error_banner == "El motor web aún no está listo."
+    }
+    eng.with_mutex { e => e.next_nav_error = .Some(.NavigationFailed { reason: "timeout" }) }
+    provide { WebEngine.Memory(eng), BrowserChrome.Memory(chrome) } {
+        handle_msg(mut state, .QuickOpen("https://example.com"))
+    }
+    assert !state.is_loading && state.error_banner == "No se pudo abrir la página."
+    chrome.with_mutex { c => assert c.syncs.len() == 2 && !c.syncs[0].loading && !c.syncs[1].loading }
+}
