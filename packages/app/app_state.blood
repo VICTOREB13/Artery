@@ -49,6 +49,7 @@ pub struct AppState {
     pub wv2_attached: bool = false
     pub wv2_attach_attempts: u32 = 0u32
     pub initial_url: str = ""
+    pub multi_tab_urls: Vec<str> = []
     pub user_data_dir: str = "./artery-webview2"
     pub db_path: str = "./artery.db"
     pub local_app_data: str = ""
@@ -85,12 +86,18 @@ pub fn needs_web_engine(state: AppState) -> bool {
 
 /// Projects `MemoryGuardState` into the read-only `PerfSnapshot` for Ajustes.
 pub fn build_perf_snapshot(state: AppState) -> artery.chrome_ui.PerfSnapshot {
+    let host = artery.memory_guard.extract_url_host(state.nav.active_url)
+    let allowlisted = artery.memory_guard.is_host_allowlisted(state.mem, host)
     artery.chrome_ui.PerfSnapshot {
         profile: state.mem.profile
         runtime_mode: state.mem.runtime_mode
         block_trackers: state.mem.block_trackers
         suspended_tabs: state.mem.suspended_count
+        discarded_tabs: state.mem.discarded_count
         blocked_requests: state.mem.blocked_count
+        blocklist_size: state.mem.blocklist_size
+        site_allowlisted: allowlisted
+        current_host: host
     }
 }
 

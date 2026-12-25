@@ -35,7 +35,7 @@ pub fn focus_host_and_key(mut state: AppState, mut cmds: ui.Cmds<AppMsg>, target
 
 /// Attaches WebView2 to the Blood host window, activates the tab, and loads initial URL.
 pub fn try_attach_webview2(mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
-    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, std.sys.Stdio }
+    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, std.sys.Fs, std.sys.Stdio }
 {
     state.wv2_attach_attempts += 1u32
     let hwnd = artery.webview2_win.find_host_hwnd(WINDOW_TITLE)
@@ -60,6 +60,8 @@ pub fn try_attach_webview2(mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
     }
     state.wv2_attached = true
     artery.core.WebEngine.set_tracker_blocking(state.mem.block_trackers)
+    load_startup_blocklist(mut state)
+    if state.smoke_mode { log_line("[artery] blocklist_rules=${state.mem.blocklist_size}") }
     sync_runtime_mode(mut state)
     artery.core.WebEngine.create_tab(state.tabs.active_tab_id)
     artery.core.WebEngine.select_tab(state.tabs.active_tab_id)
@@ -72,10 +74,11 @@ pub fn try_attach_webview2(mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
         u
     } else if state.nav.mode is .Web { state.nav.active_url.clone() } else { "" }
     if !target.is_empty() {
-        artery.navigation.handle_msg(mut state.nav, .QuickOpen(target))
+        artery.navigation.handle_msg(mut state.nav, .QuickOpen(target.clone()))
         sync_physical_bounds(mut state, false)
         sync_visibility(mut state, false)
     }
+    open_multi_tabs(mut state, target)
 }
 
 priv fn run_palette_cmd(cmd: artery.command_palette.PaletteCommand, mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
@@ -99,6 +102,7 @@ priv fn run_palette_cmd(cmd: artery.command_palette.PaletteCommand, mut state: A
         .CheckUpdates => handle_chrome_action(mut state, .CheckUpdates, mut cmds)
         .NextTheme => handle_chrome_action(mut state, .CycleTheme, mut cmds)
         .NextWorkspace => handle_chrome_action(mut state, .Tab(.NextWorkspace), mut cmds)
+        .DiscardInactiveTabs => handle_chrome_action(mut state, .DiscardInactiveTabs, mut cmds)
     }
 }
 
@@ -129,11 +133,13 @@ pub fn handle_chrome_action(mut state: AppState, move action: artery.chrome_ui.C
             let layout_only = (tab_msg is .ToggleSidebar) || (tab_msg is .ToggleCompact) || (tab_msg is .SetToolbarRevealed { .. })
             let closed_id: Option<u64> = match tab_msg { .CloseTab { tab_id } => .Some(tab_id), _ => .None }
             let new_url = match tab_msg { .NewTab { url, .. } => url.clone(), _ => "" }
+            let wake_id = target_discarded_tab(state, tab_msg)
             artery.tabs.handle_msg(mut state.tabs, move tab_msg)
             if !layout_only {
                 if closed_id is .Some(cid) { note_closed_tab_mem(mut state, cid) }
                 sync_nav_from_active_tab(mut state)
-                if !new_url.is_empty() { artery.navigation.handle_msg(mut state.nav, .QuickOpen(new_url)) }
+                if wake_id is .Some(wid) { wake_tab_if_discarded(mut state, wid) }
+                else if !new_url.is_empty() { artery.navigation.handle_msg(mut state.nav, .QuickOpen(new_url)) }
                 note_active_tab_mem(mut state)
                 persist_tabs(state)
             }
@@ -169,6 +175,8 @@ pub fn handle_chrome_action(mut state: AppState, move action: artery.chrome_ui.C
         .SetMemoryProfile(prof) => apply_memory_profile(mut state, prof)
         .ToggleTrackerBlock => toggle_tracker_blocking(mut state)
         .TrimMemory => run_trim_memory(mut state)
+        .DiscardInactiveTabs => discard_inactive_now(mut state)
+        .ToggleSiteAllowlist => toggle_current_site_allowlist(mut state)
         .CheckUpdates => {
             state.overlay = .Settings
             let _ = artery.releases.handle_msg(mut state.releases, .CheckNow)

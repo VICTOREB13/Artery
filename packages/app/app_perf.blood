@@ -46,7 +46,97 @@ pub fn sync_runtime_mode(mut state: AppState) needs { artery.core.WebEngine, std
     }
 }
 
-/// Suspends idle background tabs, triggers Eco working-set trims, and refreshes counters.
+/// Loads the tracker domain blocklist into the native WebView2 filter and stores rule count.
+pub fn load_startup_blocklist(mut state: AppState)
+    needs { artery.core.WebEngine, std.sys.Fs, std.sys.Stdio }
+{
+    let raw = load_blocklist_text()
+    if raw.is_empty() {
+        state.mem.blocklist_size = 0u32
+        return
+    }
+    state.mem.blocklist_size = artery.core.WebEngine.load_blocklist(raw)
+}
+
+/// Immediately hibernates all background non-pinned tabs via WebEngine and TabsState.
+pub fn discard_inactive_now(mut state: AppState) needs { artery.core.WebEngine } {
+    let ids = artery.memory_guard.discard_all_background(mut state.mem, state.tabs.active_tab_id)
+    for id in ids {
+        if state.wv2_attached { artery.core.WebEngine.discard_tab(id) }
+        artery.tabs.handle_msg(mut state.tabs, .SetTabDiscarded { tab_id: id, discarded: true })
+    }
+}
+
+/// Toggles tracker-blocking allowlist state for the currently active page host.
+pub fn toggle_current_site_allowlist(mut state: AppState) needs { artery.core.WebEngine } {
+    let host = artery.memory_guard.extract_url_host(state.nav.active_url)
+    if host.is_empty() { return }
+    let allow = artery.memory_guard.toggle_host_allowlist(mut state.mem, host)
+    artery.core.WebEngine.set_allowlisted_host(host, allow)
+}
+
+priv fn workspace_active_tab(tabs: artery.tabs.TabsState, workspace_id: u64) -> Option<u64> {
+    for ws in tabs.workspaces {
+        if ws.id == workspace_id { return .Some(ws.active_tab_id) }
+    }
+    .None
+}
+
+priv fn next_workspace_active_tab(tabs: artery.tabs.TabsState) -> Option<u64> {
+    let len = tabs.workspaces.len()
+    if len == 0u64 { return .None }
+    let next_idx: u64 = 0u64
+    for i in 0..len {
+        if tabs.workspaces[i].id == tabs.active_workspace_id {
+            next_idx = (i + 1u64) % len
+        }
+    }
+    .Some(tabs.workspaces[next_idx].active_tab_id)
+}
+
+/// Returns `Some(tab_id)` if `tab_msg` selects a tab that is currently discarded.
+pub fn target_discarded_tab(state: AppState, tab_msg: artery.tabs.TabsMsg) -> Option<u64> {
+    let target_id: Option<u64> = match tab_msg {
+        .SelectTab { tab_id } => .Some(tab_id)
+        .SelectWorkspace { workspace_id } => workspace_active_tab(state.tabs, workspace_id)
+        .NextWorkspace => next_workspace_active_tab(state.tabs)
+        _ => .None
+    }
+    let .Some(tid) = target_id else { return .None }
+    for tab in state.tabs.tabs {
+        if tab.id == tid && tab.discarded { return .Some(tid) }
+    }
+    .None
+}
+
+/// Recreates the WebView2 controller and reloads URL when waking a discarded tab.
+pub fn wake_tab_if_discarded(mut state: AppState, tab_id: u64)
+    needs { artery.core.WebEngine, artery.core.BrowserChrome }
+{
+    if !state.wv2_attached { return }
+    artery.core.WebEngine.create_tab(tab_id)
+    artery.core.WebEngine.select_tab(tab_id)
+    if artery.tabs.active_tab(state.tabs) is .Some(tab) && !tab.url.is_empty() {
+        artery.navigation.handle_msg(mut state.nav, .QuickOpen(tab.url.clone()))
+    }
+}
+
+/// Opens additional `--multi-tab` URLs into the active workspace so memory_guard governs them.
+pub fn open_multi_tabs(mut state: AppState, first_target: str)
+    needs { artery.core.WebEngine, artery.core.BrowserChrome }
+{
+    if state.multi_tab_urls.is_empty() { return }
+    let urls = state.multi_tab_urls.clone()
+    let start_idx: u64 = if !first_target.is_empty() && urls[0] == first_target { 1u64 } else { 0u64 }
+    for i in start_idx..urls.len() {
+        let url = urls[i].clone()
+        artery.tabs.handle_msg(mut state.tabs, .NewTab { url: url.clone(), title: "" })
+        note_active_tab_mem(mut state)
+        artery.navigation.handle_msg(mut state.nav, .QuickOpen(url))
+    }
+}
+
+/// Suspends and hibernates idle background tabs, runs Eco trims, and refreshes counters.
 pub fn tick_memory_guard(mut state: AppState) needs { artery.core.WebEngine } {
     let to_suspend = artery.memory_guard.collect_tabs_to_suspend(
         mut state.mem,
@@ -55,6 +145,15 @@ pub fn tick_memory_guard(mut state: AppState) needs { artery.core.WebEngine } {
     )
     for id in to_suspend {
         artery.core.WebEngine.suspend_tab(id)
+    }
+    let to_discard = artery.memory_guard.collect_tabs_to_discard(
+        mut state.mem,
+        state.tabs.active_tab_id,
+        state.smoke_ticks,
+    )
+    for id in to_discard {
+        artery.core.WebEngine.discard_tab(id)
+        artery.tabs.handle_msg(mut state.tabs, .SetTabDiscarded { tab_id: id, discarded: true })
     }
     if artery.memory_guard.should_trim_idle(mut state.mem, state.smoke_ticks, !state.nav.is_loading) {
         artery.core.WebEngine.trim_memory()

@@ -13,6 +13,8 @@ pub struct CliArgs {
     pub memory_profile: artery.core.MemoryProfile = .Eco
     pub block_trackers: bool = true
     pub fresh_start: bool = false
+    pub multi_tab_urls: Vec<str> = []
+    pub max_live_tabs: u64 = 0u64
 }
 
 /// Physical-pixel metrics keeping the WebView2 HWND clear of GPU chrome.
@@ -32,6 +34,35 @@ pub fn parse_theme_arg(raw: str) -> artery.core.ThemeId {
         "hemo" | "hemo-night" | "hemonight" => .HemoNight
         _ => .EditorialDark
     }
+}
+
+priv fn parse_csv_urls(raw: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let n = raw.len()
+    let start: u64 = 0u64
+    let i: u64 = 0u64
+    while i <= n {
+        if i == n || raw.byte(i) == ',' {
+            if i > start {
+                let piece = raw[start..i].trim()
+                if !piece.is_empty() { out.push(piece.clone()) }
+            }
+            start = i + 1u64
+        }
+        i += 1u64
+    }
+    out
+}
+
+priv fn parse_u64_arg(raw: str) -> u64 {
+    let s = raw.trim()
+    let val: u64 = 0u64
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b < '0' || b > '9' { return 0u64 }
+        val = val * 10u64 + (b - '0').to_u64()
+    }
+    val
 }
 
 /// Parses `--url`, `--smoke-test`, `--theme`, `--compact`, and `--no-sidebar`.
@@ -86,6 +117,18 @@ pub fn parse_cli_args(args: [str]) -> CliArgs {
             i += 1u64
         } else if arg == "--fresh" {
             out.fresh_start = true
+            i += 1u64
+        } else if arg == "--multi-tab" && i + 1u64 < n {
+            out.multi_tab_urls = parse_csv_urls(args[i + 1u64])
+            i += 2u64
+        } else if arg.starts_with("--multi-tab=") {
+            out.multi_tab_urls = parse_csv_urls(arg[12..arg.len()])
+            i += 1u64
+        } else if arg == "--max-live-tabs" && i + 1u64 < n {
+            out.max_live_tabs = parse_u64_arg(args[i + 1u64])
+            i += 2u64
+        } else if arg.starts_with("--max-live-tabs=") {
+            out.max_live_tabs = parse_u64_arg(arg[16..arg.len()])
             i += 1u64
         } else {
             i += 1u64

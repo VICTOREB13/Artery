@@ -21,6 +21,7 @@ pub fn builtin_commands() -> Vec<PaletteEntry> {
         PaletteEntry { command: .CheckUpdates, title: "Buscar actualizaciones", category: "Sistema", shortcut: "" },
         PaletteEntry { command: .NextTheme, title: "Next Theme", category: "Appearance", shortcut: "" },
         PaletteEntry { command: .NextWorkspace, title: "Next Workspace", category: "Workspace", shortcut: "" },
+        PaletteEntry { command: .DiscardInactiveTabs, title: "Hibernar pestañas inactivas", category: "Rendimiento", shortcut: "" },
     ]
 }
 

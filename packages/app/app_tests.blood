@@ -157,3 +157,48 @@ test "compute_physical_metrics honors dynamic sidebar width, compact strip, and 
     assert m_err.rect.w == 1600.0
     assert m_err.rect.h == 925.0
 }
+
+test "parse_cli_args parses multi-tab and max-live-tabs flags" {
+    let a1: Vec<str> = ["--multi-tab", " https://a.test , , https://b.test ", "--max-live-tabs", "2"]
+    let p1 = parse_cli_args(a1.view_of())
+    assert p1.multi_tab_urls.len() == 2u64
+    assert p1.multi_tab_urls[0] == "https://a.test"
+    assert p1.multi_tab_urls[1] == "https://b.test"
+    assert p1.max_live_tabs == 2u64
+
+    let a2: Vec<str> = ["--multi-tab=https://c.test,https://d.test", "--max-live-tabs=4"]
+    let p2 = parse_cli_args(a2.view_of())
+    assert p2.multi_tab_urls.len() == 2u64
+    assert p2.multi_tab_urls[0] == "https://c.test"
+    assert p2.multi_tab_urls[1] == "https://d.test"
+    assert p2.max_live_tabs == 4u64
+
+    let bad: Vec<str> = ["--max-live-tabs=abc"]
+    assert parse_cli_args(bad.view_of()).max_live_tabs == 0u64
+}
+
+test "build_perf_snapshot projects discarded, blocklist_size, current_host, and site_allowlisted" {
+    let st = AppState {
+        nav: artery.navigation.NavState.new(1280.0, 820.0)
+        tabs: artery.tabs.TabsState.new()
+        palette: artery.command_palette.PaletteState.new()
+        history: artery.history.HistoryState.new()
+        bookmarks: artery.bookmarks.BookmarksState.new()
+        importer: artery.importer.ImporterState.new()
+        releases: artery.releases.ReleasesState.new()
+        mem: artery.memory_guard.MemoryGuardState.new()
+    }
+    st.nav.active_url = "https://Example.COM/docs/page"
+    st.mem.discarded_count = 3u64
+    st.mem.blocklist_size = 3571u32
+    let s1 = build_perf_snapshot(st)
+    assert s1.discarded_tabs == 3u64
+    assert s1.blocklist_size == 3571u32
+    assert s1.current_host == "example.com"
+    assert !s1.site_allowlisted
+
+    let _ = artery.memory_guard.toggle_host_allowlist(mut st.mem, "example.com")
+    let s2 = build_perf_snapshot(st)
+    assert s2.site_allowlisted
+    assert s2.current_host == "example.com"
+}

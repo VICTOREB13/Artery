@@ -1,10 +1,10 @@
 namespace artery.command_palette
 
-test "builtin_commands returns 17 commands and caps unfiltered view at 12" {
+test "builtin_commands returns 18 commands and caps unfiltered view at 12" {
     let cmds = builtin_commands()
-    assert cmds.len() == 17
+    assert cmds.len() == 18
     let state = PaletteState.new()
-    assert state.entries.len() == 17
+    assert state.entries.len() == 18
     assert state.filtered.len() == 12
     assert !state.open
     assert state.selected == 0
@@ -23,6 +23,10 @@ test "Spanish system commands resolve Settings, Changelog, and CheckUpdates" {
     let updates = filter_entries(cmds, "actualizaciones")
     assert !updates.is_empty()
     assert updates[0].command == .CheckUpdates
+
+    let hibernate = filter_entries(cmds, "hibernar")
+    assert !hibernate.is_empty()
+    assert hibernate[0].command == .DiscardInactiveTabs
 }
 
 test "filter_entries ranks prefix > word > substring with alphabetical tie-break" {

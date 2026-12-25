@@ -107,16 +107,19 @@ jobs:
           blood test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Path "dist" -Force | Out-Null
-          blood build artery.app.main --release --opt 2 -o dist/artery.exe
+          blood build artery.app.main --release --opt z --lto thin -o dist/artery.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Stage runtime assets and package zip
         run: |
           $tag = "${{ steps.meta.outputs.tag }}"
           New-Item -ItemType Directory -Path "dist\assets\fonts" -Force | Out-Null
+          New-Item -ItemType Directory -Path "dist\assets\blocklist" -Force | Out-Null
           New-Item -ItemType Directory -Path "dist\assets\brand" -Force | Out-Null
           New-Item -ItemType Directory -Path "dist\scripts" -Force | Out-Null
           Copy-Item -Path "assets\fonts\*" -Destination "dist\assets\fonts" -Recurse -Force
+          Remove-Item -LiteralPath "dist\assets\fonts\AlloVariable.ttf" -Force -ErrorAction SilentlyContinue
+          Copy-Item -LiteralPath "assets\blocklist\trackers.txt" -Destination "dist\assets\blocklist\trackers.txt" -Force
           Copy-Item -Path "assets\brand\*" -Destination "dist\assets\brand" -Recurse -Force
           Copy-Item -LiteralPath "artifacts\CHANGELOG.md" -Destination "dist\assets\CHANGELOG.md" -Force
           Copy-Item -LiteralPath "scripts\apply-update.ps1" -Destination "dist\scripts\apply-update.ps1" -Force
