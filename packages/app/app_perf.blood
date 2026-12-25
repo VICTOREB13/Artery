@@ -15,12 +15,12 @@ pub fn note_closed_tab_mem(mut state: AppState, tab_id: u64) {
     artery.memory_guard.note_tab_closed(mut state.mem, tab_id)
 }
 
-/// Updates the active memory profile on both `MemoryGuardState` and the WebView2 adapter.
+/// Updates the active memory profile on both `MemoryGuardState` and the active engine adapter.
 pub fn apply_memory_profile(mut state: AppState, profile: artery.core.MemoryProfile)
-    needs { artery.webview2_win.ArteryWv2Raw }
+    needs { artery.cef_win.ArteryCefRaw, artery.webview2_win.ArteryWv2Raw }
 {
     state.mem.profile = profile
-    artery.webview2_win.set_eco_profile(profile is .Eco)
+    set_active_eco_profile(state.use_cef, profile is .Eco)
 }
 
 /// Toggles tracker blocking on both `MemoryGuardState` and the WebView2 engine port.
@@ -41,8 +41,7 @@ pub fn sync_runtime_mode(mut state: AppState) needs { artery.core.WebEngine, std
     let mode = artery.core.WebEngine.runtime_mode()
     state.mem.runtime_mode = mode
     if state.smoke_mode {
-        let lbl = if mode is .Standalone { "standalone" } else { "evergreen" }
-        log_line("[artery] runtime_mode=$lbl")
+        log_line("[artery] runtime_mode=${runtime_mode_log(mode)}")
     }
 }
 

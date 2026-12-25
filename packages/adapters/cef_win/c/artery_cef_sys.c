@@ -242,20 +242,28 @@ void artery_cef_pump(void) {
     if (g_cef.initialized && g_cef.fn.do_message_loop_work) g_cef.fn.do_message_loop_work();
 }
 
+static void pump_shutdown_step(void) {
+    MSG msg;
+    for (int n = 0; n < 64 && PeekMessageW(&msg, NULL, 0u, 0u, PM_REMOVE); n++) {
+        if (msg.message != WM_QUIT) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+    }
+    if (g_cef.fn.do_message_loop_work) g_cef.fn.do_message_loop_work();
+    Sleep(5);
+}
+
 void artery_cef_shutdown(void) {
     g_cef.shutting_down = 1u;
     if (g_cef.initialized) {
         artery_cef_close_all_tabs();
-        for (int i = 0; i < 60 && artery_cef_any_tab_alive(); i++) {
-            if (g_cef.fn.do_message_loop_work) g_cef.fn.do_message_loop_work();
-            Sleep(2);
-        }
+        for (int i = 0; i < 300 && artery_cef_any_tab_alive(); i++) pump_shutdown_step();
+        for (int i = 0; i < 10; i++) pump_shutdown_step();
         if (g_cef.fn.shutdown) g_cef.fn.shutdown();
     }
     g_cef.initialized = 0u; g_cef.parent_hwnd = NULL;
     g_cef.has_active = 0u; g_cef.active_slot = 0u;
     memset(g_cef.tabs, 0, sizeof(g_cef.tabs));
-    if (g_cef.libcef_mod) { FreeLibrary(g_cef.libcef_mod); g_cef.libcef_mod = NULL; }
+    // Keep libcef.dll mapped after cef_shutdown: Chromium registers process-lifetime hooks.
+    g_cef.libcef_mod = NULL;
     memset(&g_cef.fn, 0, sizeof(g_cef.fn)); g_cef.last_error = 0;
 }
 

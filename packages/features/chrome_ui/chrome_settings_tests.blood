@@ -190,3 +190,29 @@ test "changelog overlay renders clean backtick-free entries and trailing spacer"
     assert w.rect_of(list.child("cl_entry").index(0u64)) is .Some(_)
     assert w.rect_of(list.child("changelog_tail")) is .Some(_)
 }
+
+test "settings overlay renders CefMinimal runtime mode and equal-width perf action buttons" {
+    let f = make_frame()
+    f.overlay = .Settings
+    f.perf = PerfSnapshot {
+        profile: .Eco
+        runtime_mode: .CefMinimal
+        block_trackers: true
+        blocklist_size: 3571u32
+        site_allowlisted: true
+        current_host: "example.com"
+    }
+    let sh = ui.Window.headless(.Dark)
+    let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w.step_with(f, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+    let perf = ui.key("chrome").child("main").child("overlay_host").child("settings_overlay").child("perf_section")
+    assert w.rect_of(perf.child("perf_runtime")) is .Some(_)
+    let actions = perf.child("perf_stats_row").child("perf_actions_row")
+    let r_discard = w.rect_of(actions.child("btn_discard_inactive"))
+    let r_trim = w.rect_of(actions.child("btn_trim_memory"))
+    assert r_discard is .Some(_)
+    assert r_trim is .Some(_)
+    if r_discard is .Some(rd) && r_trim is .Some(rt) {
+        assert rd.w == rt.w
+    }
+}

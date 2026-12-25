@@ -12,7 +12,24 @@ Registro histórico cronológico de hitos y releases de **Artery** (mantenido po
 
 ## [Unreleased]
 
-- Sin cambios pendientes en `main`; base limpia para iniciar el ciclo **v0.5.0**.
+- Sin cambios pendientes en `main`; base limpia para iniciar el ciclo **v0.6.0**.
+
+## [0.5.0] - 2026-12-25
+
+### Added
+- **Adaptador CEF Minimal precompilado (PR #52, Issue #49):**
+  - `scripts/fetch-cef.ps1` descarga con verificación SHA-1 Spotify CEF Minimal `158.0.7+g8900448+chromium-158.0.8127.108`, prepara `dist/cef/` (`367.02 MB`, omitiendo `bootstrap*.exe`) y compila `dist/cef/artery_cef_sub.exe` (`88.5 KB`) con `clang`.
+  - `packages/adapters/cef_win` (`caps: []`, C23 C API pura, `LoadLibraryExW` dinámico de `libcef.dll` sin `libcef.lib` en tiempo de enlace, `CEF_RUNTIME_STYLE_ALLOY`, bloqueador `O(log N)` y pool de 16 pestañas).
+  - Extensión de `packages/core/ports.blood` con `RuntimeMode.CefMinimal` y `EngineChoice { Auto, Cef, WebView2 }`.
+- **Despacho dual-engine, UI v0.5.0 y ADR-11 (Issue #50):**
+  - `packages/app/app_engine.blood` + flag `--engine cef|webview2|auto`, caché aislada `%LOCALAPPDATA%\Artery\CEF`, polling adaptativo (`16ms`/`32ms` CEF/`80ms`) y cierre limpio CEF (`ls_do_close` + `pump_shutdown_step` sin `FreeLibrary`).
+  - Etiqueta dinámica de motor en `Ajustes` y en la tarjeta Acerca de, `APP_VERSION=0.5.0` y **ADR-11** en `architecture.md`.
+- **Benchmarks imparciales 3 vías (`Artery CEF` vs `Artery WebView2` vs `Chrome`, Issue #51):**
+  - `benchmarks/RESULTS.md`: disco 100% autocontenido **`374.01 MB`** (`-29.7%` vs Chrome `531.82 MB`, `-47.4%` vs WebView2 `710.74 MB`); en **10 pestañas**, Artery CEF usa **`276.12 MB` WS / `205.40 MB` Priv / `4,023 ms` CPU / `5` procesos** frente a Chrome **`1,428.40 MB` WS / `806.36 MB` Priv / `11,594 ms` CPU / `21` procesos** (**`-80.7%` RAM / `-1,152 MB`**, `2.9×` menos CPU, `6.7×` menos Read Ops).
+
+### Verified
+- **W3-reviewer-v050:** **APPROVE** (`112/112` archivos propios `< 275 LoC`, `caps: []` en `core`, los 10 slices y los 3 adaptadores FFI, `ffi:` aislado, `0` binarios/secretos en git).
+- **W2-walker-v050:** **PASS** (`152/152` tests Blood, `bun run check:all` `100/100`, `--engine cef` y `--engine webview2` `smoke=pass` con `blocklist_rules=3571`, `--fresh` `0` procesos hijos, capturas visuales verificadas).
 
 ## [0.4.0] - 2026-12-25
 

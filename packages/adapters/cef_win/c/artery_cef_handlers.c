@@ -76,6 +76,19 @@ static void CEF_CALLBACK ls_on_after_created(cef_life_span_handler_t *self, cef_
     artery_cef_on_browser_created(ls->slot, ls->gen, browser);
 }
 
+static int CEF_CALLBACK ls_do_close(cef_life_span_handler_t *self, cef_browser_t *browser) {
+    (void)self;
+    if (browser) {
+        cef_browser_host_t *host = browser->get_host(browser);
+        if (host) {
+            HWND hwnd = host->get_window_handle(host);
+            host->base.release(&host->base);
+            if (hwnd && IsWindow(hwnd)) DestroyWindow(hwnd);
+        }
+    }
+    return 1;
+}
+
 static void CEF_CALLBACK ls_on_before_close(cef_life_span_handler_t *self, cef_browser_t *browser) {
     CefTabLifeSpan *ls = (CefTabLifeSpan *)self;
     artery_cef_on_browser_closing(ls->slot, ls->gen, browser);
@@ -226,6 +239,7 @@ void artery_cef_init_handlers(void) {
 
         init_base(&g_clients[i].life.handler.base, sizeof(cef_life_span_handler_t));
         g_clients[i].life.handler.on_after_created = ls_on_after_created;
+        g_clients[i].life.handler.do_close = ls_do_close;
         g_clients[i].life.handler.on_before_close = ls_on_before_close;
         g_clients[i].life.slot = i;
     }

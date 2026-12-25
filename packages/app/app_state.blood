@@ -50,7 +50,9 @@ pub struct AppState {
     pub wv2_attach_attempts: u32 = 0u32
     pub initial_url: str = ""
     pub multi_tab_urls: Vec<str> = []
+    pub use_cef: bool = false
     pub user_data_dir: str = "./artery-webview2"
+    pub cef_cache_dir: str = "./artery-cef"
     pub db_path: str = "./artery.db"
     pub local_app_data: str = ""
     pub smoke_mode: bool = false

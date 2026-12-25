@@ -202,3 +202,36 @@ test "build_perf_snapshot projects discarded, blocklist_size, current_host, and 
     assert s2.site_allowlisted
     assert s2.current_host == "example.com"
 }
+
+test "parse_cli_args handles engine flag, select_use_cef, and resolve_cef_cache_dir" {
+    let def_args: Vec<str> = []
+    assert parse_cli_args(def_args.view_of()).engine_choice == .Auto
+
+    let cef_args: Vec<str> = ["--engine", "cef"]
+    assert parse_cli_args(cef_args.view_of()).engine_choice == .Cef
+
+    let wv2_args: Vec<str> = ["--engine", "webview2"]
+    assert parse_cli_args(wv2_args.view_of()).engine_choice == .WebView2
+
+    let auto_args: Vec<str> = ["--engine", "auto"]
+    assert parse_cli_args(auto_args.view_of()).engine_choice == .Auto
+
+    let eq_cef: Vec<str> = ["--engine=cef"]
+    assert parse_cli_args(eq_cef.view_of()).engine_choice == .Cef
+
+    assert select_use_cef(.Cef, false)
+    assert select_use_cef(.Cef, true)
+    assert !select_use_cef(.WebView2, true)
+    assert !select_use_cef(.WebView2, false)
+    assert select_use_cef(.Auto, true)
+    assert !select_use_cef(.Auto, false)
+
+    let base = "C:\\Users\\alice\\AppData\\Local"
+    assert resolve_cef_cache_dir(.Some(base.clone())) == "$base\\Artery\\CEF"
+    assert resolve_cef_cache_dir(.Some("")) == "./artery-cef"
+    assert resolve_cef_cache_dir(.None) == "./artery-cef"
+
+    assert runtime_mode_log(.CefMinimal) == "cef_minimal"
+    assert runtime_mode_log(.Standalone) == "standalone"
+    assert runtime_mode_log(.SystemEvergreen) == "evergreen"
+}

@@ -1,0 +1,45 @@
+namespace artery.app
+
+/// Resolves whether CEF should be used given the CLI choice and runtime availability.
+pub fn select_use_cef(choice: artery.core.EngineChoice, cef_avail: bool) -> bool {
+    match choice {
+        .Cef => true
+        .WebView2 => false
+        .Auto => cef_avail
+    }
+}
+
+/// Formats a `RuntimeMode` value for structured smoke-test logs.
+pub fn runtime_mode_log(mode: artery.core.RuntimeMode) -> str {
+    match mode {
+        .CefMinimal => "cef_minimal"
+        .Standalone => "standalone"
+        .SystemEvergreen => "evergreen"
+    }
+}
+
+/// Initializes the active browser backend (`CEF` or `WebView2`) attached to `hwnd`.
+pub fn init_active_engine(use_cef: bool, hwnd: u64, wv2_dir: str, cef_dir: str) -> i32
+    needs { artery.cef_win.ArteryCefRaw, artery.webview2_win.ArteryWv2Raw }
+{
+    if use_cef { artery.cef_win.init_engine(hwnd, cef_dir) } else { artery.webview2_win.init_engine(hwnd, wv2_dir) }
+}
+
+/// Pumps a single non-blocking iteration of the CEF message loop when active.
+pub fn pump_active_engine(use_cef: bool) needs { artery.cef_win.ArteryCefRaw } {
+    if use_cef { artery.cef_win.pump() }
+}
+
+/// Shuts down the active browser backend cleanly.
+pub fn shutdown_active_engine(use_cef: bool)
+    needs { artery.cef_win.ArteryCefRaw, artery.webview2_win.ArteryWv2Raw }
+{
+    if use_cef { artery.cef_win.shutdown_engine() } else { artery.webview2_win.shutdown_engine() }
+}
+
+/// Updates the Eco/Balanced memory profile on the active browser backend.
+pub fn set_active_eco_profile(use_cef: bool, eco: bool)
+    needs { artery.cef_win.ArteryCefRaw, artery.webview2_win.ArteryWv2Raw }
+{
+    if use_cef { artery.cef_win.set_eco_profile(eco) } else { artery.webview2_win.set_eco_profile(eco) }
+}

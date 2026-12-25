@@ -15,6 +15,7 @@ pub struct CliArgs {
     pub fresh_start: bool = false
     pub multi_tab_urls: Vec<str> = []
     pub max_live_tabs: u64 = 0u64
+    pub engine_choice: artery.core.EngineChoice = .Auto
 }
 
 /// Physical-pixel metrics keeping the WebView2 HWND clear of GPU chrome.
@@ -33,6 +34,15 @@ pub fn parse_theme_arg(raw: str) -> artery.core.ThemeId {
         "light" | "editorial-light" => .EditorialLight
         "hemo" | "hemo-night" | "hemonight" => .HemoNight
         _ => .EditorialDark
+    }
+}
+
+/// Parses `--engine` value (`cef`, `webview2`, or `auto`), defaulting to `auto`.
+pub fn parse_engine_arg(raw: str) -> artery.core.EngineChoice {
+    match raw.trim() {
+        "cef" | "cef-minimal" => .Cef
+        "webview2" | "wv2" | "edge" => .WebView2
+        _ => .Auto
     }
 }
 
@@ -130,6 +140,12 @@ pub fn parse_cli_args(args: [str]) -> CliArgs {
         } else if arg.starts_with("--max-live-tabs=") {
             out.max_live_tabs = parse_u64_arg(arg[16..arg.len()])
             i += 1u64
+        } else if arg == "--engine" && i + 1u64 < n {
+            out.engine_choice = parse_engine_arg(args[i + 1u64])
+            i += 2u64
+        } else if arg.starts_with("--engine=") {
+            out.engine_choice = parse_engine_arg(arg[9..arg.len()])
+            i += 1u64
         } else {
             i += 1u64
         }
@@ -142,6 +158,14 @@ pub fn resolve_user_data_dir(local_app_data: Option<str>) -> str {
     match local_app_data {
         .Some(base) if !base.is_empty() => "$base\\Artery\\WebView2",
         _ => "./artery-webview2",
+    }
+}
+
+/// Resolves the CEF cache directory under `%LOCALAPPDATA%\Artery\CEF`.
+pub fn resolve_cef_cache_dir(local_app_data: Option<str>) -> str {
+    match local_app_data {
+        .Some(base) if !base.is_empty() => "$base\\Artery\\CEF",
+        _ => "./artery-cef",
     }
 }
 

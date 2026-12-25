@@ -112,7 +112,11 @@ priv fn draw_brand_card(frame: ChromeFrame, theme: ArteryTheme, mut v: ui.View<C
         }
         v.text("app_version", "Artery v${frame.releases.current_version}", ver_style)
         v.text("app_author", "Autor: ${artery.releases.AUTHOR_NAME}", meta_style)
-        v.text("app_engine", "Motor Chromium (WebView2) · UI nativa en Blood", meta_style)
+        let engine_about = match frame.perf.runtime_mode {
+            .CefMinimal => "Motor Chromium (CEF minimal) · UI nativa en Blood"
+            _ => "Motor Chromium (WebView2) · UI nativa en Blood"
+        }
+        v.text("app_engine", engine_about, meta_style)
         v.row("brand_actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
             v.button_styled("btn_github", "GitHub", btn_style, .OpenUrl(artery.releases.GITHUB_REPO_URL))
             v.button_styled("btn_changelog", "Novedades", btn_style, .OpenOverlay(.Changelog))
@@ -180,7 +184,11 @@ priv fn draw_perf_section(perf: PerfSnapshot, theme: ArteryTheme, mut v: ui.View
     let eco_style = settings_chip_style(perf.profile == .Eco, false, theme, mut v)
     let bal_style = settings_chip_style(perf.profile == .Balanced, false, theme, mut v)
     let tracker_style = settings_chip_style(perf.block_trackers, true, theme, mut v)
-    let engine_lbl = if perf.runtime_mode is .Standalone { "Motor: Chromium autocontenido" } else { "Motor: WebView2 del sistema" }
+    let engine_lbl = match perf.runtime_mode {
+        .CefMinimal => "Motor: Chromium CEF minimal (autocontenido)"
+        .Standalone => "Motor: Chromium autocontenido"
+        .SystemEvergreen => "Motor: WebView2 del sistema"
+    }
     let tracker_lbl = if perf.block_trackers { "Rastreadores: Bloqueados" } else { "Rastreadores: Permitidos" }
     v.col("perf_section", ui.Box {
         w: .Fill
@@ -202,14 +210,14 @@ priv fn draw_perf_section(perf: PerfSnapshot, theme: ArteryTheme, mut v: ui.View
             } else {
                 "Pausar en ${perf.current_host}"
             }
-            let site_style = settings_chip_style(!perf.site_allowlisted, true, theme, mut v)
+            let site_style = settings_chip_style(perf.site_allowlisted, true, theme, mut v)
             v.button_box("btn_site_allowlist", site_lbl, .Fill, .Fixed { pt: 30.0 }, site_style, .ToggleSiteAllowlist)
         }
         v.col("perf_stats_row", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
             v.text("perf_counters", "Suspendidas: ${perf.suspended_tabs} · Hibernadas: ${perf.discarded_tabs} · Bloqueados: ${perf.blocked_requests} (${perf.blocklist_size} reglas)", meta_style)
-            v.row("perf_actions_row", ui.Box { w: .Fill, h: .Hug, gap: 6.0, align: .Center, justify: .SpaceBetween }) { mut v =>
-                v.button_styled("btn_discard_inactive", "Hibernar inactivas", btn_style, .DiscardInactiveTabs)
-                v.button_styled("btn_trim_memory", "Liberar RAM", btn_style, .TrimMemory)
+            v.row("perf_actions_row", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+                v.button_box("btn_discard_inactive", "Hibernar inactivas", .Fill, .Fixed { pt: 30.0 }, btn_style, .DiscardInactiveTabs)
+                v.button_box("btn_trim_memory", "Liberar RAM", .Fill, .Fixed { pt: 30.0 }, btn_style, .TrimMemory)
             }
         }
     }
