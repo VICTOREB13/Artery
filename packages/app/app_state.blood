@@ -1,0 +1,109 @@
+namespace artery.app
+
+pub const MAIN_WIN: u64 = 1u64
+pub const WINDOW_TITLE: str = "Artery"
+pub const DEFAULT_WIN_W: f32 = 1280.0
+pub const DEFAULT_WIN_H: f32 = 820.0
+pub const MAX_ATTACH_ATTEMPTS: u32 = 60u32
+pub const SMOKE_TIMEOUT_TICKS: u64 = 1250u64
+pub const SMOKE_TITLE_GRACE_TICKS: u64 = 30u64
+pub const SUGGESTION_LIMIT: u64 = 8u64
+
+/// No-op `BrowserChrome` layer because `ui.app.Runner` renders directly from `AppState`.
+pub layer BrowserChrome.Ui: artery.core.BrowserChrome {
+    fn sync_state(_url: str, _title: str, _loading: bool, _can_back: bool, _can_forward: bool) -> () {
+        ()
+    }
+}
+
+/// Messages processed by the top-level Artery desktop runner.
+pub enum AppMsg {
+    Chrome(artery.chrome_ui.ChromeAction)
+    FocusOmnibox
+    PollTick
+    Resized(ui.WindowInfo)
+    Close
+}
+
+/// Top-level composition root state bridging the v0.3.0 GPU chrome and adapters.
+pub struct AppState {
+    pub nav: artery.navigation.NavState
+    pub tabs: artery.tabs.TabsState
+    pub theme_id: artery.core.ThemeId = .EditorialDark
+    pub overlay: artery.chrome_ui.ChromeOverlay = .None
+    pub palette: artery.command_palette.PaletteState
+    pub suggestions: Vec<artery.omnibox.OmniboxSuggestion> = []
+    pub history: artery.history.HistoryState
+    pub bookmarks: artery.bookmarks.BookmarksState
+    pub importer: artery.importer.ImporterState
+    pub host_hwnd: u64 = 0u64
+    pub wv2_attached: bool = false
+    pub wv2_attach_attempts: u32 = 0u32
+    pub initial_url: str = ""
+    pub user_data_dir: str = "./artery-webview2"
+    pub db_path: str = "./artery.db"
+    pub local_app_data: str = ""
+    pub smoke_mode: bool = false
+    pub smoke_ticks: u64 = 0u64
+    pub smoke_saw_load_start: bool = false
+    pub smoke_saw_load_end: bool = false
+    pub smoke_saw_title: bool = false
+    pub smoke_last_load_ok: bool = false
+    pub smoke_done_tick: u64 = 0u64
+    pub exit_code: u8 = 0u8
+    pub last_win_w: f32 = DEFAULT_WIN_W
+    pub last_win_h: f32 = DEFAULT_WIN_H
+    pub last_scale: f32 = 1.0
+    pub last_visible: bool = false
+    pub last_rect: artery.core.ViewportRect = artery.core.ViewportRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    pub has_last_rect: bool = false
+}
+
+/// Writes one diagnostic line to stdout without crashing on pipe errors.
+pub fn log_line(msg: str) needs { std.sys.Stdio } {
+    let line = "$msg\n"
+    match try std.sys.Stdio.write_out(line) {
+        .Ok(_) => ()
+        .Err(err) => std.sys.Stdio.eprintln("[artery] stdout_err=$err")
+    }
+}
+
+/// Projects `AppState` into the read-only `ChromeFrame` rendered by `draw_chrome_v3`.
+pub fn build_chrome_frame(state: AppState) -> artery.chrome_ui.ChromeFrame {
+    artery.chrome_ui.ChromeFrame {
+        nav: state.nav.clone()
+        tabs: state.tabs.clone()
+        theme_id: state.theme_id
+        overlay: state.overlay
+        palette: state.palette.clone()
+        suggestions: state.suggestions.clone()
+        history: state.history.clone()
+        bookmarks: state.bookmarks.clone()
+        importer: state.importer.clone()
+    }
+}
+
+/// Computes physical bounds from `artery.tabs.current_layout` and updates WebView2.
+pub fn sync_physical_bounds(mut state: AppState, force: bool) needs { artery.core.WebEngine } {
+    let layout = artery.tabs.current_layout(state.tabs, state.nav.mode is .Web)
+    let has_err = !state.nav.error_banner.is_empty()
+    let m = compute_physical_metrics(state.last_win_w, state.last_win_h, state.last_scale, layout.top_bar_h, layout.sidebar_w, has_err)
+    state.nav.win_w = m.win_w
+    state.nav.win_h = m.win_h
+    state.nav.layout.top_bar_h = m.top_bar_h
+    state.nav.layout.sidebar_w = m.sidebar_w
+    if state.wv2_attached && (force || !state.has_last_rect || !viewport_eq(state.last_rect, m.rect)) {
+        artery.core.WebEngine.set_bounds(m.rect)
+        state.last_rect = m.rect
+        state.has_last_rect = true
+    }
+}
+
+/// Enforces ADR-07: WebView2 is visible only in Web mode with no GPU overlay open.
+pub fn sync_visibility(mut state: AppState, force: bool) needs { artery.core.WebEngine } {
+    let should_show = (state.nav.mode is .Web) && (state.overlay is .None)
+    if state.wv2_attached && (force || should_show != state.last_visible) {
+        artery.core.WebEngine.set_visible(should_show)
+        state.last_visible = should_show
+    }
+}
