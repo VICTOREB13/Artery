@@ -1,0 +1,15 @@
+Package {
+    name: "artery.app"
+    entry: "artery.app.main"
+    caps: [.Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "artery.core", source: .Path { path: "../core" } }
+        Dep { name: "artery.omnibox", source: .Path { path: "../features/omnibox" } }
+        Dep { name: "artery.navigation", source: .Path { path: "../features/navigation" } }
+        Dep { name: "artery.chrome_ui", source: .Path { path: "../features/chrome_ui" } }
+        Dep { name: "artery.webview2_win", source: .Path { path: "../adapters/webview2_win" }, allow_ffi: true }
+    ]
+}

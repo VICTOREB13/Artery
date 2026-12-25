@@ -1,0 +1,270 @@
+namespace artery.app
+
+const MAIN_WIN: u64 = 1u64
+const WINDOW_TITLE: str = "Artery"
+const DEFAULT_WIN_W: f32 = 1280.0
+const DEFAULT_WIN_H: f32 = 820.0
+const MAX_ATTACH_ATTEMPTS: u32 = 60u32
+const SMOKE_TIMEOUT_TICKS: u64 = 1250u64
+const SMOKE_TITLE_GRACE_TICKS: u64 = 30u64
+
+/// No-op `BrowserChrome` layer because `ui.app.Runner` renders directly from `AppState.nav`.
+priv layer BrowserChrome.Ui: artery.core.BrowserChrome {
+    fn sync_state(_url: str, _title: str, _loading: bool, _can_back: bool, _can_forward: bool) -> () {
+        ()
+    }
+}
+
+/// Messages processed by the top-level Artery desktop runner.
+@derive(Eq, Show)
+pub enum AppMsg {
+    Nav(artery.navigation.NavMsg)
+    PollTick
+    Resized(ui.WindowInfo)
+    Close
+}
+
+/// Top-level composition root state bridging the Blood GPU chrome and WebView2 engine.
+pub struct AppState {
+    pub nav: artery.navigation.NavState
+    pub wv2_attached: bool = false
+    pub wv2_attach_attempts: u32 = 0u32
+    pub initial_url: str = ""
+    pub user_data_dir: str = "./artery-webview2"
+    pub smoke_mode: bool = false
+    pub smoke_ticks: u64 = 0u64
+    pub smoke_saw_load_start: bool = false
+    pub smoke_saw_load_end: bool = false
+    pub smoke_saw_title: bool = false
+    pub smoke_last_load_ok: bool = false
+    pub smoke_done_tick: u64 = 0u64
+    pub exit_code: u8 = 0u8
+    pub last_win_w: f32 = DEFAULT_WIN_W
+    pub last_win_h: f32 = DEFAULT_WIN_H
+    pub last_scale: f32 = 1.0
+    pub last_mode_web: bool = false
+    pub last_rect: artery.core.ViewportRect = artery.core.ViewportRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    pub has_last_rect: bool = false
+}
+
+priv fn log_line(msg: str) needs { std.sys.Stdio } {
+    let line = "$msg\n"
+    match try std.sys.Stdio.write_out(line) {
+        .Ok(_) => ()
+        .Err(err) => std.sys.Stdio.eprintln("[artery] stdout_err=$err")
+    }
+}
+
+priv fn resolve_font_path(filename: str) -> str needs { std.sys.Fs } {
+    let rel = "assets/fonts/$filename"
+    if std.sys.Fs.exists(rel) ?? false { return rel }
+    let dist_rel = "dist/assets/fonts/$filename"
+    if std.sys.Fs.exists(dist_rel) ?? false { return dist_rel }
+    rel
+}
+
+priv fn register_allo_fonts(mut r: ui.app.Runner<u64, AppMsg>) needs { ui.WindowHost, std.sys.Fs } {
+    r.font(artery.chrome_ui.FACE_ALLO_REGULAR, resolve_font_path("Allo-Regular.otf"), 0u8)
+    r.font(artery.chrome_ui.FACE_ALLO_MEDIUM, resolve_font_path("Allo-Medium.otf"), 1u8)
+    r.font(artery.chrome_ui.FACE_ALLO_BOLD, resolve_font_path("Allo-Bold.otf"), 3u8)
+    r.font(artery.chrome_ui.FACE_ALLO_OBLIQUE, resolve_font_path("Allo-Oblique.otf"), 0u8)
+}
+
+priv fn sync_physical_bounds(mut state: AppState, force: bool) needs { artery.core.WebEngine } {
+    let has_err = !state.nav.error_banner.is_empty()
+    let m = compute_physical_metrics(state.last_win_w, state.last_win_h, state.last_scale, has_err)
+    state.nav.win_w = m.win_w
+    state.nav.win_h = m.win_h
+    state.nav.layout.top_bar_h = m.top_bar_h
+    state.nav.layout.sidebar_w = 0.0
+    if state.wv2_attached && (force || !state.has_last_rect || !viewport_eq(state.last_rect, m.rect)) {
+        artery.core.WebEngine.set_bounds(m.rect)
+        state.last_rect = m.rect
+        state.has_last_rect = true
+    }
+}
+
+priv fn sync_visibility(mut state: AppState, force: bool) needs { artery.core.WebEngine } {
+    let is_web = state.nav.mode is .Web
+    if state.wv2_attached && (force || is_web != state.last_mode_web) {
+        artery.core.WebEngine.set_visible(is_web)
+        state.last_mode_web = is_web
+    }
+}
+
+priv fn try_attach_webview2(mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
+    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, std.sys.Stdio }
+{
+    state.wv2_attach_attempts += 1u32
+    let hwnd = artery.webview2_win.find_host_hwnd(WINDOW_TITLE)
+    if hwnd == 0u64 {
+        if state.smoke_mode && state.wv2_attach_attempts >= MAX_ATTACH_ATTEMPTS {
+            log_line("[artery] error=host_hwnd_not_found")
+            state.exit_code = 1u8
+            cmds.quit()
+        }
+        return
+    }
+    if state.smoke_mode { log_line("[artery] hwnd=$hwnd") }
+    let init_code = artery.webview2_win.init_engine(hwnd, state.user_data_dir)
+    if state.smoke_mode {
+        log_line("[artery] init=$init_code hr=${artery.webview2_win.last_hresult()}")
+    }
+    if init_code < 0 {
+        state.nav.error_banner = "No se pudo iniciar WebView2."
+        state.wv2_attach_attempts = MAX_ATTACH_ATTEMPTS
+        if state.smoke_mode { state.exit_code = 1u8; cmds.quit() }
+        return
+    }
+    state.wv2_attached = true
+    sync_physical_bounds(mut state, true)
+    sync_visibility(mut state, true)
+    if !state.initial_url.is_empty() {
+        let target = state.initial_url.clone()
+        state.initial_url = ""
+        artery.navigation.handle_msg(mut state.nav, .QuickOpen(target))
+        sync_physical_bounds(mut state, false)
+        sync_visibility(mut state, false)
+    }
+}
+
+priv fn observe_and_drain_events(mut state: AppState)
+    needs { artery.core.WebEngine, artery.core.BrowserChrome, std.sys.Stdio }
+{
+    let evs = artery.core.WebEngine.poll_events()
+    if evs.is_empty() { return }
+    if state.smoke_mode {
+        for ev in evs {
+            match ev {
+                .UrlChanged { url } => log_line("[artery] url=$url"),
+                .TitleChanged { title } => {
+                    log_line("[artery] title=$title")
+                    if !title.is_empty() { state.smoke_saw_title = true }
+                }
+                .LoadStarted => { state.smoke_saw_load_start = true; log_line("[artery] load_started") }
+                .LoadFinished { ok } => {
+                    state.smoke_saw_load_end = true
+                    state.smoke_last_load_ok = ok
+                    if state.smoke_done_tick == 0u64 { state.smoke_done_tick = state.smoke_ticks }
+                    log_line("[artery] load_finished ok=$ok")
+                }
+                .HistoryChanged { .. } => (),
+            }
+        }
+    }
+    artery.navigation.handle_msg(mut state.nav, .EngineEvents { events: move evs })
+    sync_physical_bounds(mut state, false)
+    sync_visibility(mut state, false)
+}
+
+priv fn update_smoke_exit(mut state: AppState, mut cmds: ui.Cmds<AppMsg>) needs { std.sys.Stdio } {
+    if !state.smoke_mode { return }
+    if state.smoke_saw_load_end {
+        if !state.smoke_last_load_ok {
+            log_line("[artery] smoke=fail reason=load_error")
+            state.exit_code = 1u8
+            cmds.quit()
+            return
+        }
+        let waited = state.smoke_ticks - state.smoke_done_tick
+        if state.smoke_saw_title || waited >= SMOKE_TITLE_GRACE_TICKS {
+            log_line("[artery] smoke=pass ticks=${state.smoke_ticks} title_seen=${state.smoke_saw_title}")
+            state.exit_code = 0u8
+            cmds.quit()
+            return
+        }
+    }
+    if state.smoke_ticks >= SMOKE_TIMEOUT_TICKS {
+        log_line("[artery] smoke=timeout load_start=${state.smoke_saw_load_start} load_end=${state.smoke_saw_load_end} title=${state.smoke_saw_title}")
+        state.exit_code = 1u8
+        cmds.quit()
+    }
+}
+
+priv fn shell_app(_s: AppState, mut sh: ui.app.Shell<u64, AppMsg>) {
+    sh.window_with(
+        MAIN_WIN,
+        WINDOW_TITLE,
+        ui.app.WindowSpec {
+            kind: .Standard { initial_size: ui.app.Size.new(DEFAULT_WIN_W, DEFAULT_WIN_H) }
+            theme: .Dark
+        },
+    )
+    sh.on_change({ info => .Resized(info) })
+    sh.on_close(.Close)
+    sh.every("poll", std.time.millis(16), .PollTick)
+}
+
+priv fn draw_app(_id: u64, s: AppState, mut v: ui.View<AppMsg>) {
+    v.scope("shell", { move m => .Nav(move m) }) { mut cv =>
+        artery.chrome_ui.draw_chrome(s.nav, mut cv)
+    }
+}
+
+priv fn on_msg(mut state: AppState, move msg: AppMsg, mut cmds: ui.Cmds<AppMsg>)
+    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, std.sys.Stdio }
+{
+    match move msg {
+        .Nav(nav_msg) => {
+            artery.navigation.handle_msg(mut state.nav, move nav_msg)
+            sync_physical_bounds(mut state, false)
+            sync_visibility(mut state, false)
+        }
+        .Resized(info) => {
+            state.last_win_w = info.w
+            state.last_win_h = info.h
+            state.last_scale = if info.scale > 0.0 { info.scale } else { 1.0 }
+            sync_physical_bounds(mut state, false)
+        }
+        .PollTick => {
+            state.smoke_ticks += 1u64
+            if !state.wv2_attached && state.wv2_attach_attempts < MAX_ATTACH_ATTEMPTS {
+                try_attach_webview2(mut state, mut cmds)
+            }
+            if state.wv2_attached { observe_and_drain_events(mut state) }
+            update_smoke_exit(mut state, mut cmds)
+        }
+        .Close => cmds.quit(),
+    }
+}
+
+/// Entry point wiring Blood's GPU window, Allo fonts, domain slices, and WebView2.
+pub fn main() -> u8 {
+    provide {
+        std.sys.SystemEnv,
+        std.sys.SystemFs,
+        std.sys.SystemStdio,
+        ui.WindowHost,
+        artery.webview2_win.ArteryWv2Raw,
+        artery.webview2_win.WebEngine.WebView2,
+        BrowserChrome.Ui,
+    } {
+        let cli = parse_cli_args(std.os.args().view_of())
+        let user_data_dir = resolve_user_data_dir(std.sys.Env.var("LOCALAPPDATA"))
+        match try std.sys.Fs.make_dir_all(user_data_dir) {
+            .Ok(_) => ()
+            .Err(err) => std.sys.Stdio.eprintln("[artery] mkdir_err=$err")
+        }
+        let state = AppState {
+            nav: artery.navigation.NavState.new(DEFAULT_WIN_W, DEFAULT_WIN_H)
+            initial_url: cli.initial_url
+            user_data_dir
+            smoke_mode: cli.smoke_mode
+        }
+        let r = ui.app.Runner.open<u64, AppMsg>()
+        defer { artery.webview2_win.shutdown_engine(); r.close() }
+        r.set_quit_policy(.LastWindowClosed)
+        register_allo_fonts(mut r)
+        while r.next(mut state, shell_app, draw_app, { mut s, move m, mut c =>
+            on_msg(mut s, move m, mut c)
+        }) {
+            if r.window(MAIN_WIN) is .Some(info) {
+                state.last_win_w = info.w
+                state.last_win_h = info.h
+                state.last_scale = if info.scale > 0.0 { info.scale } else { 1.0 }
+                sync_physical_bounds(mut state, false)
+            }
+        }
+        state.exit_code
+    }
+}
