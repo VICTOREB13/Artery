@@ -1,0 +1,145 @@
+namespace artery.webview2_win
+
+const EVT_URL_CHANGED: u32 = 1
+const EVT_TITLE_CHANGED: u32 = 2
+const EVT_LOAD_STARTED: u32 = 3
+const EVT_LOAD_FINISHED: u32 = 4
+const EVT_HISTORY_CHANGED: u32 = 5
+
+const POLL_MAX_EVENTS: u64 = 64
+const POLL_TEXT_CAP: u64 = 4096
+
+/// Raw C23/COM WebView2 adapter ABI implemented in `c/artery_wv2*.c`.
+pub extern service ArteryWv2Raw {
+    fn find_host_hwnd(title_utf8: [u8]) -> u64 = "artery_wv2_find_host_hwnd"
+    fn init(parent_hwnd: u64, user_data_utf8: [u8]) -> i32 = "artery_wv2_init"
+    fn last_hr() -> i32 = "artery_wv2_last_hr"
+    fn poll_event(
+        @ptr mut kind_out: [u32],
+        @ptr mut flag_out: [u32],
+        mut text_buf: [u8],
+        @ptr mut text_len_out: [u64],
+    ) -> u32 = "artery_wv2_poll_event"
+    fn navigate(url_utf8: [u8]) -> i32 = "artery_wv2_navigate"
+    fn go_back() -> () = "artery_wv2_go_back"
+    fn go_forward() -> () = "artery_wv2_go_forward"
+    fn reload() -> () = "artery_wv2_reload"
+    fn set_bounds(x: i32, y: i32, w: i32, h: i32) -> () = "artery_wv2_set_bounds"
+    fn set_visible(visible: u32) -> () = "artery_wv2_set_visible"
+    fn shutdown() -> () = "artery_wv2_shutdown"
+}
+
+/// Decodes a single raw adapter event into the domain `EngineEvent`.
+/// Non-domain control events (`INIT_FAILED`, `READY`) and unknown kinds yield `.None`.
+pub fn decode_engine_event(kind: u32, flag: u32, text: [u8]) -> Option<artery.core.EngineEvent> {
+    match kind {
+        EVT_URL_CHANGED => .Some(.UrlChanged { url: std.text.from_utf8_lossy(text) }),
+        EVT_TITLE_CHANGED => .Some(.TitleChanged { title: std.text.from_utf8_lossy(text) }),
+        EVT_LOAD_STARTED => .Some(.LoadStarted),
+        EVT_LOAD_FINISHED => .Some(.LoadFinished { ok: flag != 0 }),
+        EVT_HISTORY_CHANGED => .Some(.HistoryChanged {
+            can_back: (flag & 1) != 0,
+            can_forward: (flag & 2) != 0,
+        }),
+        _ => .None,
+    }
+}
+
+/// Clamps a viewport coordinate or dimension to a non-negative `i32`.
+priv fn clamp_bound_i32(v: f32) -> i32 {
+    if v > 0.0 { v.to_i32_sat() } else { 0 }
+}
+
+priv fn nav_fail_reason(code: i32, hr: i32) -> str {
+    match code {
+        -1 => "empty URL",
+        -2 => "URL encoding or size error",
+        -3 => "WebView2 Navigate failed (hr=$hr)",
+        _ => "navigation error code=$code hr=$hr",
+    }
+}
+
+/// Finds the host Win32 window handle belonging to the current process.
+pub fn find_host_hwnd(title: str) -> u64 needs { ArteryWv2Raw } {
+    ArteryWv2Raw.find_host_hwnd(title)
+}
+
+/// Initializes the WebView2 controller attached to `parent_hwnd`.
+pub fn init_engine(parent_hwnd: u64, user_data_dir: str) -> i32 needs { ArteryWv2Raw } {
+    ArteryWv2Raw.init(parent_hwnd, user_data_dir)
+}
+
+/// Returns the last Win32/COM `HRESULT` recorded by the adapter.
+pub fn last_hresult() -> i32 needs { ArteryWv2Raw } {
+    ArteryWv2Raw.last_hr()
+}
+
+/// Releases the WebView2 controller, handlers, container HWND, and loader DLL.
+pub fn shutdown_engine() -> () needs { ArteryWv2Raw } {
+    ArteryWv2Raw.shutdown()
+}
+
+/// Production `WebEngine` layer backed by Microsoft Edge WebView2 on Windows.
+pub layer WebEngine.WebView2: artery.core.WebEngine needs { ArteryWv2Raw } {
+    fn navigate(url: str) -> () fails { artery.core.NavError } {
+        if url.is_empty() {
+            fail .EmptyInput
+        }
+        let code = ArteryWv2Raw.navigate(url)
+        if code != 0 {
+            let hr = ArteryWv2Raw.last_hr()
+            fail .NavigationFailed { reason: nav_fail_reason(code, hr) }
+        }
+    }
+
+    fn go_back() -> () {
+        ArteryWv2Raw.go_back()
+    }
+
+    fn go_forward() -> () {
+        ArteryWv2Raw.go_forward()
+    }
+
+    fn reload() -> () {
+        ArteryWv2Raw.reload()
+    }
+
+    fn set_bounds(rect: artery.core.ViewportRect) -> () {
+        let x = clamp_bound_i32(rect.x)
+        let y = clamp_bound_i32(rect.y)
+        let w = clamp_bound_i32(rect.w)
+        let h = clamp_bound_i32(rect.h)
+        ArteryWv2Raw.set_bounds(x, y, w, h)
+    }
+
+    fn set_visible(visible: bool) -> () {
+        let flag: u32 = if visible { 1 } else { 0 }
+        ArteryWv2Raw.set_visible(flag)
+    }
+
+    fn poll_events() -> Vec<artery.core.EngineEvent> {
+        let events: Vec<artery.core.EngineEvent> = []
+        let kind_out: [u32; 1] = [0]
+        let flag_out: [u32; 1] = [0]
+        let text_len_out: [u64; 1] = [0]
+        let text_buf: Vec<u8> = Vec.filled<u8>(POLL_TEXT_CAP, 0)
+        for _ in 0..POLL_MAX_EVENTS {
+            let has = ArteryWv2Raw.poll_event(
+                mut kind_out,
+                mut flag_out,
+                mut text_buf.items.slice_mut(0, POLL_TEXT_CAP),
+                mut text_len_out,
+            )
+            if has == 0 {
+                break
+            }
+            let raw_len = text_len_out[0]
+            let n = if raw_len <= POLL_TEXT_CAP { raw_len } else { POLL_TEXT_CAP }
+            let decoded = decode_engine_event(kind_out[0], flag_out[0], text_buf.view_of()[0..n])
+            if decoded is .Some(evt) {
+                events.push(move evt)
+            }
+        }
+        events
+    }
+}
