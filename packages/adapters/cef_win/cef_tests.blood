@@ -1,0 +1,80 @@
+namespace artery.cef_win
+
+test "decode_engine_event maps url, title, lifecycle, history, and accelerators" {
+    let url = decode_engine_event(1, 0, b"https://example.com/\xC3\xA9")
+    assert url == .Some(.UrlChanged { url: "https://example.com/é" })
+
+    let title = decode_engine_event(2, 0, b"Artery CEF")
+    assert title == .Some(.TitleChanged { title: "Artery CEF" })
+
+    assert decode_engine_event(3, 0, b"") == .Some(.LoadStarted)
+    assert decode_engine_event(4, 1, b"") == .Some(.LoadFinished { ok: true })
+    assert decode_engine_event(5, 3, b"") == .Some(.HistoryChanged {
+        can_back: true,
+        can_forward: true,
+    })
+    let ctrl_l = 0x4Cu32 | (1u32 << 16u32)
+    assert decode_engine_event(8, ctrl_l, b"") == .Some(.Accelerator { key: 0x4Cu32, mods: 1u32 })
+    assert decode_engine_event(6, 1, b"api_hash") == .None
+    assert decode_engine_event(7, 0, b"") == .None
+    assert decode_engine_event(99, 0, b"") == .None
+}
+
+test "WebEngine.Cef navigate empty fails EmptyInput and runtime_mode is CefMinimal" {
+    provide { ArteryCefRaw, WebEngine.Cef } {
+        let got: Option<artery.core.NavError> = try {
+            artery.core.WebEngine.navigate("")?
+            .None
+        } catch {
+            e => .Some(e)
+        }
+        assert got == .Some(.EmptyInput)
+        assert artery.core.WebEngine.runtime_mode() == .CefMinimal
+    }
+}
+
+test "WebEngine.Cef load_blocklist dedup/reload and set_allowlisted_host" {
+    provide { ArteryCefRaw, WebEngine.Cef } {
+        let sample = "# comment\nDoubleClick.NET\ndoubleclick.net\n  ads.example.org.  \r\n\n"
+        assert artery.core.WebEngine.load_blocklist(sample) == 2u32
+        assert artery.core.WebEngine.load_blocklist("tracker.test\n") == 1u32
+        assert artery.core.WebEngine.load_blocklist("") == 0u32
+
+        artery.core.WebEngine.set_allowlisted_host("https://Example.COM:443/path", true)
+        artery.core.WebEngine.set_allowlisted_host("example.com", false)
+    }
+}
+
+test "WebEngine.Cef uninitialized safety and availability probe" {
+    provide { ArteryCefRaw, WebEngine.Cef } {
+        shutdown_engine()
+        let _avail = is_available()
+        pump()
+        assert artery.core.WebEngine.poll_events().is_empty()
+        assert init_engine(0u64, "") == -1
+        assert last_error() == -1
+        // Drain INIT_FAILED control event without emitting domain events.
+        assert artery.core.WebEngine.poll_events().is_empty()
+        artery.core.WebEngine.create_tab(10u64)
+        artery.core.WebEngine.select_tab(10u64)
+        artery.core.WebEngine.suspend_tab(10u64)
+        artery.core.WebEngine.resume_tab(10u64)
+        artery.core.WebEngine.discard_tab(10u64)
+        artery.core.WebEngine.close_tab(10u64)
+        artery.core.WebEngine.set_bounds(artery.core.ViewportRect {
+            x: -5.0, y: 52.0, w: -1.0, h: 600.0,
+        })
+        artery.core.WebEngine.set_visible(false)
+        artery.core.WebEngine.go_back()
+        artery.core.WebEngine.go_forward()
+        artery.core.WebEngine.reload()
+        artery.core.WebEngine.trim_memory()
+        artery.core.WebEngine.set_tracker_blocking(false)
+        artery.core.WebEngine.set_tracker_blocking(true)
+        assert artery.core.WebEngine.blocked_requests_count() == 0u64
+        set_eco_profile(false)
+        set_eco_profile(true)
+        shutdown_engine()
+        assert last_error() == 0
+    }
+}

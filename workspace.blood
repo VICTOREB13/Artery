@@ -12,6 +12,7 @@ Workspace {
         "packages/features/releases",
         "packages/features/memory_guard",
         "packages/adapters/webview2_win",
+        "packages/adapters/cef_win",
         "packages/adapters/store_sqlite",
         "packages/adapters/browser_import_win",
         "packages/adapters/github_updates_win",

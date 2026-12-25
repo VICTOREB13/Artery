@@ -31,11 +31,20 @@ pub enum MemoryProfile {
     Balanced
 }
 
-/// Active WebView2 runtime source detected at startup.
+/// Active browser engine runtime source detected at startup.
 @derive(Copy, Eq, Show)
 pub enum RuntimeMode {
     Standalone
     SystemEvergreen
+    CefMinimal
+}
+
+/// User-selectable browser engine backend.
+@derive(Copy, Eq, Show)
+pub enum EngineChoice {
+    Auto
+    Cef
+    WebView2
 }
 
 priv fn clamp_nonneg(v: f32) -> f32 {
