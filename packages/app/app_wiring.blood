@@ -1,0 +1,230 @@
+namespace artery.app
+
+const MOD_CTRL: u32 = 1u32
+const MOD_ALT: u32 = 2u32
+const VK_HOME: u32 = 0x24u32
+const VK_LEFT: u32 = 0x25u32
+const VK_RIGHT: u32 = 0x27u32
+const VK_B: u32 = 0x42u32
+const VK_K: u32 = 0x4Bu32
+const VK_L: u32 = 0x4Cu32
+const VK_R: u32 = 0x52u32
+const VK_T: u32 = 0x54u32
+const VK_W: u32 = 0x57u32
+const VK_F5: u32 = 0x74u32
+
+pub fn omnibox_key() -> ui.Id {
+    ui.key("shell").child("chrome").child("main").child("topbar").child("bar").child("omnibox_box").child("omnibox")
+}
+
+priv fn palette_key() -> ui.Id {
+    ui.key("shell").child("chrome").child("main").child("overlay_host").child("palette_overlay").child("palette_input_box").child("palette_input")
+}
+
+/// Focuses the native Win32 host window and targets a specific GPU input key.
+pub fn focus_host_and_key(mut state: AppState, mut cmds: ui.Cmds<AppMsg>, target: ui.Id)
+    needs { artery.webview2_win.ArteryWv2Raw }
+{
+    let hwnd = if state.host_hwnd != 0u64 { state.host_hwnd } else { artery.webview2_win.find_host_hwnd(WINDOW_TITLE) }
+    if hwnd != 0u64 {
+        state.host_hwnd = hwnd
+        artery.webview2_win.focus_host(hwnd)
+    }
+    cmds.focus(target)
+}
+
+/// Attaches WebView2 to the Blood host window, activates the tab, and loads initial URL.
+pub fn try_attach_webview2(mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
+    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, std.sys.Stdio }
+{
+    state.wv2_attach_attempts += 1u32
+    let hwnd = artery.webview2_win.find_host_hwnd(WINDOW_TITLE)
+    if hwnd == 0u64 {
+        if state.smoke_mode && state.wv2_attach_attempts >= MAX_ATTACH_ATTEMPTS {
+            log_line("[artery] error=host_hwnd_not_found")
+            state.exit_code = 1u8
+            cmds.quit()
+        }
+        return
+    }
+    if state.smoke_mode { log_line("[artery] hwnd=$hwnd") }
+    state.host_hwnd = hwnd
+    artery.webview2_win.style_window_dark(hwnd)
+    let init_code = artery.webview2_win.init_engine(hwnd, state.user_data_dir)
+    if state.smoke_mode { log_line("[artery] init=$init_code hr=${artery.webview2_win.last_hresult()}") }
+    if init_code < 0 {
+        state.nav.error_banner = "No se pudo iniciar WebView2."
+        state.wv2_attach_attempts = MAX_ATTACH_ATTEMPTS
+        if state.smoke_mode { state.exit_code = 1u8; cmds.quit() }
+        return
+    }
+    state.wv2_attached = true
+    artery.core.WebEngine.create_tab(state.tabs.active_tab_id)
+    artery.core.WebEngine.select_tab(state.tabs.active_tab_id)
+    sync_physical_bounds(mut state, true)
+    sync_visibility(mut state, true)
+    let target = if !state.initial_url.is_empty() {
+        let u = state.initial_url.clone()
+        state.initial_url = ""
+        u
+    } else if state.nav.mode is .Web { state.nav.active_url.clone() } else { "" }
+    if !target.is_empty() {
+        artery.navigation.handle_msg(mut state.nav, .QuickOpen(target))
+        sync_physical_bounds(mut state, false)
+        sync_visibility(mut state, false)
+    }
+}
+
+priv fn run_palette_cmd(cmd: artery.command_palette.PaletteCommand, mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
+    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, std.sys.Stdio }
+{
+    match cmd {
+        .NewTab => handle_chrome_action(mut state, .Tab(.NewTab { url: "", title: "" }), mut cmds)
+        .CloseTab => handle_chrome_action(mut state, .Tab(.CloseTab { tab_id: state.tabs.active_tab_id }), mut cmds)
+        .Back => handle_chrome_action(mut state, .Nav(.Back), mut cmds)
+        .Forward => handle_chrome_action(mut state, .Nav(.Forward), mut cmds)
+        .Reload => handle_chrome_action(mut state, .Nav(.Reload), mut cmds)
+        .GoHome => handle_chrome_action(mut state, .Nav(.GoHome), mut cmds)
+        .FocusOmnibox => focus_host_and_key(mut state, mut cmds, omnibox_key())
+        .ToggleSidebar => handle_chrome_action(mut state, .Tab(.ToggleSidebar), mut cmds)
+        .ToggleCompact => handle_chrome_action(mut state, .Tab(.ToggleCompact), mut cmds)
+        .OpenHistory => handle_chrome_action(mut state, .OpenOverlay(.History), mut cmds)
+        .OpenBookmarks => handle_chrome_action(mut state, .OpenOverlay(.Bookmarks), mut cmds)
+        .OpenImporter => handle_chrome_action(mut state, .OpenOverlay(.Importer), mut cmds)
+        .NextTheme => handle_chrome_action(mut state, .CycleTheme, mut cmds)
+        .NextWorkspace => handle_chrome_action(mut state, .Tab(.NextWorkspace), mut cmds)
+    }
+}
+
+/// Dispatches all v0.3.0 `ChromeAction` variants across feature controllers and stores.
+pub fn handle_chrome_action(mut state: AppState, move action: artery.chrome_ui.ChromeAction, mut cmds: ui.Cmds<AppMsg>)
+    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, std.sys.Stdio }
+{
+    match move action {
+        .Nav(nav_msg) => {
+            let is_edit = nav_msg is .EditAddress(_)
+            let closes_sug = (nav_msg is .SubmitAddress) || (nav_msg is .SubmitStartSearch(_)) || (nav_msg is .QuickOpen(_)) || (nav_msg is .GoHome)
+            artery.navigation.handle_msg(mut state.nav, move nav_msg)
+            if is_edit {
+                let q = state.nav.address_input.trim()
+                if q.is_empty() {
+                    state.suggestions = []
+                    if state.overlay is .Suggestions { state.overlay = .None }
+                } else {
+                    state.suggestions = artery.omnibox.rank_suggestions(q, state.bookmarks.entries.view_of(), state.history.entries.view_of(), SUGGESTION_LIMIT)
+                    state.overlay = .Suggestions
+                }
+            } else if closes_sug && (state.overlay is .Suggestions) {
+                state.suggestions = []
+                state.overlay = .None
+            }
+        }
+        .Tab(tab_msg) => {
+            let layout_only = (tab_msg is .ToggleSidebar) || (tab_msg is .ToggleCompact) || (tab_msg is .SetToolbarRevealed { .. })
+            let new_url = match tab_msg { .NewTab { url, .. } => url.clone(), _ => "" }
+            artery.tabs.handle_msg(mut state.tabs, move tab_msg)
+            if !layout_only {
+                sync_nav_from_active_tab(mut state)
+                if !new_url.is_empty() { artery.navigation.handle_msg(mut state.nav, .QuickOpen(new_url)) }
+                persist_tabs(state)
+            }
+        }
+        .Palette(pal_msg) => {
+            let maybe_cmd = artery.command_palette.handle_msg(mut state.palette, move pal_msg)
+            state.overlay = if state.palette.open { .Palette } else if state.overlay is .Palette { .None } else { state.overlay }
+            if state.palette.open { sync_visibility(mut state, false); focus_host_and_key(mut state, mut cmds, palette_key()) }
+            if maybe_cmd is .Some(cmd) { run_palette_cmd(cmd, mut state, mut cmds) }
+        }
+        .OpenOverlay(ov) => {
+            state.overlay = ov
+            match ov {
+                .Palette => { artery.command_palette.handle_msg(mut state.palette, .Open); sync_visibility(mut state, false); focus_host_and_key(mut state, mut cmds, palette_key()) }
+                .History => artery.history.handle_msg(mut state.history, .Refresh),
+                .Bookmarks => artery.bookmarks.handle_msg(mut state.bookmarks, .Refresh),
+                .Importer => refresh_importer(mut state, true),
+                _ => ()
+            }
+        }
+        .CloseOverlay => { state.overlay = .None; state.suggestions = []; artery.command_palette.handle_msg(mut state.palette, .Close) }
+        .ToggleBookmark => {
+            let url = state.nav.active_url.clone()
+            let title = if state.nav.title.is_empty() { url.clone() } else { state.nav.title.clone() }
+            artery.bookmarks.handle_msg(mut state.bookmarks, .Toggle { url, title, folder: "Marcadores" })
+        }
+        .RemoveBookmark(url) => artery.bookmarks.handle_msg(mut state.bookmarks, .Remove { url }),
+        .SearchHistory(q) => artery.history.handle_msg(mut state.history, .EditQuery(q)),
+        .ClearHistory => artery.history.handle_msg(mut state.history, .ClearAll),
+        .RunImport(profile_id) => run_import_profile(mut state, profile_id),
+        .CycleTheme => { state.theme_id = artery.chrome_ui.next_theme(state.theme_id) }
+        .OpenUrl(url) => { state.overlay = .None; state.suggestions = []; artery.navigation.handle_msg(mut state.nav, .QuickOpen(url)) }
+    }
+    sync_physical_bounds(mut state, false)
+    sync_visibility(mut state, false)
+}
+
+/// Maps Win32 virtual keys forwarded by WebView2 `AcceleratorKeyPressed` to Artery actions.
+pub fn handle_accelerator(key: u32, mods: u32, mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
+    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, std.sys.Stdio }
+{
+    if mods == MOD_CTRL {
+        if key == VK_K { handle_chrome_action(mut state, .Palette(.Toggle), mut cmds) }
+        else if key == VK_L { focus_host_and_key(mut state, mut cmds, omnibox_key()) }
+        else if key == VK_T { handle_chrome_action(mut state, .Tab(.NewTab { url: "", title: "" }), mut cmds) }
+        else if key == VK_W { handle_chrome_action(mut state, .Tab(.CloseTab { tab_id: state.tabs.active_tab_id }), mut cmds) }
+        else if key == VK_B { handle_chrome_action(mut state, .Tab(.ToggleSidebar), mut cmds) }
+        else if key == VK_R { handle_chrome_action(mut state, .Nav(.Reload), mut cmds) }
+    } else if mods == MOD_ALT {
+        if key == VK_LEFT { handle_chrome_action(mut state, .Nav(.Back), mut cmds) }
+        else if key == VK_RIGHT { handle_chrome_action(mut state, .Nav(.Forward), mut cmds) }
+        else if key == VK_HOME { handle_chrome_action(mut state, .Nav(.GoHome), mut cmds) }
+    } else if mods == 0u32 && key == VK_F5 {
+        handle_chrome_action(mut state, .Nav(.Reload), mut cmds)
+    }
+}
+
+/// Drains WebView2 events, auto-records history visits, persists tab meta, and runs accelerators.
+pub fn observe_and_drain_events(mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
+    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, std.sys.Stdio }
+{
+    let evs = artery.core.WebEngine.poll_events()
+    if evs.is_empty() { return }
+    let nav_evs: Vec<artery.core.EngineEvent> = []
+    let accels: Vec<(u32, u32)> = []
+    let saw_load_ok = false
+    for ev in move evs {
+        match move ev {
+            .Accelerator { key, mods } => accels.push((key, mods))
+            other => {
+                if state.smoke_mode {
+                    match other {
+                        .UrlChanged { url } => log_line("[artery] url=$url"),
+                        .TitleChanged { title } => { log_line("[artery] title=$title"); if !title.is_empty() { state.smoke_saw_title = true } }
+                        .LoadStarted => { state.smoke_saw_load_start = true; log_line("[artery] load_started") }
+                        .LoadFinished { ok } => {
+                            state.smoke_saw_load_end = true
+                            state.smoke_last_load_ok = ok
+                            if state.smoke_done_tick == 0u64 { state.smoke_done_tick = state.smoke_ticks }
+                            log_line("[artery] load_finished ok=$ok")
+                        }
+                        _ => ()
+                    }
+                }
+                if other is .LoadFinished { ok: true } { saw_load_ok = true }
+                nav_evs.push(move other)
+            }
+        }
+    }
+    if !nav_evs.is_empty() {
+        artery.navigation.handle_msg(mut state.nav, .EngineEvents { events: move nav_evs })
+        if saw_load_ok && !state.nav.active_url.is_empty() {
+            let url = state.nav.active_url.clone()
+            let title = state.nav.title.clone()
+            artery.history.handle_msg(mut state.history, .RecordVisit { url: url.clone(), title: title.clone() })
+            artery.tabs.handle_msg(mut state.tabs, .UpdateTabMeta { tab_id: state.tabs.active_tab_id, url, title })
+            persist_tabs(state)
+        }
+        sync_physical_bounds(mut state, false)
+        sync_visibility(mut state, false)
+    }
+    for pair in accels { handle_accelerator(pair.0, pair.1, mut state, mut cmds) }
+}

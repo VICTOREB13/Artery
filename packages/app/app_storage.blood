@@ -1,0 +1,98 @@
+namespace artery.app
+
+/// Persists all workspaces and tabs into the injected `WorkspaceStore`.
+pub fn persist_tabs(state: AppState) needs { artery.core.WorkspaceStore, std.sys.Stdio } {
+    let (ws, tabs) = artery.tabs.to_records(state.tabs)
+    match try artery.core.WorkspaceStore.save_workspaces(ws, tabs) {
+        .Ok(_) => ()
+        .Err(err) => log_line("[artery] save_tabs_err=$err")
+    }
+}
+
+/// Syncs `state.nav` URL, title, and surface mode from the currently active tab.
+pub fn sync_nav_from_active_tab(mut state: AppState) {
+    let .Some(tab) = artery.tabs.active_tab(state.tabs) else { return }
+    state.nav.error_banner = ""
+    state.nav.is_loading = false
+    if tab.url.is_empty() {
+        state.nav.mode = .StartPage
+        state.nav.active_url = ""
+        state.nav.address_input = ""
+        state.nav.title = "Artery"
+    } else {
+        state.nav.mode = .Web
+        state.nav.active_url = tab.url.clone()
+        state.nav.address_input = tab.url.clone()
+        state.nav.title = if tab.title.is_empty() { tab.url.clone() } else { tab.title.clone() }
+    }
+}
+
+/// Detects local Chrome/Edge profiles and optionally previews the first profile.
+pub fn refresh_importer(mut state: AppState, with_preview: bool) needs { artery.core.LocalImporterPort } {
+    match try artery.core.LocalImporterPort.detect_profiles() {
+        .Ok(profs) => {
+            state.importer.profiles = profs
+            state.importer.error = ""
+            if with_preview && !state.importer.profiles.is_empty() {
+                let first_id = state.importer.profiles[0].id.clone()
+                match try artery.core.LocalImporterPort.preview(first_id) {
+                    .Ok(prev) => { state.importer.preview = .Some(prev) }
+                    .Err(_) => { state.importer.preview = .None }
+                }
+            }
+        }
+        .Err(err) => {
+            state.importer.error = match err {
+                .NotFound => "No se encontraron perfiles locales.",
+                .Failed { reason } => reason,
+            }
+        }
+    }
+}
+
+/// Runs a 1-click bookmark+history import and refreshes both library views.
+pub fn run_import_profile(mut state: AppState, profile_id: str)
+    needs { artery.core.LocalImporterPort, artery.core.HistoryStore, artery.core.BookmarkStore }
+{
+    state.importer.busy = true
+    state.importer.error = ""
+    match try artery.core.LocalImporterPort.import_profile(profile_id, true, true) {
+        .Ok(rep) => {
+            state.importer.report = .Some(rep)
+            artery.history.handle_msg(mut state.history, .Refresh)
+            artery.bookmarks.handle_msg(mut state.bookmarks, .Refresh)
+        }
+        .Err(err) => {
+            state.importer.error = match err {
+                .NotFound => "Perfil no encontrado.",
+                .Failed { reason } => reason,
+            }
+        }
+    }
+    state.importer.busy = false
+}
+
+/// Loads persisted workspaces/tabs, history, bookmarks, and detected profiles at startup.
+pub fn load_startup_data(mut state: AppState)
+    needs { artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, std.sys.Stdio }
+{
+    let sidebar_open = state.tabs.sidebar_open
+    let compact_mode = state.tabs.compact_mode
+    match try artery.core.WorkspaceStore.load_workspaces() {
+        .Ok(ws) if !ws.is_empty() => {
+            let saved_tabs = match try artery.core.WorkspaceStore.load_tabs() {
+                .Ok(ts) => ts
+                .Err(err) => { log_line("[artery] load_tabs_err=$err"); [] }
+            }
+            state.tabs = artery.tabs.from_records(ws, saved_tabs)
+            state.tabs.sidebar_open = sidebar_open
+            state.tabs.compact_mode = compact_mode
+            sync_nav_from_active_tab(mut state)
+        }
+        .Ok(_) => ()
+        .Err(err) => log_line("[artery] load_ws_err=$err")
+    }
+    artery.history.handle_msg(mut state.history, .Refresh)
+    artery.bookmarks.handle_msg(mut state.bookmarks, .Refresh)
+    refresh_importer(mut state, false)
+}

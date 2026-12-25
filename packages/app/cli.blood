@@ -5,18 +5,31 @@ namespace artery.app
 pub struct CliArgs {
     pub initial_url: str = ""
     pub smoke_mode: bool = false
+    pub theme_id: artery.core.ThemeId = .EditorialDark
+    pub compact_mode: bool = false
+    pub sidebar_open: bool = true
 }
 
-/// Physical-pixel metrics keeping the WebView2 HWND strictly below the GPU chrome.
+/// Physical-pixel metrics keeping the WebView2 HWND clear of GPU chrome.
 @derive(Copy)
 pub struct PhysicalMetrics {
     pub win_w: f32
     pub win_h: f32
     pub top_bar_h: f32
+    pub sidebar_w: f32
     pub rect: artery.core.ViewportRect
 }
 
-/// Parses `--url <input>` and `--smoke-test <input>` (also accepting `=` forms).
+/// Parses a theme flag value (`dark`, `light`, or `hemo`), defaulting to dark.
+pub fn parse_theme_arg(raw: str) -> artery.core.ThemeId {
+    match raw.trim() {
+        "light" | "editorial-light" => .EditorialLight
+        "hemo" | "hemo-night" | "hemonight" => .HemoNight
+        _ => .EditorialDark
+    }
+}
+
+/// Parses `--url`, `--smoke-test`, `--theme`, `--compact`, and `--no-sidebar`.
 pub fn parse_cli_args(args: [str]) -> CliArgs {
     let out = CliArgs {}
     let n = args.len()
@@ -31,6 +44,9 @@ pub fn parse_cli_args(args: [str]) -> CliArgs {
             out.initial_url = args[i + 1u64].clone()
             out.smoke_mode = true
             i += 2u64
+        } else if arg == "--theme" && i + 1u64 < n {
+            out.theme_id = parse_theme_arg(args[i + 1u64])
+            i += 2u64
         } else if arg.starts_with("--url=") {
             out.initial_url = arg[6..arg.len()].clone()
             out.smoke_mode = false
@@ -39,6 +55,15 @@ pub fn parse_cli_args(args: [str]) -> CliArgs {
             out.initial_url = arg[13..arg.len()].clone()
             out.smoke_mode = true
             i += 1u64
+        } else if arg.starts_with("--theme=") {
+            out.theme_id = parse_theme_arg(arg[8..arg.len()])
+            i += 1u64
+        } else if arg == "--compact" {
+            out.compact_mode = true
+            i += 1u64
+        } else if arg == "--no-sidebar" {
+            out.sidebar_open = false
+            i += 1u64
         } else {
             i += 1u64
         }
@@ -46,7 +71,7 @@ pub fn parse_cli_args(args: [str]) -> CliArgs {
     out
 }
 
-/// Resolves the WebView2 user-data directory under `%LOCALAPPDATA%` with a local fallback.
+/// Resolves the WebView2 user-data directory under `%LOCALAPPDATA%`.
 pub fn resolve_user_data_dir(local_app_data: Option<str>) -> str {
     match local_app_data {
         .Some(base) if !base.is_empty() => "$base\\Artery\\WebView2",
@@ -54,24 +79,43 @@ pub fn resolve_user_data_dir(local_app_data: Option<str>) -> str {
     }
 }
 
-/// Computes physical client-pixel window size, top bar height, and web viewport rect.
+/// Resolves the SQLite database path under `%LOCALAPPDATA%\Artery\artery.db`.
+pub fn resolve_db_path(local_app_data: Option<str>) -> str {
+    match local_app_data {
+        .Some(base) if !base.is_empty() => "$base\\Artery\\artery.db",
+        _ => "./artery.db",
+    }
+}
+
+/// Resolves the temporary staging directory used when copying browser history DBs.
+pub fn resolve_import_temp_dir(local_app_data: Option<str>) -> str {
+    match local_app_data {
+        .Some(base) if !base.is_empty() => "$base\\Artery\\import-tmp",
+        _ => "./artery-import-tmp",
+    }
+}
+
+/// Computes physical client-pixel window size, chrome offsets, and WebView2 bounds.
 pub fn compute_physical_metrics(
     win_w: f32,
     win_h: f32,
     scale: f32,
+    top_bar_logical_h: f32,
+    sidebar_logical_w: f32,
     has_error_banner: bool,
 ) -> PhysicalMetrics {
     let s = if scale > 0.0 { scale } else { 1.0 }
     let strip_h = if has_error_banner { artery.chrome_ui.ERROR_STRIP_H } else { 0.0 }
-    let top_logical = artery.chrome_ui.TOP_BAR_H + strip_h
     let pw = win_w * s
     let ph = win_h * s
-    let top_px = top_logical * s
-    let layout = artery.core.ChromeLayout { top_bar_h: top_px, sidebar_w: 0.0 }
+    let top_px = (top_bar_logical_h + strip_h) * s
+    let sidebar_px = sidebar_logical_w * s
+    let layout = artery.core.ChromeLayout { top_bar_h: top_px, sidebar_w: sidebar_px }
     PhysicalMetrics {
         win_w: pw,
         win_h: ph,
         top_bar_h: top_px,
+        sidebar_w: sidebar_px,
         rect: layout.viewport_for(pw, ph),
     }
 }
