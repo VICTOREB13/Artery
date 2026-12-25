@@ -20,6 +20,7 @@ pub struct TabItem {
     pub url: str
     pub title: str
     pub pinned: bool
+    pub discarded: bool = false
 }
 
 /// One named workspace with its currently active tab.
@@ -51,6 +52,7 @@ pub enum TabsMsg {
     SelectTab { tab_id: u64 }
     TogglePin { tab_id: u64 }
     UpdateTabMeta { tab_id: u64, url: str, title: str }
+    SetTabDiscarded { tab_id: u64, discarded: bool }
     CreateWorkspace { name: str }
     SelectWorkspace { workspace_id: u64 }
     NextWorkspace

@@ -20,6 +20,7 @@ pub fn now_unix_ms() -> i64 needs { std.sys.Clock } {
 pub fn init_schema(mut db: bsqlite.Database) -> () needs { std.sys.Fs } fails { artery.core.StoreError } {
     try {
         let _ = db.exec("PRAGMA journal_mode=WAL")?
+        let _ = db.exec("PRAGMA cache_size=-2000")?
         let _ = db.exec(
             "CREATE TABLE IF NOT EXISTS history (url TEXT PRIMARY KEY, title TEXT NOT NULL, visit_count INTEGER NOT NULL, last_visited_ms INTEGER NOT NULL)"
         )?

@@ -19,8 +19,11 @@ priv layer WebEngine.Memory(eng: view Shared<Mutex<FakeEngineState>>): artery.co
     fn close_tab(tab_id: u64) -> () { eng.with_mutex { e => e.closed.push(tab_id) } }
     fn suspend_tab(_tab_id: u64) -> () { () }
     fn resume_tab(_tab_id: u64) -> () { () }
+    fn discard_tab(_tab_id: u64) -> () { () }
     fn trim_memory() -> () { () }
     fn set_tracker_blocking(_enabled: bool) -> () { () }
+    fn load_blocklist(_hosts_nl: str) -> u32 { 0u32 }
+    fn set_allowlisted_host(_host: str, _allow: bool) -> () { () }
     fn blocked_requests_count() -> u64 { 0u64 }
     fn runtime_mode() -> artery.core.RuntimeMode { .SystemEvergreen }
 }
@@ -157,4 +160,29 @@ test "to_records and from_records roundtrip preserves workspaces and tabs" {
 
     let fallback = from_records([], [])
     assert fallback.workspaces.len() == 2 && fallback.tabs.len() == 2
+}
+
+test "SetTabDiscarded marks tab discarded and selection auto-wakes it" {
+    let eng = Shared.new_mutex(FakeEngineState {})
+    defer Shared.release_mutex(move eng)
+    let state = TabsState.new()
+    provide { WebEngine.Memory(eng) } {
+        handle_msg(mut state, .NewTab { url: "https://a.example", title: "A" })
+        handle_msg(mut state, .SetTabDiscarded { tab_id: 1, discarded: true })
+        assert state.tabs[0].discarded
+        assert !state.tabs[2].discarded
+
+        handle_msg(mut state, .SelectTab { tab_id: 1 })
+        assert !state.tabs[0].discarded
+
+        handle_msg(mut state, .SetTabDiscarded { tab_id: 2, discarded: true })
+        assert state.tabs[1].discarded
+        handle_msg(mut state, .SelectWorkspace { workspace_id: 2 })
+        assert !state.tabs[1].discarded
+
+        handle_msg(mut state, .SetTabDiscarded { tab_id: 1, discarded: true })
+        assert state.tabs[0].discarded
+        handle_msg(mut state, .NextWorkspace)
+        assert !state.tabs[0].discarded
+    }
 }

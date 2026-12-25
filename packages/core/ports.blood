@@ -85,8 +85,11 @@ pub service WebEngine {
     fn close_tab(tab_id: u64) -> ()
     fn suspend_tab(tab_id: u64) -> ()
     fn resume_tab(tab_id: u64) -> ()
+    fn discard_tab(tab_id: u64) -> ()
     fn trim_memory() -> ()
     fn set_tracker_blocking(enabled: bool) -> ()
+    fn load_blocklist(hosts_nl: str) -> u32
+    fn set_allowlisted_host(host: str, allow: bool) -> ()
     fn blocked_requests_count() -> u64
     fn runtime_mode() -> RuntimeMode
 }

@@ -15,6 +15,18 @@ pub const BALANCED_PINNED_IDLE_TICKS: u64 = 1800u64
 /// Minimum ticks between idle working-set trims under Eco profile.
 pub const ECO_TRIM_INTERVAL_TICKS: u64 = 300u64
 
+/// Idle ticks before discarding an unpinned tab under Eco profile (~12s at 80ms tick).
+pub const ECO_DISCARD_IDLE_TICKS: u64 = 150u64
+
+/// Idle ticks before discarding an unpinned tab under Balanced profile (~72s at 80ms tick).
+pub const BALANCED_DISCARD_IDLE_TICKS: u64 = 900u64
+
+/// Maximum live (non-discarded) tabs kept resident under Eco profile.
+pub const ECO_MAX_LIVE_TABS: u64 = 3u64
+
+/// Maximum live (non-discarded) tabs kept resident under Balanced profile.
+pub const BALANCED_MAX_LIVE_TABS: u64 = 6u64
+
 /// Sleep tracking record for one open browser tab.
 @derive(Copy, Eq, Show)
 pub struct TabSleepEntry {
@@ -22,6 +34,7 @@ pub struct TabSleepEntry {
     pub last_active_tick: u64
     pub suspended: bool
     pub pinned: bool
+    pub discarded: bool = false
 }
 
 /// Pure-Blood state owned by the memory governor slice.
@@ -31,6 +44,10 @@ pub struct MemoryGuardState {
     pub tabs: Vec<TabSleepEntry> = []
     pub last_trim_tick: u64 = 0u64
     pub suspended_count: u64 = 0u64
+    pub discarded_count: u64 = 0u64
+    pub max_live_override: u64 = 0u64
+    pub allowlisted_hosts: Vec<str> = []
+    pub blocklist_size: u32 = 0u32
     pub blocked_count: u64 = 0u64
     pub runtime_mode: artery.core.RuntimeMode = .SystemEvergreen
 }

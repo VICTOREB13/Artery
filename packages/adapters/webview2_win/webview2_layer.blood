@@ -38,7 +38,10 @@ pub extern service ArteryWv2Raw {
     fn runtime_mode() -> u32 = "artery_wv2_runtime_mode"
     fn suspend_tab(tab_id: u64) -> () = "artery_wv2_suspend_tab"
     fn resume_tab(tab_id: u64) -> () = "artery_wv2_resume_tab"
+    fn discard_tab(tab_id: u64) -> () = "artery_wv2_discard_tab"
     fn set_tracker_blocking(enabled: u32) -> () = "artery_wv2_set_tracker_blocking"
+    fn load_blocklist(hosts_nl: [u8]) -> u32 = "artery_wv2_load_blocklist"
+    fn set_allowlisted_host(host_utf8: [u8], allow: u32) -> () = "artery_wv2_set_allowlisted_host"
     fn blocked_count() -> u64 = "artery_wv2_blocked_count"
     fn shutdown() -> () = "artery_wv2_shutdown"
 }
@@ -131,6 +134,15 @@ pub fn suspend_tab(tab_id: u64) -> () needs { ArteryWv2Raw } {
 pub fn resume_tab(tab_id: u64) -> () needs { ArteryWv2Raw } {
     ArteryWv2Raw.resume_tab(tab_id)
 }
+
+/// Discards a background tab controller and child HWND to reclaim renderer memory.
+pub fn discard_tab(tab_id: u64) -> () needs { ArteryWv2Raw } { ArteryWv2Raw.discard_tab(tab_id) }
+
+/// Loads a newline-delimited host blocklist into the native sorted table.
+pub fn load_blocklist(hosts_nl: str) -> u32 needs { ArteryWv2Raw } { ArteryWv2Raw.load_blocklist(hosts_nl) }
+
+/// Adds or removes a top-level host from the native tracker-blocker allowlist.
+pub fn set_allowlisted_host(host: str, allow: bool) -> () needs { ArteryWv2Raw } { ArteryWv2Raw.set_allowlisted_host(host, if allow { 1u32 } else { 0u32 }) }
 
 /// Enables or disables the native WebView2 tracker-blocking request filter.
 pub fn set_tracker_blocking(enabled: bool) -> () needs { ArteryWv2Raw } {
@@ -227,21 +239,13 @@ pub layer WebEngine.WebView2: artery.core.WebEngine needs { ArteryWv2Raw } {
         ArteryWv2Raw.suspend_tab(tab_id)
     }
 
-    fn resume_tab(tab_id: u64) -> () {
-        ArteryWv2Raw.resume_tab(tab_id)
-    }
-
-    fn trim_memory() -> () {
-        ArteryWv2Raw.trim_memory()
-    }
-
-    fn set_tracker_blocking(enabled: bool) -> () {
-        ArteryWv2Raw.set_tracker_blocking(if enabled { 1u32 } else { 0u32 })
-    }
-
-    fn blocked_requests_count() -> u64 {
-        ArteryWv2Raw.blocked_count()
-    }
+    fn resume_tab(tab_id: u64) -> () { ArteryWv2Raw.resume_tab(tab_id) }
+    fn discard_tab(tab_id: u64) -> () { ArteryWv2Raw.discard_tab(tab_id) }
+    fn trim_memory() -> () { ArteryWv2Raw.trim_memory() }
+    fn set_tracker_blocking(enabled: bool) -> () { ArteryWv2Raw.set_tracker_blocking(if enabled { 1u32 } else { 0u32 }) }
+    fn load_blocklist(hosts_nl: str) -> u32 { ArteryWv2Raw.load_blocklist(hosts_nl) }
+    fn set_allowlisted_host(host: str, allow: bool) -> () { ArteryWv2Raw.set_allowlisted_host(host, if allow { 1u32 } else { 0u32 }) }
+    fn blocked_requests_count() -> u64 { ArteryWv2Raw.blocked_count() }
 
     fn runtime_mode() -> artery.core.RuntimeMode {
         if ArteryWv2Raw.runtime_mode() != 0u32 { .Standalone } else { .SystemEvergreen }
