@@ -52,6 +52,29 @@ test "localhost and loopback get an http scheme" {
     assert resolve_input("127.0.0.1:8080", .Google)? == OmniboxTarget.Url { href: "http://127.0.0.1:8080" }
 }
 
+test "loopback host gets an http scheme only at a delimiter boundary" {
+    assert resolve_input("127.0.0.1", .Google)? == OmniboxTarget.Url { href: "http://127.0.0.1" }
+    assert resolve_input("127.0.0.1:8080/api", .Google)? == OmniboxTarget.Url { href: "http://127.0.0.1:8080/api" }
+    assert resolve_input("127.0.0.1/status", .Google)? == OmniboxTarget.Url { href: "http://127.0.0.1/status" }
+}
+
+test "loopback lookalike hosts never get the local http scheme" {
+    let suffixed = resolve_input("127.0.0.1foo", .Google)?
+    assert suffixed == OmniboxTarget.Url { href: "https://127.0.0.1foo" }
+    let suffixed_href = match suffixed {
+        .Url { href } => href,
+        _ => "",
+    }
+    assert suffixed_href != "http://127.0.0.1foo"
+    let longer_ip = resolve_input("127.0.0.10", .Google)?
+    assert longer_ip == OmniboxTarget.Url { href: "https://127.0.0.10" }
+    let longer_ip_href = match longer_ip {
+        .Url { href } => href,
+        _ => "",
+    }
+    assert longer_ip_href != "http://127.0.0.10"
+}
+
 test "plain words search with Google" {
     let target = resolve_input("blood programming language", .Google)?
     let expected = OmniboxTarget.Search {
