@@ -19,6 +19,7 @@ priv layer BrowserChrome.Ui: artery.core.BrowserChrome {
 @derive(Eq, Show)
 pub enum AppMsg {
     Nav(artery.navigation.NavMsg)
+    FocusOmnibox
     PollTick
     Resized(ui.WindowInfo)
     Close
@@ -27,6 +28,7 @@ pub enum AppMsg {
 /// Top-level composition root state bridging the Blood GPU chrome and WebView2 engine.
 pub struct AppState {
     pub nav: artery.navigation.NavState
+    pub host_hwnd: u64 = 0u64
     pub wv2_attached: bool = false
     pub wv2_attach_attempts: u32 = 0u32
     pub initial_url: str = ""
@@ -106,6 +108,8 @@ priv fn try_attach_webview2(mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
         return
     }
     if state.smoke_mode { log_line("[artery] hwnd=$hwnd") }
+    state.host_hwnd = hwnd
+    artery.webview2_win.style_window_dark(hwnd)
     let init_code = artery.webview2_win.init_engine(hwnd, state.user_data_dir)
     if state.smoke_mode {
         log_line("[artery] init=$init_code hr=${artery.webview2_win.last_hresult()}")
@@ -199,6 +203,8 @@ priv fn draw_app(_id: u64, s: AppState, mut v: ui.View<AppMsg>) {
     v.scope("shell", { move m => .Nav(move m) }) { mut cv =>
         artery.chrome_ui.draw_chrome(s.nav, mut cv)
     }
+    // Windows/Linux map physical Ctrl -> Mods.cmd (ui.engine.mac_mods).
+    v.key(.Char { ch: 'l' }, ui.Mods { cmd: true }, .FocusOmnibox)
 }
 
 priv fn on_msg(mut state: AppState, move msg: AppMsg, mut cmds: ui.Cmds<AppMsg>)
@@ -209,6 +215,14 @@ priv fn on_msg(mut state: AppState, move msg: AppMsg, mut cmds: ui.Cmds<AppMsg>)
             artery.navigation.handle_msg(mut state.nav, move nav_msg)
             sync_physical_bounds(mut state, false)
             sync_visibility(mut state, false)
+        }
+        .FocusOmnibox => {
+            let hwnd = if state.host_hwnd != 0u64 { state.host_hwnd } else { artery.webview2_win.find_host_hwnd(WINDOW_TITLE) }
+            if hwnd != 0u64 {
+                state.host_hwnd = hwnd
+                artery.webview2_win.focus_host(hwnd)
+            }
+            cmds.focus(ui.key("shell").child("chrome").child("topbar").child("bar").child("omnibox_box").child("omnibox"))
         }
         .Resized(info) => {
             state.last_win_w = info.w

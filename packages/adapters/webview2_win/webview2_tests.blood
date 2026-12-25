@@ -80,6 +80,8 @@ test "WebEngine.WebView2 poll_events, set_bounds, and last_hresult uninitialized
         assert init_engine(0, "") == -1
         assert last_hresult() == -2147024809
         assert artery.core.WebEngine.poll_events().is_empty()
+        style_window_dark(0u64)
+        focus_host(0u64)
         shutdown_engine()
         assert last_hresult() == 0
     }

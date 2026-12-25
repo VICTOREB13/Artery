@@ -134,12 +134,22 @@ pub fn draw_startpage(state: artery.navigation.NavState, mut v: ui.View<artery.n
     }
 }
 
+priv fn bind_nav_shortcuts(mut v: ui.View<artery.navigation.NavMsg>) {
+    // Windows/Linux map physical Ctrl -> Mods.cmd and Alt -> Mods.opt (ui.engine.mac_mods).
+    v.key(.Left, ui.Mods { opt: true }, .Back)
+    v.key(.Right, ui.Mods { opt: true }, .Forward)
+    v.key(.F { n: 5u8 }, ui.Mods {}, .Reload)
+    v.key(.Char { ch: 'r' }, ui.Mods { cmd: true }, .Reload)
+    v.key(.Home, ui.Mods { opt: true }, .GoHome)
+}
+
 /// Top-level chrome entrypoint rendering the top bar and, in StartPage mode, the start page.
 pub fn draw_chrome(state: artery.navigation.NavState, mut v: ui.View<artery.navigation.NavMsg>) {
     let theme = ArteryTheme.editorial()
     let root_bg = if state.mode is .StartPage { theme.surface_sunken } else { theme.surface_base }
     let root_style = v.style(ui.Style { bg: .Some(root_bg) })
     v.col("chrome", ui.Box { w: .Fill, h: .Fill, style: root_style }) { mut v =>
+        bind_nav_shortcuts(mut v)
         draw_topbar(state, mut v)
         if state.mode is .StartPage {
             draw_startpage(state, mut v)

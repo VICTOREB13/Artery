@@ -26,6 +26,8 @@ pub extern service ArteryWv2Raw {
     fn reload() -> () = "artery_wv2_reload"
     fn set_bounds(x: i32, y: i32, w: i32, h: i32) -> () = "artery_wv2_set_bounds"
     fn set_visible(visible: u32) -> () = "artery_wv2_set_visible"
+    fn style_window_dark(hwnd: u64) -> () = "artery_wv2_style_window_dark"
+    fn focus_host(hwnd: u64) -> () = "artery_wv2_focus_host"
     fn shutdown() -> () = "artery_wv2_shutdown"
 }
 
@@ -72,6 +74,16 @@ pub fn init_engine(parent_hwnd: u64, user_data_dir: str) -> i32 needs { ArteryWv
 /// Returns the last Win32/COM `HRESULT` recorded by the adapter.
 pub fn last_hresult() -> i32 needs { ArteryWv2Raw } {
     ArteryWv2Raw.last_hr()
+}
+
+/// Applies immersive dark mode DWM styling and procedural Artery icons to `hwnd`.
+pub fn style_window_dark(hwnd: u64) -> () needs { ArteryWv2Raw } {
+    ArteryWv2Raw.style_window_dark(hwnd)
+}
+
+/// Requests Win32 keyboard focus for the host window handle `hwnd`.
+pub fn focus_host(hwnd: u64) -> () needs { ArteryWv2Raw } {
+    ArteryWv2Raw.focus_host(hwnd)
 }
 
 /// Releases the WebView2 controller, handlers, container HWND, and loader DLL.

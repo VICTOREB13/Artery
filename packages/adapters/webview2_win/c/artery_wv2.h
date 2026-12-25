@@ -38,6 +38,8 @@ void     artery_wv2_go_forward(void);
 void     artery_wv2_reload(void);
 void     artery_wv2_set_bounds(int32_t x, int32_t y, int32_t w, int32_t h);
 void     artery_wv2_set_visible(uint32_t visible);
+void     artery_wv2_style_window_dark(uint64_t hwnd_u64);
+void     artery_wv2_focus_host(uint64_t hwnd_u64);
 void     artery_wv2_shutdown(void);
 
 /* Internal shared definitions between artery_wv2.c and artery_wv2_com.c. */
@@ -113,6 +115,7 @@ void     artery_wv2_flush_pending_url(void);
 HRESULT  artery_wv2_ensure_loader(void);
 HRESULT  artery_wv2_com_start_env(PCWSTR user_data_folder, uint32_t gen);
 void     artery_wv2_com_remove_handlers(ICoreWebView2 *webview);
+void     artery_wv2_destroy_icons(void);
 
 #ifdef __cplusplus
 }
