@@ -1,0 +1,65 @@
+namespace artery.core
+
+/// Rectangular area available to the web engine under the browser chrome.
+@derive(Copy)
+pub struct ViewportRect {
+    pub x: f32
+    pub y: f32
+    pub w: f32
+    pub h: f32
+}
+
+/// Reserved thickness of the top bar and the future Zen sidebar.
+@derive(Copy)
+pub struct ChromeLayout {
+    pub top_bar_h: f32 = 52.0
+    pub sidebar_w: f32 = 0.0
+}
+
+priv fn clamp_nonneg(v: f32) -> f32 {
+    if v > 0.0 { v } else { 0.0 }
+}
+
+/// Computes the viewport left below and beside the browser chrome.
+pub fn ChromeLayout.viewport_for(layout: ChromeLayout, win_w: f32, win_h: f32) -> ViewportRect {
+    let x = clamp_nonneg(layout.sidebar_w)
+    let y = clamp_nonneg(layout.top_bar_h)
+    let w = std.f32.max(0.0, win_w - x)
+    let h = std.f32.max(0.0, win_h - y)
+    ViewportRect { x, y, w, h }
+}
+
+/// Failures reported by `WebEngine.navigate`.
+@derive(Eq, Show)
+pub enum NavError {
+    EmptyInput
+    InvalidUrl
+    EngineNotReady
+    NavigationFailed { reason: str }
+}
+
+/// Events emitted by the web engine during navigation.
+@derive(Eq, Show)
+pub enum EngineEvent {
+    UrlChanged { url: str }
+    TitleChanged { title: str }
+    LoadStarted
+    LoadFinished { ok: bool }
+    HistoryChanged { can_back: bool, can_forward: bool }
+}
+
+/// Hexagonal port for the Chromium engine adapter.
+pub service WebEngine {
+    fn navigate(url: str) -> () fails { NavError }
+    fn go_back() -> ()
+    fn go_forward() -> ()
+    fn reload() -> ()
+    fn set_bounds(rect: ViewportRect) -> ()
+    fn set_visible(visible: bool) -> ()
+    fn poll_events() -> Vec<EngineEvent>
+}
+
+/// Hexagonal port for browser chrome state rendering.
+pub service BrowserChrome {
+    fn sync_state(url: str, title: str, loading: bool, can_back: bool, can_forward: bool) -> ()
+}
