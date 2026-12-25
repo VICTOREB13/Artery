@@ -1,0 +1,49 @@
+namespace artery.core
+
+/// Supported desktop browsers for local profile import.
+@derive(Copy, Eq, Show)
+pub enum BrowserKind {
+    Chrome
+    Edge
+}
+
+/// One browser profile discovered on disk.
+@derive(Eq, Show)
+pub struct DetectedProfile {
+    pub id: str
+    pub browser: BrowserKind
+    pub name: str
+    pub has_bookmarks: bool
+    pub has_history: bool
+}
+
+/// Read-only counts previewed before importing a profile.
+@derive(Eq, Show)
+pub struct ImportPreview {
+    pub profile_id: str
+    pub bookmarks_count: u32
+    pub history_count: u32
+}
+
+/// Outcome summary of importing one browser profile.
+@derive(Eq, Show)
+pub struct ImportReport {
+    pub bookmarks_added: u32
+    pub history_added: u32
+    pub skipped: u32
+    pub failed_msg: str
+}
+
+/// Failures reported by the local browser importer.
+@derive(Eq, Show)
+pub enum ImportError {
+    NotFound
+    Failed { reason: str }
+}
+
+/// Hexagonal port for importing bookmarks and history from Chrome/Edge profiles.
+pub service LocalImporterPort {
+    fn detect_profiles() -> Vec<DetectedProfile> fails { ImportError }
+    fn preview(profile_id: str) -> ImportPreview fails { ImportError }
+    fn import_profile(profile_id: str, include_bookmarks: bool, include_history: bool) -> ImportReport fails { ImportError }
+}

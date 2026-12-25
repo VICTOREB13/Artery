@@ -1,0 +1,68 @@
+namespace artery.core
+
+/// One visited page aggregated by URL for the local history store.
+@derive(Eq, Show)
+pub struct HistoryEntry {
+    pub url: str
+    pub title: str
+    pub visit_count: u32
+    pub last_visited_ms: u64
+}
+
+/// One saved bookmark stored locally.
+@derive(Eq, Show)
+pub struct BookmarkEntry {
+    pub id: u64
+    pub url: str
+    pub title: str
+    pub folder: str
+    pub created_ms: u64
+}
+
+/// One named workspace with its active tab.
+@derive(Eq, Show)
+pub struct WorkspaceRecord {
+    pub id: u64
+    pub name: str
+    pub active_tab_id: u64
+}
+
+/// One persisted tab bound to a workspace.
+@derive(Eq, Show)
+pub struct TabRecord {
+    pub id: u64
+    pub workspace_id: u64
+    pub url: str
+    pub title: str
+    pub pinned: bool
+}
+
+/// Failures reported by local persistence ports.
+@derive(Eq, Show)
+pub enum StoreError {
+    Unavailable
+    Failed { reason: str }
+}
+
+/// Hexagonal port for local browsing history persistence.
+pub service HistoryStore {
+    fn record_visit(url: str, title: str) -> () fails { StoreError }
+    fn recent(limit: u32) -> Vec<HistoryEntry> fails { StoreError }
+    fn search(query: str, limit: u32) -> Vec<HistoryEntry> fails { StoreError }
+    fn clear() -> () fails { StoreError }
+}
+
+/// Hexagonal port for local bookmark persistence.
+pub service BookmarkStore {
+    fn add(url: str, title: str, folder: str) -> () fails { StoreError }
+    fn remove(url: str) -> () fails { StoreError }
+    fn list() -> Vec<BookmarkEntry> fails { StoreError }
+    fn contains(url: str) -> bool fails { StoreError }
+}
+
+/// Hexagonal port for workspace and tab persistence.
+pub service WorkspaceStore {
+    fn save_workspaces(workspaces: Vec<WorkspaceRecord>, tabs: Vec<TabRecord>) -> () fails { StoreError }
+    fn load_workspaces() -> Vec<WorkspaceRecord> fails { StoreError }
+    fn load_tabs() -> Vec<TabRecord> fails { StoreError }
+}

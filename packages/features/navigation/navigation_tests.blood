@@ -40,6 +40,9 @@ priv layer WebEngine.Memory(eng: view Shared<Mutex<FakeEngineState>>): artery.co
     fn poll_events() -> Vec<artery.core.EngineEvent> {
         eng.with_mutex { e => std.mem.replace(mut e.pending_events, []) }
     }
+    fn create_tab(_tab_id: u64) -> () { () }
+    fn select_tab(_tab_id: u64) -> () { () }
+    fn close_tab(_tab_id: u64) -> () { () }
 }
 
 priv layer BrowserChrome.Memory(chrome: view Shared<Mutex<FakeChromeState>>): artery.core.BrowserChrome {

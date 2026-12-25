@@ -153,6 +153,7 @@ priv fn observe_and_drain_events(mut state: AppState)
                     log_line("[artery] load_finished ok=$ok")
                 }
                 .HistoryChanged { .. } => (),
+                .Accelerator { .. } => (),
             }
         }
     }

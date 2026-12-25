@@ -154,4 +154,16 @@ pub layer WebEngine.WebView2: artery.core.WebEngine needs { ArteryWv2Raw } {
         }
         events
     }
+
+    fn create_tab(_tab_id: u64) -> () {
+        ()
+    }
+
+    fn select_tab(_tab_id: u64) -> () {
+        ()
+    }
+
+    fn close_tab(_tab_id: u64) -> () {
+        ()
+    }
 }

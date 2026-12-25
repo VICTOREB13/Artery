@@ -12,7 +12,34 @@ Estética **Artery Blood Editorial**: sobria, de alto contraste y precisión edi
 
 ## Tokens
 
-### Superficies (escala oscura OKLCH / sRGB)
+### Temas de Artery
+
+Artery expone tres temas identificados por `ThemeId` en `artery.core`: `EditorialDark` (predeterminado), `EditorialLight` y `HemoNight`.
+
+#### Superficies y Bordes (sRGB)
+
+| Token | Editorial Dark | Editorial Light | Hemo Night | Uso |
+| :--- | :--- | :--- | :--- | :--- |
+| `surface.sunken` | `#080b0f` | `#ffffff` | `#0c0917` | Fondo de la pantalla de inicio y pozo del Omnibox |
+| `surface.base` | `#0f1216` | `#f4f7fb` | `#161127` | Barra superior, sidebar Zen y paneles estructurales |
+| `surface.raised` | `#15191e` | `#ebeff4` | `#1f1936` | Botones secundarios, tarjetas y filas elevadas |
+| `surface.overlay` | `#1d2126` | `#e2e7ed` | `#2a2247` | Hover de controles, menús flotantes y overlays GPU |
+| `surface.selected` | `#232930` | `#d4dbe5` | `#362b58` | Estado activo, fila seleccionada o pulsada |
+| `border.hairline` | `#272a31` | `#c7d0dc` | `#544061` | Separadores y contorno de `1px` en Omnibox y paneles |
+
+#### Tintas y Acentos (sRGB)
+
+| Token | Editorial Dark | Editorial Light | Hemo Night | Uso |
+| :--- | :--- | :--- | :--- | :--- |
+| `ink.text` | `#dee2e7` | `#1e2227` | `#fff3ec` | Texto principal, URLs activas y encabezados |
+| `ink.quiet` | `#9a9fa6` | `#4e5359` | `#f1d5e3` | Placeholders, iconos en reposo y subtítulos |
+| `ink.faint` | `#73787f` | `#73787f` | `#b8a0c2` | Iconos deshabilitados y metadatos secundarios |
+| `accent.pulse` | `#ff4057` | `#c52b30` | `#ff8fb1` | Indicador activo ("Artery Pulse"), barra de carga y foco |
+| `accent.blood` | `#e8605b` | `#b83b36` | `#ff93ae` | Acento editorial secundario y estados de énfasis |
+| `state.ok` | `#7ccd8e` | `#206b38` | `#8ce0b3` | Conexión HTTPS y confirmaciones |
+| `state.warn` | `#e0ae57` | `#7e4f04` | `#ffe6a3` | Advertencias no fatales |
+
+### Superficies (escala oscura OKLCH — Editorial Dark)
 
 | Token | Role | OKLCH | Hex sRGB | Uso |
 | :--- | :--- | :--- | :--- | :--- |
@@ -47,11 +74,13 @@ Estética **Artery Blood Editorial**: sobria, de alto contraste y precisión edi
 
 ### Espaciado y Geometría
 
-- `topbar.height`: `52px` (lógicos, escalados por DPI).
-- `sidebar.width`: `0px` en v0.1/v0.2 (reservado en `ChromeLayout.sidebar_w` para pestañas laterales estilo Zen en una versión futura).
-- `omnibox.radius`: `10px`, altura `34px`, borde `1px` `#272a31` (en foco `#ff4057`).
+- `topbar.height`: `52px` en modo normal (lógicos, escalados por DPI).
+- `topbar.compact_trigger`: `6px` en modo **Compact Auto-Hide** (franja superior sensible que revela la barra al pasar el cursor o enfocar el Omnibox).
+- `sidebar.width`: `0px` colapsada o `240px` desplegada en **Zen vertical sidebar** (`ChromeLayout.sidebar_w`).
+- `command_palette.width`: `560px` centrado, con un máximo de `8` filas visibles simultáneamente y scroll interno.
+- `omnibox.radius`: `10px`, altura `34px`, borde `1px` `border.hairline` (en foco `accent.pulse`).
 - `control.size`: `32px x 32px`, radio `8px`, `gap` horizontal `6px`.
-- `loadbar.height`: `2px` en el borde inferior de la barra superior (`#ff4057`).
+- `loadbar.height`: `2px` en el borde inferior de la barra superior (`accent.pulse`).
 
 ## Componentes
 
@@ -68,8 +97,20 @@ Estética **Artery Blood Editorial**: sobria, de alto contraste y precisión edi
 - Buscador central limpio (`max-width: 580px`, altura `46px`, radio `12px`, `Enter` lanza búsqueda en Google o navegación directa).
 - Fila compacta de 3 accesos rápidos (`Google`, `GitHub`, `Blood Lang`).
 
+### Sidebar Vertical Zen
+
+- Ancho fijo de `240px` sobre `surface.base` con separador derecho `1px` `border.hairline`.
+- Agrupa pestañas fijadas, pestañas activas del espacio de trabajo y selector de workspace.
+- Cuando se activa el modo **Compact Auto-Hide**, el chrome superior se repliega a una franja de disparo de `6px` (`ChromeLayout { top_bar_h: 6.0, sidebar_w: 240.0 }`) maximizando el área útil de lectura.
+
+### Command Palette y Overlays GPU
+
+- La **Command Palette** mide `560px` de ancho, se centra horizontalmente y muestra hasta `8` filas visibles (comandos, pestañas abiertas, marcadores e historial reciente).
+- Todos los overlays GPU (Command Palette, historial, marcadores, ajustes e importador) se dibujan íntegramente en `pkg/ui` sobre `surface.overlay` con borde `1px` `border.hairline`.
+- Por el invariante Z-order (`mode is .Web && overlay is .None`), cualquier overlay visible oculta el HWND de WebView2 para evitar solapamientos nativos y garantizar interacción limpia con teclado y ratón.
+
 ### Interacción y Presupuesto
 
 - Renderizado GPU nativo (`pkg/ui` con Direct3D 12 + DirectWrite), cero árboles DOM en la interfaz del navegador.
 - Estados visuales claros: reposo, hover (`surface.overlay`), pressed (`surface.selected`), focus (`accent.pulse`), disabled (`ink.faint`).
-- El viewport web (Chromium / WebView2) se oculta completamente en `StartPage` para que la UI GPU sea protagonista y se muestra estrictamente bajo `y = topbar.height` y `x = sidebar.width` en modo `Web`.
+- El viewport web (Chromium / WebView2) se oculta completamente en `StartPage` y cuando existe un overlay GPU activo, y se muestra estrictamente bajo `y = topbar.height` y `x = sidebar.width` en modo `Web` sin overlay.

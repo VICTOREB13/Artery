@@ -86,3 +86,98 @@ test "engine event equality and show" {
     assert shown.contains("true")
     assert shown.contains("false")
 }
+
+test "theme id equality and show" {
+    assert ThemeId.EditorialDark == ThemeId.EditorialDark
+    assert ThemeId.EditorialDark != ThemeId.EditorialLight
+    assert ThemeId.EditorialLight != ThemeId.HemoNight
+    assert ThemeId.HemoNight != ThemeId.EditorialDark
+    assert std.text.show(ThemeId.EditorialDark).contains("EditorialDark")
+    assert std.text.show(ThemeId.EditorialLight).contains("EditorialLight")
+    assert std.text.show(ThemeId.HemoNight).contains("HemoNight")
+}
+
+test "engine event accelerator equality and show" {
+    let a = EngineEvent.Accelerator { key: 76u32, mods: 2u32 }
+    let b = EngineEvent.Accelerator { key: 76u32, mods: 2u32 }
+    let c = EngineEvent.Accelerator { key: 84u32, mods: 2u32 }
+    assert a == b
+    assert a != c
+    assert a != EngineEvent.LoadStarted
+    let shown = std.text.show(a)
+    assert shown.contains("Accelerator")
+    assert shown.contains("76")
+    assert shown.contains("2")
+}
+
+test "compact auto-hide chrome layout with zen sidebar" {
+    let layout = ChromeLayout { top_bar_h: 6.0, sidebar_w: 240.0 }
+    let r = layout.viewport_for(1280.0, 820.0)
+    assert r.x == 240.0
+    assert r.y == 6.0
+    assert r.w == 1040.0
+    assert r.h == 814.0
+}
+
+test "store port structs equality and show" {
+    let h = HistoryEntry {
+        url: "https://blood-lang.org",
+        title: "Blood",
+        visit_count: 3u32,
+        last_visited_ms: 1700000000u64,
+    }
+    assert h == HistoryEntry {
+        url: "https://blood-lang.org",
+        title: "Blood",
+        visit_count: 3u32,
+        last_visited_ms: 1700000000u64,
+    }
+    assert h.visit_count == 3u32
+    let b = BookmarkEntry {
+        id: 1u64,
+        url: "https://blood-lang.org",
+        title: "Blood",
+        folder: "Dev",
+        created_ms: 1700000000u64,
+    }
+    assert b.folder == "Dev"
+    let ws = WorkspaceRecord { id: 1u64, name: "Work", active_tab_id: 10u64 }
+    let tab = TabRecord {
+        id: 10u64,
+        workspace_id: 1u64,
+        url: "https://blood-lang.org",
+        title: "Blood",
+        pinned: true,
+    }
+    assert ws.active_tab_id == tab.id && tab.pinned
+    assert StoreError.Unavailable != StoreError.Failed { reason: "io" }
+    assert std.text.show(StoreError.Failed { reason: "io" }).contains("io")
+}
+
+test "import port structs equality and show" {
+    assert BrowserKind.Chrome == BrowserKind.Chrome
+    assert BrowserKind.Chrome != BrowserKind.Edge
+    let p = DetectedProfile {
+        id: "chrome-default",
+        browser: .Chrome,
+        name: "Default",
+        has_bookmarks: true,
+        has_history: true,
+    }
+    assert p.has_bookmarks && p.has_history
+    let prev = ImportPreview {
+        profile_id: "chrome-default",
+        bookmarks_count: 12u32,
+        history_count: 42u32,
+    }
+    assert prev.bookmarks_count == 12u32 && prev.history_count == 42u32
+    let rep = ImportReport {
+        bookmarks_added: 10u32,
+        history_added: 40u32,
+        skipped: 4u32,
+        failed_msg: "",
+    }
+    assert rep.skipped == 4u32 && rep.failed_msg.is_empty()
+    assert ImportError.NotFound != ImportError.Failed { reason: "locked" }
+    assert std.text.show(ImportError.NotFound).contains("NotFound")
+}
