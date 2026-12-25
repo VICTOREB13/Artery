@@ -3,6 +3,7 @@ Workspace {
         "packages/core",
         "packages/features/omnibox",
         "packages/features/navigation",
+        "packages/features/chrome_ui",
         "packages/adapters/webview2_win",
     ]
 }

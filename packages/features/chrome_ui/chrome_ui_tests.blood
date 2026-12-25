@@ -1,0 +1,138 @@
+namespace artery.chrome_ui
+
+priv struct Harness {
+    state: artery.navigation.NavState
+    msgs: Vec<artery.navigation.NavMsg> = []
+}
+
+priv fn color_eq(a: ui.Color, b: ui.Color) -> bool {
+    a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a
+}
+
+priv fn record_msg(mut h: Harness, move msg: artery.navigation.NavMsg, move cmds: ui.Cmds<artery.navigation.NavMsg>) -> ui.Cmds<artery.navigation.NavMsg> {
+    match msg {
+        .EditAddress(text) => h.state.address_input = text.clone()
+        .EditStartSearch(text) => h.state.start_search_input = text.clone()
+        _ => ()
+    }
+    h.msgs.push(move msg)
+    move cmds
+}
+
+priv fn omnibox_id() -> ui.Id {
+    ui.key("chrome").child("topbar").child("bar").child("omnibox_box").child("omnibox")
+}
+
+priv fn start_search_id() -> ui.Id {
+    ui.key("chrome").child("startpage").child("start_search_box").child("start_search")
+}
+
+// Boundary / Contract
+test "editorial theme matches Artery Blood palette and font slots" {
+    let t = ArteryTheme.editorial()
+    assert color_eq(t.surface_sunken, ui.Color.from_rgb(0x080b0fu32, 1.0))
+    assert color_eq(t.surface_base, ui.Color.from_rgb(0x0f1216u32, 1.0))
+    assert color_eq(t.surface_raised, ui.Color.from_rgb(0x15191eu32, 1.0))
+    assert color_eq(t.surface_overlay, ui.Color.from_rgb(0x1d2126u32, 1.0))
+    assert color_eq(t.surface_selected, ui.Color.from_rgb(0x232930u32, 1.0))
+    assert color_eq(t.border_hairline, ui.Color.from_rgb(0x272a31u32, 1.0))
+    assert color_eq(t.ink_text, ui.Color.from_rgb(0xdee2e7u32, 1.0))
+    assert color_eq(t.ink_quiet, ui.Color.from_rgb(0x9a9fa6u32, 1.0))
+    assert color_eq(t.ink_faint, ui.Color.from_rgb(0x73787fu32, 1.0))
+    assert color_eq(t.accent_pulse, ui.Color.from_rgb(0xff4057u32, 1.0))
+    assert color_eq(t.accent_blood, ui.Color.from_rgb(0xe8605bu32, 1.0))
+    assert color_eq(t.state_ok, ui.Color.from_rgb(0x7ccd8eu32, 1.0))
+    assert color_eq(t.state_warn, ui.Color.from_rgb(0xe0ae57u32, 1.0))
+    assert FACE_ALLO_REGULAR == 16u8
+    assert FACE_ALLO_MEDIUM == 17u8
+    assert FACE_ALLO_BOLD == 18u8
+    assert FACE_ALLO_OBLIQUE == 19u8
+    assert font_regular(13.0).face == 16u8
+    assert font_medium(13.0).face == 17u8
+    assert font_bold(48.0).face == 18u8
+    assert font_oblique(14.0).face == 19u8
+    assert TOP_BAR_H == 52.0
+    assert OMNIBOX_H == 34.0
+    assert CONTROL_SIZE == 32.0
+    assert LOAD_BAR_H == 2.0
+}
+
+// Business Happy Path
+test "StartPage renders omnibox and start_search and submits on Enter" {
+    let h = Harness { state: artery.navigation.NavState.new(1280.0, 820.0) }
+    let sh = ui.Window.headless(.Dark)
+    let w = ui.Scene.open<artery.navigation.NavMsg>(128u64, 1280.0, 820.0)
+    let fk = w.step_with(h.state, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome(st, mut v) })
+    assert !(fk is ui.engine.FrameKind.Idle)
+    assert w.node_count() > 0u64
+
+    let omni = omnibox_id()
+    let search = start_search_id()
+    assert w.rect_of(omni) is .Some(_)
+    assert w.rect_of(search) is .Some(_)
+    assert w.rect_of(ui.key("chrome").child("topbar")) is .Some(_)
+    assert w.rect_of(ui.key("chrome").child("startpage").child("quick_links").child("quick_google")) is .Some(_)
+    assert w.rect_of(ui.key("chrome").child("startpage").child("quick_links").child("quick_github")) is .Some(_)
+    assert w.rect_of(ui.key("chrome").child("startpage").child("quick_links").child("quick_blood")) is .Some(_)
+
+    if w.rect_of(ui.key("chrome").child("topbar")) is .Some(top_r) {
+        assert top_r.h == TOP_BAR_H
+    }
+
+    w.input_with(
+        mut h,
+        .Focus { id: omni },
+        { st, mut v => draw_chrome(st.state, mut v) },
+        { mut st, move m, move cmds => record_msg(mut st, move m, move cmds) },
+    )
+    w.input_with(
+        mut h,
+        .Key { key: .Enter },
+        { st, mut v => draw_chrome(st.state, mut v) },
+        { mut st, move m, move cmds => record_msg(mut st, move m, move cmds) },
+    )
+    assert h.msgs.len() == 1u64
+    assert h.msgs[0] is .SubmitAddress
+}
+
+// Domain Invariants / Edge Cases
+test "Web mode with loading hides start_search and keeps topbar controls" {
+    let st = artery.navigation.NavState {
+        mode: .Web
+        address_input: "https://blood-lang.org"
+        active_url: "https://blood-lang.org"
+        is_loading: true
+        can_back: true
+        can_forward: false
+        error_banner: ""
+    }
+    let sh = ui.Window.headless(.Dark)
+    let w = ui.Scene.open<artery.navigation.NavMsg>(128u64, 1280.0, 820.0)
+    let fk = w.step_with(st, mut sh, ui.OutlineText {}, { s, mut v => draw_chrome(s, mut v) })
+    assert !(fk is ui.engine.FrameKind.Idle)
+
+    let bar = ui.key("chrome").child("topbar").child("bar")
+    assert w.rect_of(omnibox_id()) is .Some(_)
+    assert w.rect_of(bar.child("back")) is .Some(_)
+    assert w.rect_of(bar.child("forward")) is .Some(_)
+    assert w.rect_of(bar.child("reload")) is .Some(_)
+    assert w.rect_of(bar.child("home")) is .Some(_)
+    assert w.rect_of(bar.child("go")) is .Some(_)
+    assert w.rect_of(ui.key("chrome").child("topbar").child("loadbar")) is .Some(_)
+    assert w.rect_of(start_search_id()) is .None
+
+    if w.rect_of(ui.key("chrome").child("topbar")) is .Some(top_r) {
+        assert top_r.h == TOP_BAR_H
+    }
+}
+
+test "error_banner renders error_strip below topbar" {
+    let st = artery.navigation.NavState {
+        mode: .StartPage
+        error_banner: "La dirección no es válida."
+    }
+    let sh = ui.Window.headless(.Dark)
+    let w = ui.Scene.open<artery.navigation.NavMsg>(128u64, 1280.0, 820.0)
+    let _ = w.step_with(st, mut sh, ui.OutlineText {}, { s, mut v => draw_chrome(s, mut v) })
+    assert w.rect_of(ui.key("chrome").child("topbar").child("error_strip")) is .Some(_)
+}
