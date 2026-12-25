@@ -1,0 +1,118 @@
+namespace artery.command_palette
+
+test "builtin_commands returns 14 commands and caps unfiltered view at 12" {
+    let cmds = builtin_commands()
+    assert cmds.len() == 14
+    let state = PaletteState.new()
+    assert state.entries.len() == 14
+    assert state.filtered.len() == 12
+    assert !state.open
+    assert state.selected == 0
+}
+
+test "filter_entries ranks prefix > word > substring with alphabetical tie-break" {
+    let custom: Vec<PaletteEntry> = [
+        PaletteEntry { command: .Reload, title: "Alphabetab", category: "Misc", shortcut: "" },
+        PaletteEntry { command: .NewTab, title: "Tab New", category: "Group", shortcut: "" },
+        PaletteEntry { command: .CloseTab, title: "Close Tab", category: "Group", shortcut: "" },
+        PaletteEntry { command: .Back, title: "Untabbed", category: "Misc", shortcut: "" },
+        PaletteEntry { command: .Forward, title: "Tab Alpha", category: "Group", shortcut: "" },
+        PaletteEntry { command: .GoHome, title: "Beta Tab", category: "Misc", shortcut: "" },
+    ]
+    let ranked = filter_entries(custom, "TAB")
+    assert ranked.len() == 6
+    // Prefix (3): "Tab Alpha" < "Tab New"
+    assert ranked[0].title == "Tab Alpha"
+    assert ranked[1].title == "Tab New"
+    // Word (2): "Beta Tab" < "Close Tab"
+    assert ranked[2].title == "Beta Tab"
+    assert ranked[3].title == "Close Tab"
+    // Substring (1): "Alphabetab" < "Untabbed"
+    assert ranked[4].title == "Alphabetab"
+    assert ranked[5].title == "Untabbed"
+}
+
+test "filter_entries returns empty for unmatched query" {
+    let cmds = builtin_commands()
+    let ranked = filter_entries(cmds, "zzzz_no_match")
+    assert ranked.is_empty()
+}
+
+test "selection wraps around on SelectNext and SelectPrev" {
+    let state = PaletteState.new()
+    let _ = handle_msg(mut state, .Open)
+    let n = state.filtered.len()
+    assert n == 12
+    assert state.selected == 0
+
+    let _ = handle_msg(mut state, .SelectPrev)
+    assert state.selected == n - 1
+
+    let _ = handle_msg(mut state, .SelectNext)
+    assert state.selected == 0
+
+    let _ = handle_msg(mut state, .SelectNext)
+    assert state.selected == 1
+}
+
+test "palette lifecycle open, query, confirm, close, toggle" {
+    let state = PaletteState.new()
+    assert handle_msg(mut state, .Confirm) is .None
+
+    let _ = handle_msg(mut state, .Open)
+    assert state.open
+    let _ = handle_msg(mut state, .QueryChanged { query: "history" })
+    assert state.filtered.len() == 1
+    assert state.filtered[0].command == .OpenHistory
+
+    let picked = handle_msg(mut state, .Confirm)
+    assert picked == .Some(.OpenHistory)
+    assert !state.open
+
+    let _ = handle_msg(mut state, .Toggle)
+    assert state.open
+    assert state.query == ""
+    assert state.selected == 0
+
+    let _ = handle_msg(mut state, .Close)
+    assert !state.open
+}
+
+test "clamp_selection handles empty and out-of-range indices" {
+    assert clamp_selection(0, 0) == 0
+    assert clamp_selection(5, 0) == 0
+    assert clamp_selection(0, 3) == 0
+    assert clamp_selection(2, 3) == 2
+    assert clamp_selection(3, 3) == 2
+    assert clamp_selection(99, 3) == 2
+}
+
+test "property: palette invariants hold under arbitrary tape sequences" (seed: u64, mut t: std.Tape) {
+    let _ = seed
+    let state = PaletteState.new()
+    let steps = t.uint_span(1, 20)
+    for _ in 0..steps {
+        let op = t.pick(7)
+        let res = match op {
+            0 => handle_msg(mut state, .Open)
+            1 => handle_msg(mut state, .Close)
+            2 => handle_msg(mut state, .Toggle)
+            3 => {
+                let q = t.ascii(8)
+                handle_msg(mut state, .QueryChanged { query: q })
+            }
+            4 => handle_msg(mut state, .SelectNext)
+            5 => handle_msg(mut state, .SelectPrev)
+            _ => handle_msg(mut state, .Confirm)
+        }
+        assert state.filtered.len() <= MAX_RESULTS
+        if state.filtered.is_empty() {
+            assert state.selected == 0
+        } else {
+            assert state.selected < state.filtered.len()
+        }
+        if res is .Some(_) {
+            assert !state.open
+        }
+    }
+}

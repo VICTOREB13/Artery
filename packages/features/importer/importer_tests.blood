@@ -1,0 +1,110 @@
+namespace artery.importer
+
+test "webkit_us_to_unix_ms converts 1601 epoch to unix ms and clamps negatives" {
+    assert webkit_us_to_unix_ms(0) == 0
+    assert webkit_us_to_unix_ms(-5_000) == 0
+    assert webkit_us_to_unix_ms(11_644_473_600_000_000) == 0
+    assert webkit_us_to_unix_ms(11_644_473_600_000_000 + 1_700_000_000_000_000) == 1_700_000_000_000
+}
+
+test "is_importable_url allows only http and https" {
+    assert is_importable_url("https://blood-lang.org")
+    assert is_importable_url("HTTP://localhost:8080/a")
+    assert !is_importable_url("")
+    assert !is_importable_url("   ")
+    assert !is_importable_url("chrome://settings")
+    assert !is_importable_url("edge://history")
+    assert !is_importable_url("about:blank")
+    assert !is_importable_url("file:///C:/index.html")
+}
+
+test "parse_chrome_bookmarks_json traverses roots, nests folders, and filters schemes" {
+    let fixture = r#"{
+        "version": 1,
+        "roots": {
+            "bookmark_bar": {
+                "type": "folder",
+                "name": "Bookmarks bar",
+                "children": [
+                    {
+                        "type": "url",
+                        "name": "Blood",
+                        "url": "https://blood-lang.org",
+                        "date_added": "13344473600000000"
+                    },
+                    {
+                        "type": "url",
+                        "name": "Settings",
+                        "url": "chrome://settings"
+                    },
+                    {
+                        "type": "folder",
+                        "name": "Dev",
+                        "children": [
+                            {
+                                "type": "url",
+                                "name": "GitHub",
+                                "url": "https://github.com/anomalyco/blood",
+                                "date_added": 11644473601000000
+                            },
+                            {
+                                "type": "unknown",
+                                "name": "Skip me"
+                            }
+                        ]
+                    }
+                ]
+            },
+            "other": {
+                "type": "folder",
+                "name": "Other",
+                "children": [
+                    {
+                        "type": "url",
+                        "name": "Local",
+                        "url": "file:///tmp/x.html"
+                    },
+                    {
+                        "type": "url",
+                        "name": "Blood Dup",
+                        "url": "https://blood-lang.org/"
+                    }
+                ]
+            },
+            "synced": {
+                "type": "folder",
+                "name": "Mobile",
+                "children": [
+                    {
+                        "type": "url",
+                        "name": "Docs",
+                        "url": "http://example.com/docs"
+                    }
+                ]
+            }
+        }
+    }"#
+    let parsed = parse_chrome_bookmarks_json(fixture)
+    assert parsed.len() == 4
+    assert parsed[0].title == "Blood"
+    assert parsed[0].folder == "Bookmarks bar"
+    assert parsed[0].created_ms == 1_700_000_000_000
+    assert parsed[1].title == "GitHub"
+    assert parsed[1].folder == "Bookmarks bar/Dev"
+    assert parsed[1].created_ms == 1_000
+    assert parsed[2].url == "https://blood-lang.org/"
+    assert parsed[3].folder == "Mobile"
+
+    let deduped = dedup_bookmarks(parsed)
+    assert deduped.len() == 3
+    assert deduped[0].url == "https://blood-lang.org"
+    assert deduped[1].url == "https://github.com/anomalyco/blood"
+    assert deduped[2].url == "http://example.com/docs"
+}
+
+test "parse_chrome_bookmarks_json handles empty and corrupt JSON gracefully" {
+    assert parse_chrome_bookmarks_json("").is_empty()
+    assert parse_chrome_bookmarks_json("not json at all {{{").is_empty()
+    assert parse_chrome_bookmarks_json(r#"{"roots": 42}"#).is_empty()
+    assert parse_chrome_bookmarks_json(r#"{"roots": {"bookmark_bar": {"type": "folder", "children": "bad"}}}"#).is_empty()
+}

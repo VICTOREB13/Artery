@@ -1,0 +1,61 @@
+namespace artery.command_palette
+
+pub fn handle_msg(mut state: PaletteState, move msg: PaletteMsg) -> Option<PaletteCommand> {
+    match msg {
+        .Open => {
+            state.open = true
+            state.query = ""
+            state.filtered = filter_entries(state.entries, "")
+            state.selected = 0
+            .None
+        }
+        .Close => {
+            state.open = false
+            .None
+        }
+        .Toggle => {
+            if state.open {
+                state.open = false
+            } else {
+                state.open = true
+                state.query = ""
+                state.filtered = filter_entries(state.entries, "")
+                state.selected = 0
+            }
+            .None
+        }
+        .QueryChanged { query } => {
+            state.query = query
+            state.filtered = filter_entries(state.entries, state.query)
+            state.selected = clamp_selection(state.selected, state.filtered.len())
+            .None
+        }
+        .SelectNext => {
+            let n = state.filtered.len()
+            if n > 0 {
+                state.selected = if state.selected + 1 >= n { 0 } else { state.selected + 1 }
+            } else {
+                state.selected = 0
+            }
+            .None
+        }
+        .SelectPrev => {
+            let n = state.filtered.len()
+            if n > 0 {
+                state.selected = if state.selected == 0 { n - 1 } else { state.selected - 1 }
+            } else {
+                state.selected = 0
+            }
+            .None
+        }
+        .Confirm => {
+            if !state.open || state.filtered.is_empty() {
+                return .None
+            }
+            let idx = clamp_selection(state.selected, state.filtered.len())
+            let cmd = state.filtered[idx].command
+            state.open = false
+            .Some(cmd)
+        }
+    }
+}

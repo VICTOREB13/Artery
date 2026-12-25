@@ -1,0 +1,76 @@
+namespace artery.omnibox
+
+priv fn sample_bookmarks() -> Vec<artery.core.BookmarkEntry> {
+    [
+        artery.core.BookmarkEntry { id: 1, url: "https://blood-lang.org/docs", title: "Blood Language Docs", folder: "Dev", created_ms: 100 },
+        artery.core.BookmarkEntry { id: 2, url: "https://github.com/anomalyco/blood", title: "Blood Repo", folder: "Dev", created_ms: 200 },
+        artery.core.BookmarkEntry { id: 3, url: "https://example.com/news", title: "Daily News", folder: "", created_ms: 300 },
+    ]
+}
+
+priv fn sample_history() -> Vec<artery.core.HistoryEntry> {
+    [
+        artery.core.HistoryEntry { url: "https://blood-lang.org/guide", title: "Blood Guide", visit_count: 5, last_visited_ms: 500 },
+        artery.core.HistoryEntry { url: "https://rust-lang.org", title: "Rust Programming", visit_count: 1, last_visited_ms: 400 },
+    ]
+}
+
+test "rank_suggestions returns empty when limit is zero" {
+    let out = rank_suggestions("blood", sample_bookmarks(), sample_history(), 0)
+    assert out.is_empty()
+}
+
+test "rank_suggestions ranks exact bang above prefix and substring matches" {
+    let out = rank_suggestions("!gh", sample_bookmarks(), sample_history(), 5)
+    assert out.len() == 1
+    assert out[0].kind == .Bang
+    assert out[0].hint == "!gh"
+    assert out[0].url == "https://github.com"
+
+    let prefix = rank_suggestions("!g", sample_bookmarks(), sample_history(), 5)
+    assert prefix.len() == 2
+    assert prefix[0].hint == "!g"
+    assert prefix[1].hint == "!gh"
+}
+
+test "rank_suggestions matches case-insensitively across bookmarks and history" {
+    let out = rank_suggestions("BLOOD", sample_bookmarks(), sample_history(), 10)
+    assert out.len() == 4
+    // Bang "Blood Docs" (score 80, Bang=0), Bookmark "Blood Language Docs" (80, Bookmark=1),
+    // Bookmark "Blood Repo" (80, Bookmark=1), History "Blood Guide" (80, History=2)
+    assert out[0].kind == .Bang && out[0].title == "Blood Docs"
+    assert out[1].kind == .Bookmark && out[1].title == "Blood Language Docs"
+    assert out[2].kind == .Bookmark && out[2].title == "Blood Repo"
+    assert out[3].kind == .History && out[3].title == "Blood Guide"
+    assert out[3].hint == "5 visits"
+}
+
+test "rank_suggestions respects empty query and visit count ordering" {
+    let out = rank_suggestions("   ", sample_bookmarks(), sample_history(), 4)
+    assert out.len() == 4
+    assert out[0].kind == .Bookmark
+    assert out[2].kind == .Bookmark
+    assert out[3].kind == .History && out[3].title == "Blood Guide"
+}
+
+test "rank_suggestions uses singular visit hint and Bookmark fallback hint" {
+    let out = rank_suggestions("rust prog", [], sample_history(), 3)
+    assert out.len() == 1
+    assert out[0].hint == "1 visit"
+    let bm = rank_suggestions("daily", sample_bookmarks(), [], 3)
+    assert bm.len() == 1
+    assert bm[0].hint == "Bookmark"
+}
+
+test "property: rank_suggestions never exceeds limit" (seed: u64, mut t: std.Tape) {
+    let _ = seed
+    let bms = sample_bookmarks()
+    let hist = sample_history()
+    let steps = t.uint_span(1, 15)
+    for _ in 0..steps {
+        let q = t.ascii(10)
+        let lim = t.uint_span(0, 12)
+        let out = rank_suggestions(q, bms, hist, lim)
+        assert out.len() <= lim
+    }
+}

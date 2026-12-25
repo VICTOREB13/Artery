@@ -1,0 +1,66 @@
+namespace artery.history
+
+const DEFAULT_LIMIT: u32 = 100
+
+priv fn format_store_error(err: artery.core.StoreError) -> str {
+    match err {
+        .Unavailable => "History storage is unavailable.",
+        .Failed { reason } => if reason.is_empty() { "History operation failed." } else { reason.clone() },
+    }
+}
+
+priv fn reload_entries(mut state: HistoryState) needs { artery.core.HistoryStore } {
+    let q = state.query.trim()
+    let loaded = try {
+        if q.is_empty() {
+            artery.core.HistoryStore.recent(DEFAULT_LIMIT)?
+        } else {
+            artery.core.HistoryStore.search(q, DEFAULT_LIMIT)?
+        }
+    } catch {
+        e => {
+            state.error = format_store_error(e)
+            return
+        }
+    }
+    state.entries = loaded
+    state.error = ""
+}
+
+/// Applies one history message against the injected `HistoryStore` port.
+pub fn handle_msg(mut state: HistoryState, move msg: HistoryMsg) needs { artery.core.HistoryStore } {
+    match msg {
+        .Refresh => reload_entries(mut state),
+        .EditQuery(q) => {
+            state.query = q
+            reload_entries(mut state)
+        },
+        .ClearAll => {
+            try {
+                artery.core.HistoryStore.clear()?
+            } catch {
+                e => {
+                    state.error = format_store_error(e)
+                    return
+                }
+            }
+            state.entries = []
+            state.error = ""
+        },
+        .RecordVisit { url, title } => {
+            if url.trim().is_empty() {
+                state.error = "Cannot record an empty URL."
+                return
+            }
+            try {
+                artery.core.HistoryStore.record_visit(url, title)?
+            } catch {
+                e => {
+                    state.error = format_store_error(e)
+                    return
+                }
+            }
+            reload_entries(mut state)
+        },
+    }
+}

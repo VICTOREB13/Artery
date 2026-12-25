@@ -2,6 +2,10 @@ Workspace {
     members: [
         "packages/core",
         "packages/features/omnibox",
+        "packages/features/command_palette",
+        "packages/features/history",
+        "packages/features/bookmarks",
+        "packages/features/importer",
         "packages/features/navigation",
         "packages/features/chrome_ui",
         "packages/adapters/webview2_win",

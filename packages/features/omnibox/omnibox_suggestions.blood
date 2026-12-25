@@ -1,0 +1,210 @@
+namespace artery.omnibox
+
+/// Origin kind for an omnibox suggestion row.
+@derive(Copy, Eq, Show)
+pub enum SuggestionKind {
+    Bang
+    Bookmark
+    History
+}
+
+/// One ranked suggestion shown beneath the omnibox input.
+@derive(Eq, Show)
+pub struct OmniboxSuggestion {
+    pub kind: SuggestionKind
+    pub title: str
+    pub url: str
+    pub hint: str
+}
+
+priv struct BangCatalogItem {
+    token: str
+    title: str
+    bang: SearchBang
+}
+
+priv struct ScoredSuggestion {
+    score: u64
+    item: OmniboxSuggestion
+}
+
+priv fn bang_catalog() -> Vec<BangCatalogItem> {
+    [
+        BangCatalogItem { token: "!g", title: "Google", bang: .Google },
+        BangCatalogItem { token: "!ddg", title: "DuckDuckGo", bang: .DuckDuckGo },
+        BangCatalogItem { token: "!gh", title: "GitHub", bang: .GitHub },
+        BangCatalogItem { token: "!yt", title: "YouTube", bang: .YouTube },
+        BangCatalogItem { token: "!w", title: "Wikipedia", bang: .Wikipedia },
+        BangCatalogItem { token: "!mdn", title: "MDN Web Docs", bang: .Mdn },
+        BangCatalogItem { token: "!rs", title: "Rust Docs", bang: .Rust },
+        BangCatalogItem { token: "!bl", title: "Blood Docs", bang: .Blood },
+    ]
+}
+
+priv fn sug_lower(b: u8) -> u8 {
+    if b >= 'A' && b <= 'Z' { b + 32 } else { b }
+}
+
+priv fn sug_eq_ci(a: str, b: str) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        if sug_lower(a.byte(i)) != sug_lower(b.byte(i)) { return false }
+    }
+    true
+}
+
+priv fn sug_starts_at_ci(hay: str, needle: str, offset: u64) -> bool {
+    let nlen = needle.len()
+    if offset + nlen > hay.len() { return false }
+    for i in 0..nlen {
+        if sug_lower(hay.byte(offset + i)) != sug_lower(needle.byte(i)) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn sug_is_sep(b: u8) -> bool {
+    b == ' ' || b == '-' || b == '_' || b == '/' || b == ':' || b == '.'
+}
+
+priv fn sug_score_text(text: str, query: str) -> u64 {
+    let qlen = query.len()
+    if qlen == 0 || qlen > text.len() { return 0 }
+    if sug_starts_at_ci(text, query, 0) { return 80 }
+    let limit = text.len() - qlen
+    let best: u64 = 0
+    for i in 1..=limit {
+        if sug_starts_at_ci(text, query, i) {
+            if sug_is_sep(text.byte(i - 1)) {
+                return 60
+            }
+            if best < 45 { best = 45 }
+        }
+    }
+    best
+}
+
+priv fn sug_cmp_ci(a: str, b: str) -> Ordering {
+    let alen = a.len()
+    let blen = b.len()
+    let n = if alen < blen { alen } else { blen }
+    for i in 0..n {
+        let ca = sug_lower(a.byte(i))
+        let cb = sug_lower(b.byte(i))
+        if ca < cb { return .Less }
+        if ca > cb { return .Greater }
+    }
+    if alen < blen { .Less }
+    else if alen > blen { .Greater }
+    else { .Equal }
+}
+
+priv fn kind_rank(k: SuggestionKind) -> u64 {
+    match k {
+        .Bang => 0,
+        .Bookmark => 1,
+        .History => 2,
+    }
+}
+
+priv fn sug_score_bang(item: BangCatalogItem, q: str) -> u64 {
+    if q.is_empty() { return 0 }
+    if sug_eq_ci(item.token, q) { return 100 }
+    if sug_starts_at_ci(item.token, q, 0) { return 90 }
+    if q.byte(0) == '!' { return 0 }
+    let ts = sug_score_text(item.title, q)
+    if ts >= 60 { ts } else { 0 }
+}
+
+priv fn sug_score_entry(title: str, url: str, q: str, base_empty: u64) -> u64 {
+    if q.is_empty() { return base_empty }
+    let ts = sug_score_text(title, q)
+    let us = sug_score_text(url, q)
+    let best = if ts >= us { ts } else { us }
+    if best == 0 { 0 } else { best }
+}
+
+/// Ranks matching search bangs, bookmarks, and history entries deterministically,
+/// capped at `limit`.
+pub fn rank_suggestions(
+    query: str,
+    bookmarks: [artery.core.BookmarkEntry],
+    history: [artery.core.HistoryEntry],
+    limit: u64,
+) -> Vec<OmniboxSuggestion> {
+    if limit == 0 { return [] }
+    let q = query.trim()
+    let scored: Vec<ScoredSuggestion> = []
+
+    for b in bang_catalog() {
+        let s = sug_score_bang(b, q)
+        if s > 0 {
+            let spec = b.bang.spec()
+            scored.push(ScoredSuggestion {
+                score: s,
+                item: OmniboxSuggestion {
+                    kind: .Bang,
+                    title: b.title.clone(),
+                    url: spec.home_url,
+                    hint: b.token.clone(),
+                },
+            })
+        }
+    }
+
+    for bm in bookmarks {
+        let s = sug_score_entry(bm.title, bm.url, q, 30)
+        if s > 0 {
+            let hint = if bm.folder.is_empty() { "Bookmark" } else { bm.folder.clone() }
+            scored.push(ScoredSuggestion {
+                score: s,
+                item: OmniboxSuggestion {
+                    kind: .Bookmark,
+                    title: bm.title.clone(),
+                    url: bm.url.clone(),
+                    hint,
+                },
+            })
+        }
+    }
+
+    for h in history {
+        let base_empty: u64 = if h.visit_count > 10 { 25 } else { 15 + h.visit_count.to_u64() }
+        let s = sug_score_entry(h.title, h.url, q, base_empty)
+        if s > 0 {
+            let label = if h.visit_count == 1 { "1 visit" } else { "${h.visit_count} visits" }
+            scored.push(ScoredSuggestion {
+                score: s,
+                item: OmniboxSuggestion {
+                    kind: .History,
+                    title: h.title.clone(),
+                    url: h.url.clone(),
+                    hint: label,
+                },
+            })
+        }
+    }
+
+    scored.sort_by { a, b =>
+        if a.score > b.score { .Less }
+        else if a.score < b.score { .Greater }
+        else {
+            let ka = kind_rank(a.item.kind)
+            let kb = kind_rank(b.item.kind)
+            if ka < kb { .Less }
+            else if ka > kb { .Greater }
+            else {
+                let tc = sug_cmp_ci(a.item.title, b.item.title)
+                if tc == .Equal { sug_cmp_ci(a.item.url, b.item.url) } else { tc }
+            }
+        }
+    }
+
+    let out: Vec<OmniboxSuggestion> = []
+    let count = if scored.len() < limit { scored.len() } else { limit }
+    for i in 0..count {
+        out.push(scored[i].item.clone())
+    }
+    out
+}

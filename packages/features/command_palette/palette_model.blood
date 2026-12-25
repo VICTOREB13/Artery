@@ -1,0 +1,57 @@
+namespace artery.command_palette
+
+@derive(Copy, Eq)
+pub enum PaletteCommand {
+    NewTab
+    CloseTab
+    Back
+    Forward
+    Reload
+    GoHome
+    FocusOmnibox
+    ToggleSidebar
+    ToggleCompact
+    OpenHistory
+    OpenBookmarks
+    OpenImporter
+    NextTheme
+    NextWorkspace
+}
+
+@derive(Eq)
+pub struct PaletteEntry {
+    pub command: PaletteCommand
+    pub title: str
+    pub category: str
+    pub shortcut: str
+}
+
+pub enum PaletteMsg {
+    Open
+    Close
+    Toggle
+    QueryChanged { query: str }
+    SelectNext
+    SelectPrev
+    Confirm
+}
+
+pub struct PaletteState {
+    pub open: bool
+    pub query: str
+    pub selected: u64
+    pub entries: Vec<PaletteEntry>
+    pub filtered: Vec<PaletteEntry>
+}
+
+pub fn PaletteState.new() -> PaletteState {
+    let entries = builtin_commands()
+    let filtered = filter_entries(entries, "")
+    PaletteState {
+        open: false,
+        query: "",
+        selected: 0,
+        entries,
+        filtered,
+    }
+}
