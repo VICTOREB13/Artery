@@ -4,7 +4,6 @@
 # Sandbox para intercambio de memoria entre subagentes, contadores y friction logs
 **/_workspace/*
 !**/_workspace/.gitkeep
-.agents/
 # ==========================================
 # Dependencies
 # ==========================================
