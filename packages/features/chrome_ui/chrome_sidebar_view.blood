@@ -39,9 +39,14 @@ priv fn draw_workspace_row(
 }
 
 priv fn tab_display_title(tab: artery.tabs.TabItem) -> str {
-    if !tab.title.is_empty() { return tab.title.clone() }
-    if !tab.url.is_empty() { return tab.url.clone() }
-    artery.tabs.START_PAGE_TITLE
+    let base = if !tab.title.is_empty() {
+        tab.title.clone()
+    } else if !tab.url.is_empty() {
+        tab.url.clone()
+    } else {
+        artery.tabs.START_PAGE_TITLE
+    }
+    if tab.discarded { "zzz · $base" } else { base }
 }
 
 priv fn draw_tab_row(
@@ -62,12 +67,14 @@ priv fn draw_tab_row(
         corners: .Rounded
         clip_children: true
     })
+    let dot_color = if tab.discarded { theme.ink_faint } else if is_active { theme.accent_pulse } else if tab.pinned { theme.accent_blood } else { theme.ink_faint }
+    let title_color = if tab.discarded { theme.ink_faint } else if is_active { theme.ink_text } else { theme.ink_quiet }
     let dot_style = v.style(ui.Style {
-        bg: .Some(if is_active { theme.accent_pulse } else if tab.pinned { theme.accent_blood } else { theme.ink_faint })
+        bg: .Some(dot_color)
         corners: .Circle
     })
     let title_style = v.style(ui.Style {
-        color: .Some(if is_active { theme.ink_text } else { theme.ink_quiet })
+        color: .Some(title_color)
         font: if is_active { font_medium(12.0) } else { font_regular(12.0) }
     })
     let close_style = v.style(ui.Style {

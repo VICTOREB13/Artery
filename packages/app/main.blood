@@ -68,7 +68,7 @@ priv fn draw_app(_id: u64, s: AppState, mut v: ui.View<AppMsg>) {
 }
 
 priv fn on_msg(mut state: AppState, move msg: AppMsg, mut cmds: ui.Cmds<AppMsg>)
-    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, artery.core.ReleaseGateway, std.sys.Stdio }
+    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, artery.core.ReleaseGateway, std.sys.Fs, std.sys.Stdio }
 {
     match move msg {
         .Chrome(action) => handle_chrome_action(mut state, move action, mut cmds)
@@ -154,6 +154,14 @@ pub fn main() -> u8 {
                 let mem = artery.memory_guard.MemoryGuardState.new()
                 mem.profile = cli.memory_profile
                 mem.block_trackers = cli.block_trackers
+                mem.max_live_override = cli.max_live_tabs
+                let initial_url = if !cli.initial_url.is_empty() {
+                    cli.initial_url
+                } else if !cli.multi_tab_urls.is_empty() {
+                    cli.multi_tab_urls[0].clone()
+                } else {
+                    ""
+                }
                 if !cli.smoke_mode {
                     artery.webview2_win.detach_console()
                 }
@@ -173,7 +181,8 @@ pub fn main() -> u8 {
                     install_dir
                     updates_dir
                     updater_script
-                    initial_url: cli.initial_url
+                    initial_url
+                    multi_tab_urls: cli.multi_tab_urls
                     user_data_dir: user_data_dir.clone()
                     db_path: db_path.clone()
                     local_app_data: local_app_data.clone()

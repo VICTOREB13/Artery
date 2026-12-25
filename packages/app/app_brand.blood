@@ -98,6 +98,31 @@ pub fn load_changelog_text() -> str needs { std.sys.Fs, std.sys.Stdio } {
     }
 }
 
+/// Reads the bundled tracker blocklist text, returning `""` if missing or unreadable.
+pub fn load_blocklist_text() -> str needs { std.sys.Fs, std.sys.Stdio } {
+    let direct = "assets/blocklist/trackers.txt"
+    let dist = "dist/assets/blocklist/trackers.txt"
+    let path = if std.sys.Fs.exists(direct) ?? false {
+        direct
+    } else if std.sys.Fs.exists(dist) ?? false {
+        dist
+    } else {
+        return ""
+    }
+    try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("[artery] blocklist_io_err=$path")
+            ""
+        }
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("[artery] blocklist_utf8_err=$path")
+            ""
+        }
+    }
+}
+
 priv fn load_arig_asset(rel_under_assets: str) -> Option<DecodedImage> needs { std.sys.Fs } {
     let path = resolve_asset_path(rel_under_assets)
     let bytes = match try std.sys.Fs.read(path) {

@@ -12,7 +12,24 @@ Registro histórico cronológico de hitos y releases de **Artery** (mantenido po
 
 ## [Unreleased]
 
-- Sin cambios pendientes en `main`; base limpia para iniciar el ciclo **v0.4.0**.
+- Sin cambios pendientes en `main`; base limpia para iniciar el ciclo **v0.5.0**.
+
+## [0.4.0] - 2026-12-25
+
+### Added
+- **Hibernación de pestañas en 2 fases y bloqueador compilado `O(log N)` (PR #47, Issue #44):**
+  - Extensión de `service WebEngine` (`discard_tab`, `load_blocklist`, `set_allowlisted_host`), estado `TabItem.discarded` con despertar automático al seleccionar pestaña/workspace y `PRAGMA cache_size=-2000` en `store_sqlite`.
+  - `packages/features/memory_guard` con `collect_tabs_to_discard` (inactividad + LRU `max_live_tabs`), `discard_all_background` y allowlist por sitio.
+  - `c/artery_wv2_blocklist.c` (`bsearch` `O(log N)` bajo `SRWLOCK` sobre `assets/blocklist/trackers.txt`, `3,571` dominios), `artery_wv2_discard_tab` y **ADR-10** en `architecture.md`.
+- **Cableado UI, `dist/` adelgazado y build `--opt z --lto thin` (Issue #45):**
+  - `DiscardInactiveTabs` en `command_palette`, indicador `zzz ·` en sidebar para pestañas hibernadas, botón `Hibernar inactivas` y pausa por sitio en `Ajustes`, flags `--multi-tab` / `--max-live-tabs` y `APP_VERSION=0.4.0`.
+  - Build `blood build --release --opt z --lto thin`: `artery.exe` **`5.64 MB`** (`-21.2%`), `dist/assets/` **`0.93 MB`** (sin `AlloVariable.ttf`) y `dist/runtime/` **`703.75 MB`** (`-38.4%` vs `1,142.99 MB` del sistema).
+- **Benchmarks multi-pestaña `0 / 1 / 5 / 10` (Issue #46):**
+  - `benchmarks/RESULTS.md`: en **10 pestañas reales**, Artery `v0.4.0` usa **`458.16 MB` WS / `2,742 ms` CPU / `8` procesos** frente a Google Chrome `159` (**`1,452.24 MB` WS / `11,578 ms` CPU / `22` procesos** — **`-994 MB` / `-68.5%` RAM y `4.2×` menos CPU**).
+
+### Verified
+- **W3-reviewer-v040:** **APPROVE** (`102/102` archivos propios `< 265 LoC`, `caps: []` en `core` y los 10 slices, `ffi:` aislado, `3,571` dominios válidos, `dist/` ignorado en git).
+- **W2-walker-v040:** **PASS** (`146/146` tests Blood, `bun run check:all` `100/100`, `blocklist_rules=3571`, `runtime_mode=standalone`, `--fresh` con `0` procesos hijos, hibernación `zzz ·` verificada en `walk_v040_hibernated.png` y bloqueo real en `blood-lang.org` en `walk_v040_settings.png`).
 
 ## [0.3.2] - 2026-12-25
 

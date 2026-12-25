@@ -77,7 +77,9 @@ try {
         "Locales",
         "Trust Protection Lists",
         "AdSelectionAttestationsPreloaded",
-        "EdgeWebView_TrustProtectionLists"
+        "EdgeWebView_TrustProtectionLists",
+        "BHO",
+        "VisualElements"
     )
     $excludeFiles = @(
         "onnxruntime.dll",
@@ -85,7 +87,17 @@ try {
         "oneauth.dll",
         "dual_engine_adapter_x64.dll",
         "optimization_guide_internal.dll",
-        "microsoft_shell_integration.dll"
+        "microsoft_shell_integration.dll",
+        "telclient.dll",
+        "oneds.dll",
+        "unified_copilot_telemetry.dll",
+        "learning_tools.dll",
+        "elevation_service.exe",
+        "platform_experiences_helper.exe",
+        "notification_helper.exe",
+        "identity_helper.exe",
+        "msedge_proxy.exe",
+        "mspdf.dll"
     )
 
     Get-ChildItem -Path $SourceDir -Force | ForEach-Object {
