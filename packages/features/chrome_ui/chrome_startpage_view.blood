@@ -1,0 +1,148 @@
+namespace artery.chrome_ui
+
+const BRAND_NAME: str = "Artery"
+const BRAND_DOT: str = "."
+const START_SUBTITLE: str = "Motor Chromium. Interfaz nativa en Blood."
+const START_SEARCH_LABEL: str = "Buscar o escribir URL"
+
+const QUICK_GOOGLE_URL: str = "https://www.google.com"
+const QUICK_GITHUB_URL: str = "https://github.com"
+const QUICK_BLOOD_URL: str = "https://blood-lang.org"
+
+priv fn draw_quick_pill(
+    key: str,
+    label: str,
+    href: str,
+    theme: ArteryTheme,
+    mut v: ui.View<artery.navigation.NavMsg>,
+) {
+    let pill_style = v.style(ui.Style {
+        bg: .Some(theme.surface_raised)
+        hover_bg: .Some(theme.surface_overlay)
+        pressed_bg: .Some(theme.surface_selected)
+        border: .Some(theme.border_hairline)
+        hover_border: .Some(theme.accent_blood)
+        border_w: HAIRLINE_H
+        radius: OMNIBOX_RADIUS
+        corners: .Rounded
+        pad: ui.Insets.xy(14.0, 8.0)
+        color: .Some(theme.ink_text)
+        font: font_medium(13.0)
+        text_trim: .Cap
+    })
+    v.button_styled(key, label, pill_style, .QuickOpen(href.clone()))
+}
+
+/// Renders the Artery editorial start page below the top bar.
+pub fn draw_startpage(state: artery.navigation.NavState, mut v: ui.View<artery.navigation.NavMsg>) {
+    let theme = ArteryTheme.editorial()
+    let bg_style = v.style(ui.Style {
+        bg: .Some(theme.surface_sunken)
+    })
+    let brand_style = v.style(ui.Style {
+        color: .Some(theme.ink_text)
+        font: font_bold(48.0)
+    })
+    let dot_accent_style = v.style(ui.Style {
+        color: .Some(theme.accent_pulse)
+        font: font_bold(48.0)
+    })
+    let subtitle_style = v.style(ui.Style {
+        color: .Some(theme.ink_quiet)
+        font: font_regular(14.0)
+    })
+    let search_box_style = v.style(ui.Style {
+        bg: .Some(theme.surface_base)
+        border: .Some(theme.border_hairline)
+        hover_border: .Some(theme.ink_faint)
+        pressed_border: .Some(theme.accent_pulse)
+        border_w: HAIRLINE_H
+        radius: START_SEARCH_RADIUS
+        corners: .Rounded
+        clip_children: true
+    })
+    let search_dot_style = v.style(ui.Style {
+        bg: .Some(theme.accent_pulse)
+        corners: .Circle
+    })
+    let search_field_style = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        border_w: 0.0
+        color: .Some(theme.ink_text)
+        caret_ink: .Some(theme.accent_pulse)
+        pad: ui.Insets.xy(2.0, 0.0)
+        font: font_regular(14.0)
+    })
+
+    v.col("startpage", ui.Box {
+        w: .Fill
+        h: .Fill
+        gap: 20.0
+        align: .Center
+        justify: .Center
+        pad: ui.Insets.xy(24.0, 48.0)
+        style: bg_style
+    }) { mut v =>
+        v.row("brand_row", ui.Box {
+            w: .Hug
+            h: .Hug
+            gap: 0.0
+            align: .Baseline
+        }) { mut v =>
+            v.text("brand_name", BRAND_NAME, brand_style)
+            v.text("brand_dot", BRAND_DOT, dot_accent_style)
+        }
+        v.text("brand_subtitle", START_SUBTITLE, subtitle_style)
+        v.row("start_search_box", ui.Box {
+            w: .Fill
+            max_w: START_SEARCH_MAX_W
+            h: .Fixed { pt: START_SEARCH_H }
+            gap: 10.0
+            align: .Center
+            pad: ui.Insets.xy(16.0, 0.0)
+            style: search_box_style
+        }) { mut v =>
+            v.rect("search_dot", ui.Box {
+                w: .Fixed { pt: PULSE_DOT_SIZE }
+                h: .Fixed { pt: PULSE_DOT_SIZE }
+                style: search_dot_style
+            })
+            v.decorative()
+            v.field(
+                "start_search",
+                START_SEARCH_LABEL,
+                state.start_search_input,
+                ui.FieldSpec {
+                    w: .Fill
+                    h: .Fixed { pt: START_SEARCH_H - 2.0 }
+                    style: search_field_style
+                },
+                { move next => .EditStartSearch(move next) },
+            )
+            v.on_key(.Enter, ui.Mods {}, .SubmitStartSearch(state.start_search_input.clone()))
+        }
+        v.row("quick_links", ui.Box {
+            w: .Hug
+            h: .Hug
+            gap: 10.0
+            align: .Center
+        }) { mut v =>
+            draw_quick_pill("quick_google", "Google", QUICK_GOOGLE_URL, theme, mut v)
+            draw_quick_pill("quick_github", "GitHub", QUICK_GITHUB_URL, theme, mut v)
+            draw_quick_pill("quick_blood", "Blood Lang", QUICK_BLOOD_URL, theme, mut v)
+        }
+    }
+}
+
+/// Top-level chrome entrypoint rendering the top bar and, in StartPage mode, the start page.
+pub fn draw_chrome(state: artery.navigation.NavState, mut v: ui.View<artery.navigation.NavMsg>) {
+    let theme = ArteryTheme.editorial()
+    let root_bg = if state.mode is .StartPage { theme.surface_sunken } else { theme.surface_base }
+    let root_style = v.style(ui.Style { bg: .Some(root_bg) })
+    v.col("chrome", ui.Box { w: .Fill, h: .Fill, style: root_style }) { mut v =>
+        draw_topbar(state, mut v)
+        if state.mode is .StartPage {
+            draw_startpage(state, mut v)
+        }
+    }
+}

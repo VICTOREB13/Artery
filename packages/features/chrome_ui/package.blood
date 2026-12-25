@@ -1,0 +1,10 @@
+Package {
+    name: "artery.chrome_ui"
+    caps: []
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "artery.core", source: .Path { path: "../../core" } }
+        Dep { name: "artery.navigation", source: .Path { path: "../navigation" } }
+    ]
+}
