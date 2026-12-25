@@ -49,6 +49,14 @@ void     artery_wv2_select_tab(uint64_t tab_id);
 void     artery_wv2_close_tab(uint64_t tab_id);
 void     artery_wv2_style_window_dark(uint64_t hwnd_u64);
 void     artery_wv2_focus_host(uint64_t hwnd_u64);
+void     artery_wv2_set_eco_profile(uint32_t eco);
+void     artery_wv2_detach_console(void);
+void     artery_wv2_trim_memory(void);
+uint32_t artery_wv2_runtime_mode(void);
+void     artery_wv2_suspend_tab(uint64_t tab_id);
+void     artery_wv2_resume_tab(uint64_t tab_id);
+void     artery_wv2_set_tracker_blocking(uint32_t enabled);
+uint64_t artery_wv2_blocked_count(void);
 void     artery_wv2_shutdown(void);
 
 /* Internal shared definitions across c/artery_wv2*.c. */
@@ -88,12 +96,14 @@ typedef struct ArteryWv2Tab {
     EventRegistrationToken   tok_title_changed;
     EventRegistrationToken   tok_history_changed;
     EventRegistrationToken   tok_accel;
+    EventRegistrationToken   tok_web_res_req;
     uint32_t                 has_tok_nav_starting;
     uint32_t                 has_tok_nav_completed;
     uint32_t                 has_tok_source_changed;
     uint32_t                 has_tok_title_changed;
     uint32_t                 has_tok_history_changed;
     uint32_t                 has_tok_accel;
+    uint32_t                 has_tok_web_res_req;
 } ArteryWv2Tab;
 
 typedef struct ArteryWv2State {
@@ -113,6 +123,10 @@ typedef struct ArteryWv2State {
     uint32_t                  visible;
     uint32_t                  has_active;
     uint32_t                  active_slot;
+    uint32_t                  eco_profile;
+    uint32_t                  tracker_blocking;
+    uint32_t                  runtime_is_standalone;
+    volatile LONG64           blocked_count;
     ArteryWv2Tab              tabs[ARTERY_WV2_MAX_TABS];
     SRWLOCK                   evt_lock;
     uint32_t                  evt_head;
@@ -140,6 +154,12 @@ HRESULT       artery_wv2_ensure_loader(void);
 HRESULT       artery_wv2_com_start_env(PCWSTR user_data_folder, uint32_t env_gen);
 HRESULT       artery_wv2_com_create_controller(uint32_t slot_idx);
 void          artery_wv2_com_remove_tab_handlers(ArteryWv2Tab *tab);
+uint32_t      artery_wv2_detect_runtime_dir(WCHAR *out_dir, size_t cap);
+ICoreWebView2EnvironmentOptions *artery_wv2_env_options(void);
+void          artery_wv2_apply_memory_target(ICoreWebView2 *wv, uint32_t low);
+void          artery_wv2_attach_tracker_filter(ArteryWv2Tab *tab, uint32_t slot,
+                                               uint32_t tab_gen, uint32_t env_gen);
+void          artery_wv2_detach_tracker_filter(ArteryWv2Tab *tab);
 void          artery_wv2_destroy_icons(void);
 
 #ifdef __cplusplus

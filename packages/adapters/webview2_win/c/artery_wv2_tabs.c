@@ -197,8 +197,12 @@ void artery_wv2_select_tab(uint64_t tab_id) {
     for (uint32_t i = 0u; i < ARTERY_WV2_MAX_TABS; i++) {
         if (g_wv2.tabs[i].used && i != target) {
             artery_wv2_apply_tab_bounds_visibility(&g_wv2.tabs[i], 0u);
+            if (g_wv2.tabs[i].webview) {
+                artery_wv2_apply_memory_target(g_wv2.tabs[i].webview, 1u);
+            }
         }
     }
+    artery_wv2_resume_tab(tab_id);
     artery_wv2_apply_tab_bounds_visibility(&g_wv2.tabs[target], 1u);
 }
 

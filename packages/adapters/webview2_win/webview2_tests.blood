@@ -97,7 +97,16 @@ test "WebEngine.WebView2 poll_events, tabs, set_bounds, and last_hresult uniniti
         assert artery.core.WebEngine.poll_events().is_empty()
         artery.core.WebEngine.create_tab(2u64)
         artery.core.WebEngine.select_tab(2u64)
+        artery.core.WebEngine.suspend_tab(2u64)
+        artery.core.WebEngine.resume_tab(2u64)
         artery.core.WebEngine.close_tab(2u64)
+        artery.core.WebEngine.trim_memory()
+        artery.core.WebEngine.set_tracker_blocking(false)
+        artery.core.WebEngine.set_tracker_blocking(true)
+        assert artery.core.WebEngine.blocked_requests_count() == 0u64
+        assert artery.core.WebEngine.runtime_mode() == .SystemEvergreen
+        set_eco_profile(false)
+        set_eco_profile(true)
         style_window_dark(0u64)
         focus_host(0u64)
         shutdown_engine()

@@ -1,0 +1,181 @@
+namespace artery.memory_guard
+
+const TRACKER_DOMAINS: [str; 18] = [
+    "doubleclick.net",
+    "googlesyndication.com",
+    "google-analytics.com",
+    "googletagmanager.com",
+    "adservice.google.com",
+    "connect.facebook.net",
+    "scorecardresearch.com",
+    "taboola.com",
+    "outbrain.com",
+    "criteo.com",
+    "hotjar.com",
+    "clarity.ms",
+    "segment.io",
+    "mixpanel.com",
+    "sentry.io",
+    "adsrvr.org",
+    "pubmatic.com",
+    "rubiconproject.com",
+]
+
+priv fn count_suspended(state: MemoryGuardState) -> u64 {
+    let total: u64 = 0u64
+    for entry in state.tabs {
+        if entry.suspended { total += 1u64 }
+    }
+    total
+}
+
+priv fn idle_threshold(profile: artery.core.MemoryProfile, pinned: bool) -> u64 {
+    match profile {
+        .Eco => if pinned { ECO_PINNED_IDLE_TICKS } else { ECO_IDLE_TICKS },
+        .Balanced => if pinned { BALANCED_PINNED_IDLE_TICKS } else { BALANCED_IDLE_TICKS },
+    }
+}
+
+/// Records tab activity, clearing any suspended flag and refreshing `suspended_count`.
+pub fn note_tab_active(mut state: MemoryGuardState, tab_id: u64, pinned: bool, now_tick: u64) -> () {
+    let found = for entry in mut state.tabs {
+        if entry.tab_id == tab_id {
+            entry.last_active_tick = now_tick
+            entry.pinned = pinned
+            entry.suspended = false
+            break true
+        }
+    } else {
+        false
+    }
+    if !found {
+        state.tabs.push(TabSleepEntry {
+            tab_id,
+            last_active_tick: now_tick,
+            suspended: false,
+            pinned,
+        })
+    }
+    state.suspended_count = count_suspended(state)
+}
+
+/// Removes a closed tab entry and refreshes `suspended_count`.
+pub fn note_tab_closed(mut state: MemoryGuardState, tab_id: u64) -> () {
+    let kept: Vec<TabSleepEntry> = []
+    for entry in move std.mem.take(mut state.tabs) {
+        if entry.tab_id != tab_id { kept.push(entry) }
+    }
+    state.tabs = kept
+    state.suspended_count = count_suspended(state)
+}
+
+/// Marks eligible idle tabs as suspended and returns their IDs.
+pub fn collect_tabs_to_suspend(
+    mut state: MemoryGuardState,
+    active_tab_id: u64,
+    now_tick: u64,
+) -> Vec<u64> {
+    let to_suspend: Vec<u64> = []
+    for entry in mut state.tabs {
+        if entry.tab_id == active_tab_id || entry.suspended { continue }
+        if now_tick < entry.last_active_tick { continue }
+        let threshold = idle_threshold(state.profile, entry.pinned)
+        if now_tick - entry.last_active_tick >= threshold {
+            entry.suspended = true
+            to_suspend.push(entry.tab_id)
+        }
+    }
+    state.suspended_count = count_suspended(state)
+    to_suspend
+}
+
+/// Returns true when an idle working-set trim should run under Eco profile.
+pub fn should_trim_idle(mut state: MemoryGuardState, now_tick: u64, is_idle: bool) -> bool {
+    if !is_idle || state.profile != .Eco { return false }
+    if now_tick < state.last_trim_tick { return false }
+    if now_tick - state.last_trim_tick >= ECO_TRIM_INTERVAL_TICKS {
+        state.last_trim_tick = now_tick
+        return true
+    }
+    false
+}
+
+priv fn ascii_lower(b: u8) -> u8 {
+    if b >= 'A' && b <= 'Z' { b + 32 } else { b }
+}
+
+priv fn find_authority_start(url: str) -> u64 {
+    let n = url.len()
+    if n < 3 { return 0u64 }
+    for i in 0..(n - 2) {
+        let b = url.byte(i)
+        if b == '/' || b == '?' || b == '#' { return 0u64 }
+        if b == ':' && url.byte(i + 1) == '/' && url.byte(i + 2) == '/' {
+            return i + 3u64
+        }
+    }
+    0u64
+}
+
+/// Extracts and lowercases the ASCII host portion of a URL.
+pub fn extract_url_host(url: str) -> str {
+    let n = url.len()
+    let start = find_authority_start(url)
+    let end = n
+    for i in start..n {
+        let b = url.byte(i)
+        if b == '/' || b == '?' || b == '#' {
+            end = i
+            break
+        }
+    }
+    for i in start..end {
+        if url.byte(i) == '@' { start = i + 1u64 }
+    }
+    if start < end && url.byte(start) == '[' {
+        for i in (start + 1u64)..end {
+            if url.byte(i) == ']' {
+                end = i + 1u64
+                break
+            }
+        }
+    } else {
+        for i in start..end {
+            if url.byte(i) == ':' {
+                end = i
+                break
+            }
+        }
+    }
+    while end > start && url.byte(end - 1u64) == '.' {
+        end -= 1u64
+    }
+    if start >= end { return "" }
+    let out = std.bytes.Bytes.with_capacity(end - start)
+    for i in start..end {
+        out.push_byte(ascii_lower(url.byte(i)))
+    }
+    out.to_str() ?? ""
+}
+
+priv fn host_matches_suffix(host: str, suffix: str) -> bool {
+    let hlen = host.len()
+    let slen = suffix.len()
+    if hlen < slen { return false }
+    let offset = hlen - slen
+    if offset > 0u64 && host.byte(offset - 1u64) != '.' { return false }
+    for i in 0..slen {
+        if host.byte(offset + i) != suffix.byte(i) { return false }
+    }
+    true
+}
+
+/// Returns true when the URL host matches a built-in tracker domain or subdomain.
+pub fn should_block_tracker_url(url: str) -> bool {
+    let host = extract_url_host(url)
+    if host.is_empty() { return false }
+    for i in 0..18 {
+        if host_matches_suffix(host, TRACKER_DOMAINS[i]) { return true }
+    }
+    false
+}
