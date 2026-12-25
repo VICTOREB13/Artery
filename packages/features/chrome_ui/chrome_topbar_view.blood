@@ -118,6 +118,10 @@ priv fn draw_omnibox(
             { move next => .EditAddress(move next) },
         )
         v.on_key(.Enter, ui.Mods {}, .SubmitAddress)
+        // Windows/Linux map physical Alt -> Mods.opt (ui.engine.mac_mods).
+        v.on_key(.Left, ui.Mods { opt: true }, .Back)
+        v.on_key(.Right, ui.Mods { opt: true }, .Forward)
+        v.on_key(.Home, ui.Mods { opt: true }, .GoHome)
     }
 }
 

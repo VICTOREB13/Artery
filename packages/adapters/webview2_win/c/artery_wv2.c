@@ -211,5 +211,6 @@ void artery_wv2_shutdown(void) {
         g_wv2.loader_mod = NULL;
         g_wv2.create_env_fn = NULL;
     }
+    artery_wv2_destroy_icons();
     g_wv2.last_hr = S_OK;
 }

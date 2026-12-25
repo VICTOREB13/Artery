@@ -11,6 +11,7 @@ Package {
                 "c/artery_wv2.c",
                 "c/artery_wv2_com.c",
                 "c/artery_wv2_sys.c",
+                "c/artery_wv2_winstyle.c",
             ]
             include_dirs: ["c/include"]
             c_flags: [
@@ -21,7 +22,7 @@ Package {
                 "-D_UNICODE",
                 "-DCOBJMACROS",
             ]
-            libs: ["kernel32", "user32", "ole32"]
+            libs: ["kernel32", "user32", "ole32", "gdi32"]
         }
     }
 }
