@@ -1,5 +1,6 @@
 Workspace {
     members: [
         "packages/core",
+        "packages/adapters/webview2_win",
     ]
 }
