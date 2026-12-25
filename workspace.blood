@@ -9,6 +9,8 @@ Workspace {
         "packages/features/navigation",
         "packages/features/chrome_ui",
         "packages/adapters/webview2_win",
+        "packages/adapters/store_sqlite",
+        "packages/adapters/browser_import_win",
         "packages/app",
     ]
 }

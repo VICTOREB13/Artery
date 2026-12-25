@@ -1,0 +1,109 @@
+namespace artery.browser_import_win
+
+pub fn file_exists(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+}
+
+priv fn remove_quiet(path: str) needs { std.sys.Fs } {
+    if file_exists(path) {
+        let removed = try {
+            std.sys.Fs.remove(path)?
+            true
+        } catch {
+            std.sys.IoError { .. } => false,
+        }
+        let _ = removed
+    }
+}
+
+pub fn cleanup_history_bundle(temp_db: str) needs { std.sys.Fs } {
+    remove_quiet(temp_db)
+    remove_quiet("$temp_db-wal")
+    remove_quiet("$temp_db-shm")
+}
+
+pub fn copy_history_bundle(profile_dir: str, temp_dir: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let src_db = std.path.join(profile_dir, "History")
+    let stamp = std.sys.Clock.wall().ns
+    let dst_db = std.path.join(temp_dir, "artery-import-$stamp.db")
+    let _ = std.sys.Fs.copy_file(src_db, dst_db)?
+    let src_wal = "$src_db-wal"
+    if file_exists(src_wal) {
+        let _ = try { std.sys.Fs.copy_file(src_wal, "$dst_db-wal")? } catch { std.sys.IoError { .. } => 0 }
+    }
+    let src_shm = "$src_db-shm"
+    if file_exists(src_shm) {
+        let _ = try { std.sys.Fs.copy_file(src_shm, "$dst_db-shm")? } catch { std.sys.IoError { .. } => 0 }
+    }
+    dst_db
+}
+
+priv fn profile_candidates() -> Vec<str> {
+    [
+        "Default",
+        "Profile 1",
+        "Profile 2",
+        "Profile 3",
+        "Profile 4",
+        "Profile 5",
+        "Profile 6",
+        "Profile 7",
+        "Profile 8",
+        "Profile 9",
+    ]
+}
+
+priv fn scan_browser(
+    local_app_data: str,
+    rel_user_data: str,
+    prefix: str,
+    browser: artery.core.BrowserKind,
+    mut out: Vec<artery.core.DetectedProfile>,
+) needs { std.sys.Fs } {
+    let user_data = std.path.join(local_app_data, rel_user_data)
+    if !file_exists(user_data) {
+        return
+    }
+    for name in profile_candidates() {
+        let dir = std.path.join(user_data, name)
+        let has_bookmarks = file_exists(std.path.join(dir, "Bookmarks"))
+        let has_history = file_exists(std.path.join(dir, "History"))
+        if has_bookmarks || has_history {
+            out.push(artery.core.DetectedProfile {
+                id: "$prefix:$name",
+                browser,
+                name: name.clone(),
+                has_bookmarks,
+                has_history,
+            })
+        }
+    }
+}
+
+/// Scans `local_app_data` for Chrome and Edge profiles containing `Bookmarks` or `History`.
+pub fn detect_in_localappdata(local_app_data: str) -> Vec<artery.core.DetectedProfile> needs { std.sys.Fs } {
+    let out: Vec<artery.core.DetectedProfile> = []
+    if local_app_data.trim().is_empty() {
+        return out
+    }
+    scan_browser(local_app_data, "Google\\Chrome\\User Data", "chrome", .Chrome, mut out)
+    scan_browser(local_app_data, "Microsoft\\Edge\\User Data", "edge", .Edge, mut out)
+    out
+}
+
+/// Resolves a profile id (`"chrome:<name>"` or `"edge:<name>"`) to its directory path.
+pub fn resolve_profile_dir(local_app_data: str, profile_id: str) -> Option<str> {
+    if profile_id.starts_with("chrome:") {
+        let name = profile_id[7..profile_id.len()].clone()
+        if name.is_empty() { return .None }
+        let base = std.path.join(local_app_data, "Google\\Chrome\\User Data")
+        return .Some(std.path.join(base, name))
+    }
+    if profile_id.starts_with("edge:") {
+        let name = profile_id[5..profile_id.len()].clone()
+        if name.is_empty() { return .None }
+        let base = std.path.join(local_app_data, "Microsoft\\Edge\\User Data")
+        return .Some(std.path.join(base, name))
+    }
+    .None
+}

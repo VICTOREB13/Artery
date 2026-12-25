@@ -1,0 +1,105 @@
+namespace artery.store_sqlite
+
+/// Persistent `WorkspaceStore` adapter backed by `bsqlite` in WAL mode.
+pub layer WorkspaceStore.Sqlite(db_path: str): artery.core.WorkspaceStore needs { std.sys.Fs, std.sys.Clock } {
+    fn save_workspaces(
+        workspaces: Vec<artery.core.WorkspaceRecord>,
+        tabs: Vec<artery.core.TabRecord>,
+    ) -> () fails { artery.core.StoreError } {
+        let db = open_db(db_path)?
+        defer bsqlite.Database.close(move db)
+        try {
+            let _ = db.exec("BEGIN")?
+        } catch {
+            e => fail map_bsqlite_err(e),
+        }
+        let committed = false
+        defer {
+            if !committed && db.is_in_transaction() {
+                let rollback_ok = try {
+                    let _ = db.exec("ROLLBACK")?
+                    true
+                } catch {
+                    e => {
+                        let _ = bsqlite.error_text(e)
+                        false
+                    },
+                }
+                let _ = rollback_ok
+            }
+        }
+        try {
+            let _ = db.exec("DELETE FROM tabs")?
+            let _ = db.exec("DELETE FROM workspaces")?
+            for ws in workspaces {
+                let params: [bsqlite.OwnedVal; 3] = [
+                    bsqlite.OwnedVal.Int(ws.id.to_i64()),
+                    bsqlite.OwnedVal.text(ws.name),
+                    bsqlite.OwnedVal.Int(ws.active_tab_id.to_i64()),
+                ]
+                let _ = db.exec_params(
+                    "INSERT INTO workspaces (id, name, active_tab_id) VALUES (?, ?, ?)",
+                    params,
+                )?
+            }
+            for tab in tabs {
+                let pin: i64 = if tab.pinned { 1 } else { 0 }
+                let params: [bsqlite.OwnedVal; 5] = [
+                    bsqlite.OwnedVal.Int(tab.id.to_i64()),
+                    bsqlite.OwnedVal.Int(tab.workspace_id.to_i64()),
+                    bsqlite.OwnedVal.text(tab.url),
+                    bsqlite.OwnedVal.text(tab.title),
+                    bsqlite.OwnedVal.Int(pin),
+                ]
+                let _ = db.exec_params(
+                    "INSERT INTO tabs (id, workspace_id, url, title, pinned) VALUES (?, ?, ?, ?, ?)",
+                    params,
+                )?
+            }
+            let _ = db.exec("COMMIT")?
+        } catch {
+            e => fail map_bsqlite_err(e),
+        }
+        committed = true
+    }
+
+    fn load_workspaces() -> Vec<artery.core.WorkspaceRecord> fails { artery.core.StoreError } {
+        let db = open_db(db_path)?
+        defer bsqlite.Database.close(move db)
+        let rows = try {
+            db.query("SELECT id, name, active_tab_id FROM workspaces ORDER BY id ASC")?
+        } catch {
+            e => fail map_bsqlite_err(e),
+        }
+        let out: Vec<artery.core.WorkspaceRecord> = Vec.with_capacity<artery.core.WorkspaceRecord>(rows.len())
+        for i in 0..rows.len() {
+            out.push(artery.core.WorkspaceRecord {
+                id: cell_u64(rows, i, 0),
+                name: cell_str(rows, i, 1),
+                active_tab_id: cell_u64(rows, i, 2),
+            })
+        }
+        out
+    }
+
+    fn load_tabs() -> Vec<artery.core.TabRecord> fails { artery.core.StoreError } {
+        let db = open_db(db_path)?
+        defer bsqlite.Database.close(move db)
+        let rows = try {
+            db.query("SELECT id, workspace_id, url, title, pinned FROM tabs ORDER BY id ASC")?
+        } catch {
+            e => fail map_bsqlite_err(e),
+        }
+        let out: Vec<artery.core.TabRecord> = Vec.with_capacity<artery.core.TabRecord>(rows.len())
+        for i in 0..rows.len() {
+            out.push(artery.core.TabRecord {
+                id: cell_u64(rows, i, 0),
+                workspace_id: cell_u64(rows, i, 1),
+                url: cell_str(rows, i, 2),
+                title: cell_str(rows, i, 3),
+                pinned: cell_i64(rows, i, 4) != 0,
+            })
+        }
+        out
+    }
+}
