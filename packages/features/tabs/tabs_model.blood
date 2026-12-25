@@ -1,0 +1,80 @@
+namespace artery.tabs
+
+/// Width of the Zen vertical sidebar when open.
+pub const SIDEBAR_W_OPEN: f32 = 240.0
+
+/// Full height of the top chrome bar.
+pub const TOP_BAR_H_FULL: f32 = 52.0
+
+/// Height of the compact reveal strip in Web mode.
+pub const TOP_BAR_H_COMPACT: f32 = 6.0
+
+/// Default title for a new start-page tab.
+pub const START_PAGE_TITLE: str = "Nueva pestaña"
+
+/// One open browser tab belonging to a workspace.
+@derive(Eq, Show)
+pub struct TabItem {
+    pub id: u64
+    pub workspace_id: u64
+    pub url: str
+    pub title: str
+    pub pinned: bool
+}
+
+/// One named workspace with its currently active tab.
+@derive(Eq, Show)
+pub struct WorkspaceItem {
+    pub id: u64
+    pub name: str
+    pub active_tab_id: u64
+}
+
+/// State owned by the Zen tabs and workspaces slice.
+pub struct TabsState {
+    pub workspaces: Vec<WorkspaceItem>
+    pub tabs: Vec<TabItem>
+    pub active_workspace_id: u64
+    pub active_tab_id: u64
+    pub next_tab_id: u64
+    pub next_workspace_id: u64
+    pub sidebar_open: bool = true
+    pub compact_mode: bool = false
+    pub toolbar_revealed: bool = false
+}
+
+/// Messages handled by `artery.tabs.handle_msg`.
+@derive(Eq, Show)
+pub enum TabsMsg {
+    NewTab { url: str, title: str }
+    CloseTab { tab_id: u64 }
+    SelectTab { tab_id: u64 }
+    TogglePin { tab_id: u64 }
+    UpdateTabMeta { tab_id: u64, url: str, title: str }
+    CreateWorkspace { name: str }
+    SelectWorkspace { workspace_id: u64 }
+    NextWorkspace
+    ToggleSidebar
+    ToggleCompact
+    SetToolbarRevealed { revealed: bool }
+}
+
+/// Creates the default state with Personal and Trabajo workspaces.
+pub fn TabsState.new() -> TabsState {
+    let workspaces: Vec<WorkspaceItem> = [
+        WorkspaceItem { id: 1, name: "Personal", active_tab_id: 1 },
+        WorkspaceItem { id: 2, name: "Trabajo", active_tab_id: 2 },
+    ]
+    let tabs: Vec<TabItem> = [
+        TabItem { id: 1, workspace_id: 1, url: "", title: START_PAGE_TITLE, pinned: false },
+        TabItem { id: 2, workspace_id: 2, url: "", title: START_PAGE_TITLE, pinned: false },
+    ]
+    TabsState {
+        workspaces,
+        tabs,
+        active_workspace_id: 1,
+        active_tab_id: 1,
+        next_tab_id: 3,
+        next_workspace_id: 3,
+    }
+}

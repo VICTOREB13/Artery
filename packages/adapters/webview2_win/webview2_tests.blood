@@ -33,6 +33,16 @@ test "decode_engine_event maps load lifecycle and history bitmasks" {
     })
 }
 
+test "decode_engine_event maps accelerator keys and modifiers" {
+    let ctrl_k = 0x4Bu32 | (1u32 << 16u32)
+    assert decode_engine_event(8, ctrl_k, b"") == .Some(.Accelerator { key: 0x4Bu32, mods: 1u32 })
+
+    let alt_left = 0x25u32 | (2u32 << 16u32)
+    assert decode_engine_event(8, alt_left, b"") == .Some(.Accelerator { key: 0x25u32, mods: 2u32 })
+
+    assert decode_engine_event(8, 0x74u32, b"") == .Some(.Accelerator { key: 0x74u32, mods: 0u32 })
+}
+
 test "decode_engine_event ignores control and unknown kinds" {
     assert decode_engine_event(0, 0, b"") == .None
     assert decode_engine_event(6, 0x80070002, b"load_dll") == .None
@@ -60,11 +70,16 @@ test "WebEngine.WebView2 navigate empty url fails EmptyInput" {
     }
 }
 
-test "WebEngine.WebView2 poll_events, set_bounds, and last_hresult uninitialized" {
+test "WebEngine.WebView2 poll_events, tabs, set_bounds, and last_hresult uninitialized" {
     provide { ArteryWv2Raw, WebEngine.WebView2 } {
         shutdown_engine()
         let events = artery.core.WebEngine.poll_events()
         assert events.is_empty()
+        artery.core.WebEngine.create_tab(1u64)
+        artery.core.WebEngine.select_tab(1u64)
+        artery.core.WebEngine.select_tab(99u64)
+        artery.core.WebEngine.close_tab(1u64)
+        artery.core.WebEngine.close_tab(99u64)
         artery.core.WebEngine.set_bounds(artery.core.ViewportRect {
             x: -10.0,
             y: 52.0,
@@ -80,6 +95,9 @@ test "WebEngine.WebView2 poll_events, set_bounds, and last_hresult uninitialized
         assert init_engine(0, "") == -1
         assert last_hresult() == -2147024809
         assert artery.core.WebEngine.poll_events().is_empty()
+        artery.core.WebEngine.create_tab(2u64)
+        artery.core.WebEngine.select_tab(2u64)
+        artery.core.WebEngine.close_tab(2u64)
         style_window_dark(0u64)
         focus_host(0u64)
         shutdown_engine()

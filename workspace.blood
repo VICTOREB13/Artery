@@ -8,6 +8,7 @@ Workspace {
         "packages/features/importer",
         "packages/features/navigation",
         "packages/features/chrome_ui",
+        "packages/features/tabs",
         "packages/adapters/webview2_win",
         "packages/app",
     ]
