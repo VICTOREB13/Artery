@@ -1,6 +1,7 @@
 Workspace {
     members: [
         "packages/core",
+        "packages/features/omnibox",
         "packages/adapters/webview2_win",
     ]
 }

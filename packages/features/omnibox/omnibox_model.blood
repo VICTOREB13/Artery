@@ -1,0 +1,24 @@
+namespace artery.omnibox
+
+/// Search engine used when the omnibox input is not recognized as a URL.
+@derive(Copy, Eq, Show)
+pub enum SearchProvider {
+    Google
+    DuckDuckGo
+}
+
+/// Where an omnibox submission should take the browser.
+@derive(Eq, Show)
+pub enum OmniboxTarget {
+    StartPage
+    Url { href: str }
+    Search { query: str, href: str }
+}
+
+/// Base search URL where the percent-encoded query is appended.
+pub fn SearchProvider.search_base(p: SearchProvider) -> str {
+    match p {
+        .Google => "https://www.google.com/search?q=",
+        .DuckDuckGo => "https://duckduckgo.com/?q=",
+    }
+}
