@@ -52,6 +52,8 @@ priv fn shell_app(s: AppState, mut sh: ui.app.Shell<u64, AppMsg>) {
     sh.on_close(.Close)
     let poll_dur = if s.smoke_mode || s.nav.is_loading || (!s.wv2_attached && needs_web_engine(s)) {
         std.time.millis(16)
+    } else if s.use_cef && s.wv2_attached {
+        std.time.millis(32)
     } else {
         std.time.millis(80)
     }
@@ -68,7 +70,7 @@ priv fn draw_app(_id: u64, s: AppState, mut v: ui.View<AppMsg>) {
 }
 
 priv fn on_msg(mut state: AppState, move msg: AppMsg, mut cmds: ui.Cmds<AppMsg>)
-    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, artery.core.ReleaseGateway, std.sys.Fs, std.sys.Stdio }
+    needs { artery.cef_win.ArteryCefRaw, artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, artery.core.ReleaseGateway, std.sys.Fs, std.sys.Stdio }
 {
     match move msg {
         .Chrome(action) => handle_chrome_action(mut state, move action, mut cmds)
@@ -85,6 +87,7 @@ priv fn on_msg(mut state: AppState, move msg: AppMsg, mut cmds: ui.Cmds<AppMsg>)
                 try_attach_webview2(mut state, mut cmds)
             }
             if state.wv2_attached {
+                pump_active_engine(state.use_cef)
                 observe_and_drain_events(mut state, mut cmds)
                 tick_memory_guard(mut state)
             }
@@ -101,7 +104,103 @@ priv fn ensure_dir(path: str) needs { std.sys.Fs, std.sys.Stdio } {
     }
 }
 
-/// Entry point wiring Blood's GPU window, Allo fonts, SQLite stores, importer, and WebView2.
+priv fn run_app(
+    use_cef: bool,
+    move cli: CliArgs,
+    install_dir: str,
+    user_data_dir: str,
+    cef_cache_dir: str,
+    db_path: str,
+    updates_dir: str,
+    updater_script: str,
+    local_app_data: str,
+) -> u8
+    needs {
+        ui.WindowHost,
+        artery.cef_win.ArteryCefRaw,
+        artery.webview2_win.ArteryWv2Raw,
+        artery.core.WebEngine,
+        artery.core.BrowserChrome,
+        artery.core.WorkspaceStore,
+        artery.core.HistoryStore,
+        artery.core.BookmarkStore,
+        artery.core.LocalImporterPort,
+        artery.core.ReleaseGateway,
+        std.sys.Fs,
+        std.sys.Stdio,
+    }
+{
+    let tabs = artery.tabs.TabsState.new()
+    tabs.compact_mode = cli.compact_mode
+    tabs.sidebar_open = cli.sidebar_open
+    let initial_overlay: artery.chrome_ui.ChromeOverlay = if cli.open_settings {
+        .Settings
+    } else if cli.open_changelog {
+        .Changelog
+    } else {
+        .None
+    }
+    let mem = artery.memory_guard.MemoryGuardState.new()
+    mem.profile = cli.memory_profile
+    mem.block_trackers = cli.block_trackers
+    mem.max_live_override = cli.max_live_tabs
+    let initial_url = if !cli.initial_url.is_empty() {
+        cli.initial_url
+    } else if !cli.multi_tab_urls.is_empty() {
+        cli.multi_tab_urls[0].clone()
+    } else {
+        ""
+    }
+    if !cli.smoke_mode {
+        artery.webview2_win.detach_console()
+    }
+    set_active_eco_profile(use_cef, cli.memory_profile is .Eco)
+    artery.core.WebEngine.set_tracker_blocking(cli.block_trackers)
+    let state = AppState {
+        nav: artery.navigation.NavState.new(DEFAULT_WIN_W, DEFAULT_WIN_H)
+        tabs
+        theme_id: cli.theme_id
+        overlay: initial_overlay
+        palette: artery.command_palette.PaletteState.new()
+        history: artery.history.HistoryState.new()
+        bookmarks: artery.bookmarks.BookmarksState.new()
+        importer: artery.importer.ImporterState.new()
+        releases: artery.releases.ReleasesState.new()
+        mem
+        install_dir: install_dir.clone()
+        updates_dir: updates_dir.clone()
+        updater_script: updater_script.clone()
+        initial_url
+        multi_tab_urls: cli.multi_tab_urls
+        use_cef
+        user_data_dir: user_data_dir.clone()
+        cef_cache_dir: cef_cache_dir.clone()
+        db_path: db_path.clone()
+        local_app_data: local_app_data.clone()
+        smoke_mode: cli.smoke_mode
+        fresh_start: cli.fresh_start
+    }
+    let _ = artery.releases.handle_msg(mut state.releases, .SetChangelog { markdown: load_changelog_text() })
+    load_startup_data(mut state)
+    let r = ui.app.Runner.open<u64, AppMsg>()
+    defer { shutdown_active_engine(state.use_cef); r.close() }
+    r.set_quit_policy(.LastWindowClosed)
+    register_allo_fonts(mut r)
+    while r.next(mut state, shell_app, draw_app, { mut s, move m, mut c =>
+        on_msg(mut s, move m, mut c)
+    }) {
+        try_upload_brand_textures(mut r, mut state)
+        if r.window(MAIN_WIN) is .Some(info) {
+            state.last_win_w = info.w
+            state.last_win_h = info.h
+            state.last_scale = if info.scale > 0.0 { info.scale } else { 1.0 }
+            sync_physical_bounds(mut state, false)
+        }
+    }
+    state.exit_code
+}
+
+/// Entry point wiring Blood's GPU window, Allo fonts, SQLite stores, importer, and dual engine.
 pub fn main() -> u8 {
     provide {
         std.sys.Clock.Live,
@@ -116,23 +215,26 @@ pub fn main() -> u8 {
         let local_app_data = match lad_opt { .Some(v) => v.clone(), .None => "" }
         let gh_token = match std.sys.Env.var("ARTERY_GITHUB_TOKEN") { .Some(v) => v.clone(), .None => "" }
         let user_data_dir = resolve_user_data_dir(lad_opt)
+        let cef_cache_dir = resolve_cef_cache_dir(lad_opt)
         let db_path = resolve_db_path(lad_opt)
         let import_tmp = resolve_import_temp_dir(lad_opt)
         let updates_dir = resolve_updates_dir(lad_opt)
         let updater_script = resolve_updater_script()
         ensure_dir(user_data_dir)
+        ensure_dir(cef_cache_dir)
         ensure_dir(import_tmp)
         ensure_dir(updates_dir)
         provide {
             ui.WindowHost,
+            artery.cef_win.ArteryCefRaw,
             artery.webview2_win.ArteryWv2Raw,
-            artery.webview2_win.WebEngine.WebView2,
             BrowserChrome.Ui,
             artery.store_sqlite.HistoryStore.Sqlite(db_path),
             artery.store_sqlite.BookmarkStore.Sqlite(db_path),
             artery.store_sqlite.WorkspaceStore.Sqlite(db_path),
             artery.github_updates_win.ArteryGhRaw,
         } {
+            let use_cef = select_use_cef(cli.engine_choice, artery.cef_win.is_available())
             provide {
                 artery.browser_import_win.LocalImporter.Windows(local_app_data, import_tmp),
                 artery.github_updates_win.ReleaseGateway.GitHub(
@@ -141,72 +243,15 @@ pub fn main() -> u8 {
                     gh_token,
                 ),
             } {
-                let tabs = artery.tabs.TabsState.new()
-                tabs.compact_mode = cli.compact_mode
-                tabs.sidebar_open = cli.sidebar_open
-                let initial_overlay: artery.chrome_ui.ChromeOverlay = if cli.open_settings {
-                    .Settings
-                } else if cli.open_changelog {
-                    .Changelog
+                if use_cef {
+                    provide { artery.cef_win.WebEngine.Cef } {
+                        run_app(use_cef, move cli, install_dir, user_data_dir, cef_cache_dir, db_path, updates_dir, updater_script, local_app_data)
+                    }
                 } else {
-                    .None
-                }
-                let mem = artery.memory_guard.MemoryGuardState.new()
-                mem.profile = cli.memory_profile
-                mem.block_trackers = cli.block_trackers
-                mem.max_live_override = cli.max_live_tabs
-                let initial_url = if !cli.initial_url.is_empty() {
-                    cli.initial_url
-                } else if !cli.multi_tab_urls.is_empty() {
-                    cli.multi_tab_urls[0].clone()
-                } else {
-                    ""
-                }
-                if !cli.smoke_mode {
-                    artery.webview2_win.detach_console()
-                }
-                artery.webview2_win.set_eco_profile(cli.memory_profile is .Eco)
-                artery.core.WebEngine.set_tracker_blocking(cli.block_trackers)
-                let state = AppState {
-                    nav: artery.navigation.NavState.new(DEFAULT_WIN_W, DEFAULT_WIN_H)
-                    tabs
-                    theme_id: cli.theme_id
-                    overlay: initial_overlay
-                    palette: artery.command_palette.PaletteState.new()
-                    history: artery.history.HistoryState.new()
-                    bookmarks: artery.bookmarks.BookmarksState.new()
-                    importer: artery.importer.ImporterState.new()
-                    releases: artery.releases.ReleasesState.new()
-                    mem
-                    install_dir
-                    updates_dir
-                    updater_script
-                    initial_url
-                    multi_tab_urls: cli.multi_tab_urls
-                    user_data_dir: user_data_dir.clone()
-                    db_path: db_path.clone()
-                    local_app_data: local_app_data.clone()
-                    smoke_mode: cli.smoke_mode
-                    fresh_start: cli.fresh_start
-                }
-                let _ = artery.releases.handle_msg(mut state.releases, .SetChangelog { markdown: load_changelog_text() })
-                load_startup_data(mut state)
-                let r = ui.app.Runner.open<u64, AppMsg>()
-                defer { artery.webview2_win.shutdown_engine(); r.close() }
-                r.set_quit_policy(.LastWindowClosed)
-                register_allo_fonts(mut r)
-                while r.next(mut state, shell_app, draw_app, { mut s, move m, mut c =>
-                    on_msg(mut s, move m, mut c)
-                }) {
-                    try_upload_brand_textures(mut r, mut state)
-                    if r.window(MAIN_WIN) is .Some(info) {
-                        state.last_win_w = info.w
-                        state.last_win_h = info.h
-                        state.last_scale = if info.scale > 0.0 { info.scale } else { 1.0 }
-                        sync_physical_bounds(mut state, false)
+                    provide { artery.webview2_win.WebEngine.WebView2 } {
+                        run_app(use_cef, move cli, install_dir, user_data_dir, cef_cache_dir, db_path, updates_dir, updater_script, local_app_data)
                     }
                 }
-                state.exit_code
             }
         }
     }

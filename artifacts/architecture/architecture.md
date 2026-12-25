@@ -23,6 +23,7 @@ flowchart TB
   App["packages/app (Composition Root)"] --> UI["packages/features/chrome_ui (pkg/ui GPU + Allo)"]
   App --> Nav["packages/features/navigation (caps: [])"]
   App --> WV2["packages/adapters/webview2_win (FFI C23 + COM)"]
+  App --> CEF["packages/adapters/cef_win (FFI C23 + CEF C API)"]
   Nav --> Omni["packages/features/omnibox (caps: [])"]
   Nav --> Core["packages/core (Puertos WebEngine / BrowserChrome)"]
   Omni --> Core
@@ -32,7 +33,9 @@ flowchart TB
   Rel["packages/features/releases (caps: [])"] --> Core
   GH["packages/adapters/github_updates_win (WinHTTP + CNG)"] --> Core
   WV2 --> Core
+  CEF --> Core
   WV2 --> Chromium["Edge WebView2 Runtime (dist/runtime o Evergreen)"]
+  CEF --> CefBin["CEF Minimal 158.0.7 (dist/cef + artery_cef_sub.exe)"]
   GH --> GHApi["GitHub Releases API (HTTPS)"]
 ```
 
@@ -47,6 +50,7 @@ flowchart TB
 | `packages/features/memory_guard` | `caps: []` | Gobernador puro de sueño de pestañas, intervalos de trim y lista de bloqueo de rastreadores | `collect_tabs_to_suspend`, `should_trim_idle`, `should_block_tracker_url` |
 | `packages/features/chrome_ui` | `caps: []` (`ui` con `allow_ffi: true`) | Barra superior, pantalla de inicio y tema editorial | `draw_chrome(state, mut view)` con tokens de diseño y fuente **Allo** |
 | `packages/adapters/webview2_win` | `caps: []`, `ffi` (`artery_wv2_*`) | Único puente C23 + COM hacia WebView2 | `layer WebEngine.WebView2` con cola FIFO `SRWLOCK` |
+| `packages/adapters/cef_win` | `caps: []`, `ffi` (`artery_cef_*`) | Puente C23 dinámico hacia CEF Minimal (`libcef.dll`) | `layer WebEngine.Cef` con `artery_cef_sub.exe` |
 | `packages/adapters/github_updates_win` | `caps: []`, `ffi` (`artery_gh_*`) | Consulta HTTPS de GitHub Releases, descarga verificada SHA-256 y lanzamiento de updater | `layer ReleaseGateway.GitHub` (WinHTTP/Schannel + CNG `bcrypt.dll`) |
 | `packages/app` | `caps: [.Env, .Fs, .Stdio]` (`allow_ffi: true` en deps) | Composition root, bucle principal y empaquetado | `artery.exe` + `WebView2Loader.dll` + `assets/fonts/` + `assets/brand/` |
 
@@ -93,6 +97,12 @@ flowchart TB
   - **Fase 1 (Suspensión tibia):** `collect_tabs_to_suspend` aplica `ICoreWebView2_3_TrySuspend` y `ICoreWebView2_19_put_MemoryUsageTargetLevel(LOW)` sobre pestañas en segundo plano tras `ECO_IDLE_TICKS` / `BALANCED_IDLE_TICKS`, conservando el proceso renderer vivo para reactivación instantánea.
   - **Fase 2 (Descarte duro a `0 MB`):** `collect_tabs_to_discard` ejecuta `WebEngine.discard_tab(tab_id)` tras `ECO_DISCARD_IDLE_TICKS` (`150` ticks) / `BALANCED_DISCARD_IDLE_TICKS` (`900` ticks) o cuando las pestañas vivas superan `effective_max_live_tabs` (`ECO_MAX_LIVE_TABS = 3`, `BALANCED_MAX_LIVE_TABS = 6` o `max_live_override`), desalojando en orden LRU por `last_active_tick`. El adaptador invoca `artery_wv2_close_slot(slot)` (cerrando `ICoreWebView2Controller`, liberando handlers/webview y destruyendo el `HWND` hijo) para recuperar el 100% de la RAM del renderer. La pestaña activa y las fijadas (`pinned`) están protegidas en ambas fases y en `discard_all_background`; seleccionar una pestaña descartada (`SelectTab`, `SelectWorkspace`, `NextWorkspace`) limpia `discarded = false` automáticamente.
   - **Bloqueador ordenado `O(log N)` y lista permitida por sitio:** `c/artery_wv2_blocklist.c` parsea `assets/blocklist/trackers.txt` (`3,571` dominios únicos en minúsculas) mediante `artery_wv2_load_blocklist`, ordenando y deduplicando con `qsort` (`strcmp`) bajo `SRWLOCK`, y resuelve coincidencias exactas o de sufijo padre con `bsearch` (`O(log N)`). Si la tabla externa está vacía, mantiene fallback a la lista integrada de 18 dominios. `artery_wv2_set_allowlisted_host` administra hasta `64` sitios permitidos evaluados contra `ICoreWebView2_get_Source(sender, &page_uri)` en `wrr_invoke`.
+
+- **ADR-11 (Motor Dual CEF Minimal Precompilado vía C API + WebView2 Fallback):** Para reducir el tamaño distribuido y ganar control directo sobre el ciclo de vida del motor Chromium sin compilar `chromium/chromium`, Artery v0.5.0 incorpora `packages/adapters/cef_win` junto con WebView2 bajo despacho dinámico (`WebEngine.Dispatch(use_cef)`):
+  - **Huella medida de runtime:** CEF minimal `158.0.7` (`dist/cef/`) ocupa **367.02 MB**, lo que representa **-31.0%** frente a Google Chrome (`531.82 MB`) y **-47.8%** frente a WebView2 standalone (`703.75 MB`).
+  - **Carga dinámica y helper aislado:** `libcef.dll` se resuelve en tiempo de ejecución mediante `LoadLibraryExW` sin enlazado estático obligatorio, permitiendo operar con o sin `dist/cef/`. Los subprocesos de Chromium ejecutan el ejecutable liviano `artery_cef_sub.exe` (`88.5 KB`).
+  - **Estilo Alloy y bombeo no bloqueante:** las vistas de pestaña usan `CEF_RUNTIME_STYLE_ALLOY` embebidas como `HWND` hijo bajo la UI GPU en Blood; `artery_cef_pump()` ejecuta trabajo del bucle de mensajes en cada `PollTick` (`32 ms` en navegación activa/estable con CEF, `16 ms` en smoke-test/carga).
+  - **Selección en runtime:** `--engine cef|webview2|auto` (`--engine=...`) controla `EngineChoice` (`Auto` selecciona CEF cuando `dist/cef/` está disponible y cae limpiamente a WebView2 si falta), con cachés separados en `%LOCALAPPDATA%\Artery\CEF` y `%LOCALAPPDATA%\Artery\WebView2`.
 
 ## Hoja de Ruta v0.4.0
 

@@ -33,9 +33,9 @@ pub fn focus_host_and_key(mut state: AppState, mut cmds: ui.Cmds<AppMsg>, target
     cmds.focus(target)
 }
 
-/// Attaches WebView2 to the Blood host window, activates the tab, and loads initial URL.
+/// Attaches the active engine (CEF or WebView2) to the host window and loads initial URL.
 pub fn try_attach_webview2(mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
-    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, std.sys.Fs, std.sys.Stdio }
+    needs { artery.cef_win.ArteryCefRaw, artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, std.sys.Fs, std.sys.Stdio }
 {
     state.wv2_attach_attempts += 1u32
     let hwnd = artery.webview2_win.find_host_hwnd(WINDOW_TITLE)
@@ -50,10 +50,13 @@ pub fn try_attach_webview2(mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
     if state.smoke_mode { log_line("[artery] hwnd=$hwnd") }
     state.host_hwnd = hwnd
     artery.webview2_win.style_window_dark(hwnd)
-    let init_code = artery.webview2_win.init_engine(hwnd, state.user_data_dir)
-    if state.smoke_mode { log_line("[artery] init=$init_code hr=${artery.webview2_win.last_hresult()}") }
+    let init_code = init_active_engine(state.use_cef, hwnd, state.user_data_dir, state.cef_cache_dir)
+    if state.smoke_mode {
+        let detail = if state.use_cef { "err=${artery.cef_win.last_error()}" } else { "hr=${artery.webview2_win.last_hresult()}" }
+        log_line("[artery] init=$init_code $detail")
+    }
     if init_code < 0 {
-        state.nav.error_banner = "No se pudo iniciar WebView2."
+        state.nav.error_banner = if state.use_cef { "No se pudo iniciar CEF." } else { "No se pudo iniciar WebView2." }
         state.wv2_attach_attempts = MAX_ATTACH_ATTEMPTS
         if state.smoke_mode { state.exit_code = 1u8; cmds.quit() }
         return
@@ -82,7 +85,7 @@ pub fn try_attach_webview2(mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
 }
 
 priv fn run_palette_cmd(cmd: artery.command_palette.PaletteCommand, mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
-    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, artery.core.ReleaseGateway, std.sys.Stdio }
+    needs { artery.cef_win.ArteryCefRaw, artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, artery.core.ReleaseGateway, std.sys.Stdio }
 {
     match cmd {
         .NewTab => handle_chrome_action(mut state, .Tab(.NewTab { url: "", title: "" }), mut cmds)
@@ -108,7 +111,7 @@ priv fn run_palette_cmd(cmd: artery.command_palette.PaletteCommand, mut state: A
 
 /// Dispatches all v0.3.0 `ChromeAction` variants across feature controllers and stores.
 pub fn handle_chrome_action(mut state: AppState, move action: artery.chrome_ui.ChromeAction, mut cmds: ui.Cmds<AppMsg>)
-    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, artery.core.ReleaseGateway, std.sys.Stdio }
+    needs { artery.cef_win.ArteryCefRaw, artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, artery.core.ReleaseGateway, std.sys.Stdio }
 {
     match move action {
         .Nav(nav_msg) => {
@@ -199,7 +202,7 @@ pub fn handle_chrome_action(mut state: AppState, move action: artery.chrome_ui.C
 
 /// Maps Win32 virtual keys forwarded by WebView2 `AcceleratorKeyPressed` to Artery actions.
 pub fn handle_accelerator(key: u32, mods: u32, mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
-    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, artery.core.ReleaseGateway, std.sys.Stdio }
+    needs { artery.cef_win.ArteryCefRaw, artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, artery.core.ReleaseGateway, std.sys.Stdio }
 {
     if mods == MOD_CTRL {
         if key == VK_K { handle_chrome_action(mut state, .Palette(.Toggle), mut cmds) }
@@ -219,7 +222,7 @@ pub fn handle_accelerator(key: u32, mods: u32, mut state: AppState, mut cmds: ui
 
 /// Drains WebView2 events, auto-records history visits, persists tab meta, and runs accelerators.
 pub fn observe_and_drain_events(mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
-    needs { artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, artery.core.ReleaseGateway, std.sys.Stdio }
+    needs { artery.cef_win.ArteryCefRaw, artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, artery.core.ReleaseGateway, std.sys.Stdio }
 {
     let evs = artery.core.WebEngine.poll_events()
     if evs.is_empty() { return }
