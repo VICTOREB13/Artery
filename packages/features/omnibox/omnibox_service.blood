@@ -107,7 +107,10 @@ priv fn is_local_host(s: str, end: u64) -> bool {
     if starts_with_ignore_ascii_end(s, end, "localhost:") {
         return true
     }
-    starts_with_ignore_ascii_end(s, end, "127.0.0.1")
+    if end == 9 && starts_with_ignore_ascii_end(s, end, "127.0.0.1") {
+        return true
+    }
+    starts_with_ignore_ascii_end(s, end, "127.0.0.1:")
 }
 
 priv fn is_valid_host_label(s: str, from: u64, to: u64) -> bool {
