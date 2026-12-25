@@ -13,6 +13,16 @@ pub enum ChromeOverlay {
     Changelog
 }
 
+/// Read-only performance and runtime snapshot rendered inside Ajustes.
+@derive(Copy, Eq, Show)
+pub struct PerfSnapshot {
+    pub profile: artery.core.MemoryProfile = .Eco
+    pub runtime_mode: artery.core.RuntimeMode = .SystemEvergreen
+    pub block_trackers: bool = true
+    pub suspended_tabs: u64 = 0u64
+    pub blocked_requests: u64 = 0u64
+}
+
 // Unified message emitted by the v0.3.0 GPU chrome components.
 pub enum ChromeAction {
     Nav(artery.navigation.NavMsg)
@@ -27,6 +37,9 @@ pub enum ChromeAction {
     RunImport(str)
     CycleTheme
     SelectTheme(artery.core.ThemeId)
+    SetMemoryProfile(artery.core.MemoryProfile)
+    ToggleTrackerBlock
+    TrimMemory
     CheckUpdates
     ApplyUpdate
     OpenUrl(str)
@@ -44,6 +57,7 @@ pub struct ChromeFrame {
     pub bookmarks: artery.bookmarks.BookmarksState
     pub importer: artery.importer.ImporterState
     pub releases: artery.releases.ReleasesState
+    pub perf: PerfSnapshot = PerfSnapshot {}
     pub brand_logo_dark_id: ui.ImageId = ui.ImageId.none()
     pub brand_logo_light_id: ui.ImageId = ui.ImageId.none()
     pub brand_mark_id: ui.ImageId = ui.ImageId.none()

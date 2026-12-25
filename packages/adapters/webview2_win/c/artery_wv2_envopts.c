@@ -106,8 +106,8 @@ static HRESULT STDMETHODCALLTYPE envopts_get_ver(
     ICoreWebView2EnvironmentOptions *This, LPWSTR *value) {
     (void)This;
     if (!value) return E_POINTER;
-    *value = NULL;
-    return S_OK;
+    *value = dup_cotask_wide(L"160.0.4443.33");
+    return *value ? S_OK : E_OUTOFMEMORY;
 }
 
 static HRESULT STDMETHODCALLTYPE envopts_put_ver(

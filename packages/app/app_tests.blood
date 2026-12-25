@@ -41,6 +41,43 @@ test "parse_cli_args handles url, smoke-test, theme, compact, and no-sidebar fla
     assert parse_cli_args(dark_args.view_of()).theme_id == .EditorialDark
 }
 
+test "parse_cli_args handles perf flags and needs_web_engine enforces lazy init" {
+    let def_args: Vec<str> = []
+    let def = parse_cli_args(def_args.view_of())
+    assert def.memory_profile == .Eco
+    assert def.block_trackers
+    assert !def.fresh_start
+
+    let perf_args: Vec<str> = ["--balanced", "--no-tracker-block", "--fresh"]
+    let perf = parse_cli_args(perf_args.view_of())
+    assert perf.memory_profile == .Balanced
+    assert !perf.block_trackers
+    assert perf.fresh_start
+
+    let eco_args: Vec<str> = ["--balanced", "--eco"]
+    assert parse_cli_args(eco_args.view_of()).memory_profile == .Eco
+
+    let st = AppState {
+        nav: artery.navigation.NavState.new(1280.0, 820.0)
+        tabs: artery.tabs.TabsState.new()
+        palette: artery.command_palette.PaletteState.new()
+        history: artery.history.HistoryState.new()
+        bookmarks: artery.bookmarks.BookmarksState.new()
+        importer: artery.importer.ImporterState.new()
+        releases: artery.releases.ReleasesState.new()
+        mem: artery.memory_guard.MemoryGuardState.new()
+    }
+    assert !needs_web_engine(st)
+    st.initial_url = "https://blood-lang.org"
+    assert needs_web_engine(st)
+    st.initial_url = ""
+    st.smoke_mode = true
+    assert needs_web_engine(st)
+    st.smoke_mode = false
+    st.nav.mode = .Web
+    assert needs_web_engine(st)
+}
+
 // Business Happy Path
 test "resolve paths use LOCALAPPDATA when present and fall back cleanly" {
     let base = "C:\\Users\\alice\\AppData\\Local"

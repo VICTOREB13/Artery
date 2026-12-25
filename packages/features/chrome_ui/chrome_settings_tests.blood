@@ -120,3 +120,45 @@ test "sidebar shows update dot only when update is available and footer opens se
     assert h_upd.actions.len() == 1u64
     assert h_upd.actions[0] is .OpenOverlay(.Settings)
 }
+
+test "settings overlay renders perf card and emits profile, tracker, and trim actions" {
+    let f = make_frame()
+    f.overlay = .Settings
+    f.perf = PerfSnapshot {
+        profile: .Eco
+        runtime_mode: .Standalone
+        block_trackers: true
+        suspended_tabs: 2u64
+        blocked_requests: 14u64
+    }
+    let h = V3Harness { frame: f }
+    let sh = ui.Window.headless(.Dark)
+    let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w.step_with(h.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+
+    let perf = ui.key("chrome").child("main").child("overlay_host").child("settings_overlay").child("perf_section")
+    assert w.rect_of(perf.child("perf_runtime")) is .Some(_)
+    let stats = perf.child("perf_stats_row")
+    assert w.rect_of(stats.child("perf_counters")) is .Some(_)
+    let row = perf.child("perf_profile_row")
+    click_center(mut h, mut w, row.child("prof_balanced"))
+    click_center(mut h, mut w, perf.child("btn_tracker_toggle"))
+    click_center(mut h, mut w, stats.child("btn_trim_memory"))
+    assert h.actions.len() == 3u64
+    assert h.actions[0] is .SetMemoryProfile(.Balanced)
+    assert h.actions[1] is .ToggleTrackerBlock
+    assert h.actions[2] is .TrimMemory
+}
+
+test "changelog overlay renders clean backtick-free entries and trailing spacer" {
+    let f = make_frame()
+    f.overlay = .Changelog
+    f.releases.changelog_entries = artery.releases.parse_changelog_md("## [0.3.2] - 2026-12-25\n### Added\n- Perfil `Eco` con `dist/runtime/`\n")
+    assert !f.releases.changelog_entries[0].sections[0].items[0].contains("`")
+    let sh = ui.Window.headless(.Dark)
+    let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w.step_with(f, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+    let list = ui.key("chrome").child("main").child("overlay_host").child("changelog_overlay").child("changelog_list")
+    assert w.rect_of(list.child("cl_entry").index(0u64)) is .Some(_)
+    assert w.rect_of(list.child("changelog_tail")) is .Some(_)
+}

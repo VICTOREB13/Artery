@@ -1,0 +1,95 @@
+namespace artery.chrome_ui
+
+priv fn draw_available_banner(
+    info: artery.core.ReleaseInfo,
+    theme: ArteryTheme,
+    mut v: ui.View<ChromeAction>,
+) {
+    let banner_style = settings_card_style(true, theme, mut v)
+    let title_style = v.style(ui.Style { color: .Some(theme.accent_pulse), font: font_bold(13.0) })
+    let note_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_regular(12.0) })
+    let primary_style = settings_btn_style(true, theme, mut v)
+    let btn_style = settings_btn_style(false, theme, mut v)
+    let notes = artery.releases.normalize_release_notes(info.body)
+    v.col("available_banner", ui.Box {
+        w: .Fill
+        h: .Hug
+        gap: 6.0
+        pad: ui.Insets.all(12.0)
+        style: banner_style
+    }) { mut v =>
+        v.text("banner_title", "Nueva versión ${info.tag}", title_style)
+        for i in 0..notes.len() {
+            v.text("note_$i", "• ${notes[i]}", note_style)
+        }
+        v.row("banner_actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            v.button_styled("btn_apply_update", "Actualizar", primary_style, .ApplyUpdate)
+            v.button_styled("btn_view_release", "Ver release", btn_style, .OpenUrl(info.html_url.clone()))
+        }
+    }
+}
+
+/// Renders the dedicated Changelog overlay listing parsed release notes and any pending update.
+pub fn draw_changelog_overlay(
+    releases: artery.releases.ReleasesState,
+    theme: ArteryTheme,
+    mut v: ui.View<ChromeAction>,
+) {
+    let card_style = overlay_card_style(theme, mut v)
+    let entry_style = settings_card_style(false, theme, mut v)
+    let ver_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_bold(13.0) })
+    let sec_style = v.style(ui.Style { color: .Some(theme.accent_blood), font: font_medium(12.0) })
+    let item_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(12.0) })
+    v.col("changelog_overlay", ui.Box {
+        w: .Fill
+        max_w: OVERLAY_PANEL_W
+        h: .Hug
+        max_h: 650.0
+        gap: 10.0
+        pad: ui.Insets.all(14.0)
+        style: card_style
+    }) { mut v =>
+        overlay_header("Novedades", theme, mut v)
+        if available_release_info(releases.status) is .Some(info) {
+            draw_available_banner(info, theme, mut v)
+        }
+        v.scroll("changelog_list", ui.Box {
+            w: .Fill
+            h: .Hug
+            max_h: 500.0
+            gap: 8.0
+            pad: ui.Insets.xy(0.0, 4.0)
+        }) { mut v =>
+            if releases.changelog_entries.is_empty() {
+                overlay_empty("Sin notas cargadas.", theme, mut v)
+            }
+            for i in 0..releases.changelog_entries.len() {
+                let entry = releases.changelog_entries[i]
+                let header = if entry.date.is_empty() {
+                    "v${entry.version}"
+                } else {
+                    "v${entry.version} · ${entry.date}"
+                }
+                v.col_at("cl_entry", i, ui.Box {
+                    w: .Fill
+                    h: .Hug
+                    gap: 4.0
+                    pad: ui.Insets.all(10.0)
+                    style: entry_style
+                }) { mut v =>
+                    v.text("version", header, ver_style)
+                    for s in 0..entry.sections.len() {
+                        let sec = entry.sections[s]
+                        v.text("sec_$s", sec.heading.clone(), sec_style)
+                        for b in 0..sec.items.len() {
+                            v.text("item_${s}_$b", "• ${sec.items[b]}", item_style)
+                        }
+                    }
+                }
+            }
+            v.spacer("changelog_tail", .Fill, .Fixed { pt: 16.0 })
+        }
+        let hint_style = v.style(ui.Style { color: .Some(theme.ink_faint), font: font_regular(11.0) })
+        v.text("changelog_hint", "Desliza para ver versiones anteriores.", hint_style)
+    }
+}

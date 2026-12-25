@@ -59,8 +59,11 @@ pub fn try_attach_webview2(mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
         return
     }
     state.wv2_attached = true
+    artery.core.WebEngine.set_tracker_blocking(state.mem.block_trackers)
+    sync_runtime_mode(mut state)
     artery.core.WebEngine.create_tab(state.tabs.active_tab_id)
     artery.core.WebEngine.select_tab(state.tabs.active_tab_id)
+    note_active_tab_mem(mut state)
     sync_physical_bounds(mut state, true)
     sync_visibility(mut state, true)
     let target = if !state.initial_url.is_empty() {
@@ -124,11 +127,14 @@ pub fn handle_chrome_action(mut state: AppState, move action: artery.chrome_ui.C
         }
         .Tab(tab_msg) => {
             let layout_only = (tab_msg is .ToggleSidebar) || (tab_msg is .ToggleCompact) || (tab_msg is .SetToolbarRevealed { .. })
+            let closed_id: Option<u64> = match tab_msg { .CloseTab { tab_id } => .Some(tab_id), _ => .None }
             let new_url = match tab_msg { .NewTab { url, .. } => url.clone(), _ => "" }
             artery.tabs.handle_msg(mut state.tabs, move tab_msg)
             if !layout_only {
+                if closed_id is .Some(cid) { note_closed_tab_mem(mut state, cid) }
                 sync_nav_from_active_tab(mut state)
                 if !new_url.is_empty() { artery.navigation.handle_msg(mut state.nav, .QuickOpen(new_url)) }
+                note_active_tab_mem(mut state)
                 persist_tabs(state)
             }
         }
@@ -160,6 +166,9 @@ pub fn handle_chrome_action(mut state: AppState, move action: artery.chrome_ui.C
         .RunImport(profile_id) => run_import_profile(mut state, profile_id),
         .CycleTheme => { state.theme_id = artery.chrome_ui.next_theme(state.theme_id) }
         .SelectTheme(tid) => { state.theme_id = tid }
+        .SetMemoryProfile(prof) => apply_memory_profile(mut state, prof)
+        .ToggleTrackerBlock => toggle_tracker_blocking(mut state)
+        .TrimMemory => run_trim_memory(mut state)
         .CheckUpdates => {
             state.overlay = .Settings
             let _ = artery.releases.handle_msg(mut state.releases, .CheckNow)
@@ -239,6 +248,7 @@ pub fn observe_and_drain_events(mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
             let title = state.nav.title.clone()
             artery.history.handle_msg(mut state.history, .RecordVisit { url: url.clone(), title: title.clone() })
             artery.tabs.handle_msg(mut state.tabs, .UpdateTabMeta { tab_id: state.tabs.active_tab_id, url, title })
+            note_active_tab_mem(mut state)
             persist_tabs(state)
         }
         sync_physical_bounds(mut state, false)

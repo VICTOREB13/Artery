@@ -14,6 +14,18 @@ Registro histórico cronológico de hitos y releases de **Artery** (mantenido po
 
 - Sin cambios pendientes en `main`; base limpia para iniciar el ciclo **v0.4.0**.
 
+## [0.3.2] - 2026-12-25
+
+### Added
+- **Gobernador de memoria y motor WebView2 optimizado (PR #42, Issue #39):**
+  - Slice `packages/features/memory_guard` (`caps: []`) con perfiles `Eco`/`Balanceado`, suspensión de pestañas inactivas y filtro de 18 dominios rastreadores.
+  - `ICoreWebView2EnvironmentOptions` (flags Eco/Balanceado), `TrySuspend`/`Resume`, `MemoryUsageTargetLevel`, bloqueo HTTP `204` vía `WebResourceRequested`, `FreeConsole` y autodetección de runtime autocontenido.
+- **Arranque lazy, tarjeta Rendimiento y Chromium autocontenido (Issue #40):**
+  - Arranque lazy de WebView2 (`0` procesos `msedgewebview2.exe` en StartPage con `--fresh`), polling adaptativo (`16ms`/`80ms`), build `--release --opt 2` y empaquetador `scripts/bundle-runtime.ps1` (`dist/runtime/` adelgazado `752.99 MB`, `-34.1%` vs sistema).
+  - Tarjeta **Rendimiento** en `Ajustes`, división de `chrome_changelog_view.blood` sin backticks literales y bump `APP_VERSION` a `0.3.2`.
+- **Benchmarks imparciales completos (Issue #41):**
+  - `benchmarks/RESULTS.md` midiendo Disco (con `dist/runtime/`), 1.ª Ventana (`ms`), RAM WS + Private, CPU (`ms` + `%`), I/O (`Read/Write Ops` y `MB`), procesos e hilos frente a Google Chrome `159`.
+
 ## [0.3.1] - 2026-12-25
 
 ### Added

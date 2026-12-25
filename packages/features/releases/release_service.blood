@@ -71,14 +71,17 @@ pub fn is_newer(current: str, candidate: str) -> bool {
     cand.patch > cur.patch
 }
 
-priv fn strip_bold_markers(raw: str) -> str {
+priv fn strip_inline_md(raw: str) -> str {
     let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(raw.len())
     let i: u64 = 0
     while i < raw.len() {
-        if i + 1 < raw.len() && raw.byte(i) == '*' && raw.byte(i + 1) == '*' {
+        let b = raw.byte(i)
+        if i + 1 < raw.len() && b == '*' && raw.byte(i + 1) == '*' {
             i += 2
+        } else if b == '`' {
+            i += 1
         } else {
-            out.push_byte(raw.byte(i))
+            out.push_byte(b)
             i += 1
         }
     }
@@ -163,7 +166,7 @@ pub fn parse_changelog_md(md: str) -> Vec<ChangelogEntry> {
             flush_section(mut sections, mut heading, mut items)
             heading = line[4..line.len()].trim().clone()
         } else if line.starts_with("- ") || line.starts_with("* ") {
-            let item = strip_bold_markers(trim_list_prefix(line))
+            let item = strip_inline_md(trim_list_prefix(line))
             if !item.is_empty() {
                 if heading.is_empty() {
                     heading = "General"
@@ -180,7 +183,7 @@ pub fn parse_changelog_md(md: str) -> Vec<ChangelogEntry> {
 pub fn normalize_release_notes(body: str) -> Vec<str> {
     let out: Vec<str> = []
     for raw_line in body.lines() {
-        let clean = strip_bold_markers(trim_list_prefix(raw_line))
+        let clean = strip_inline_md(trim_list_prefix(raw_line))
         if !clean.is_empty() {
             out.push(clean)
         }
