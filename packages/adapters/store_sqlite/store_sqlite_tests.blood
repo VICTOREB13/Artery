@@ -1,0 +1,105 @@
+namespace artery.store_sqlite
+
+test "wal schema enables wal mode" {
+    provide { std.sys.Host } {
+        let td = std.r#test.TempDir.with_prefix("artery-wal-")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let db_path = std.path.join(td.path(), "artery.db")
+        let db = open_db(db_path)?
+        defer bsqlite.Database.close(move db)
+        let rows = db.query("PRAGMA journal_mode")?
+        assert rows.len() == 1
+        assert cell_str(rows, 0, 0) == "wal"
+    }
+}
+
+test "history record dedup search and clear" {
+    provide { std.sys.Host } {
+        let td = std.r#test.TempDir.with_prefix("artery-hist-")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let db_path = std.path.join(td.path(), "history.db")
+        provide { HistoryStore.Sqlite(db_path) } {
+            artery.core.HistoryStore.record_visit("https://example.com", "Example")?
+            artery.core.HistoryStore.record_visit("https://blood-lang.org", "Blood Language")?
+            artery.core.HistoryStore.record_visit("https://example.com", "")?
+
+            let all = artery.core.HistoryStore.recent(10)?
+            assert all.len() == 2
+            let hits = artery.core.HistoryStore.search("BLOOD", 10)?
+            assert hits.len() == 1
+            assert hits[0].url == "https://blood-lang.org"
+            assert hits[0].visit_count == 1
+
+            let ex = artery.core.HistoryStore.search("example", 10)?
+            assert ex.len() == 1
+            assert ex[0].visit_count == 2
+            assert ex[0].title == "Example"
+
+            artery.core.HistoryStore.clear()?
+            let after = artery.core.HistoryStore.recent(10)?
+            assert after.is_empty()
+        }
+    }
+}
+
+test "bookmarks add dedup contains list and remove" {
+    provide { std.sys.Host } {
+        let td = std.r#test.TempDir.with_prefix("artery-bm-")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let db_path = std.path.join(td.path(), "bookmarks.db")
+        provide { BookmarkStore.Sqlite(db_path) } {
+            artery.core.BookmarkStore.add("https://example.com", "Old Title", "Inbox")?
+            artery.core.BookmarkStore.add("https://example.com", "New Title", "Reading")?
+            artery.core.BookmarkStore.add("https://blood-lang.org", "Blood", "Dev")?
+
+            assert artery.core.BookmarkStore.contains("https://example.com")?
+            assert !artery.core.BookmarkStore.contains("https://missing.invalid")?
+
+            let items = artery.core.BookmarkStore.list()?
+            assert items.len() == 2
+            assert items[0].title == "New Title"
+            assert items[0].folder == "Reading"
+            assert items[1].url == "https://blood-lang.org"
+
+            artery.core.BookmarkStore.remove("https://example.com")?
+            assert !artery.core.BookmarkStore.contains("https://example.com")?
+            assert artery.core.BookmarkStore.list()?.len() == 1
+        }
+    }
+}
+
+test "workspaces and tabs roundtrip and replace" {
+    provide { std.sys.Host } {
+        let td = std.r#test.TempDir.with_prefix("artery-ws-")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let db_path = std.path.join(td.path(), "workspaces.db")
+        provide { WorkspaceStore.Sqlite(db_path) } {
+            let ws1: Vec<artery.core.WorkspaceRecord> = [
+                artery.core.WorkspaceRecord { id: 1, name: "Work", active_tab_id: 10 },
+                artery.core.WorkspaceRecord { id: 2, name: "Personal", active_tab_id: 20 },
+            ]
+            let tabs1: Vec<artery.core.TabRecord> = [
+                artery.core.TabRecord { id: 10, workspace_id: 1, url: "https://example.com", title: "Example", pinned: true },
+                artery.core.TabRecord { id: 20, workspace_id: 2, url: "https://blood-lang.org", title: "Blood", pinned: false },
+            ]
+            artery.core.WorkspaceStore.save_workspaces(ws1, tabs1)?
+            let loaded_ws = artery.core.WorkspaceStore.load_workspaces()?
+            let loaded_tabs = artery.core.WorkspaceStore.load_tabs()?
+            assert loaded_ws.len() == 2
+            assert loaded_ws[0].name == "Work"
+            assert loaded_tabs.len() == 2
+            assert loaded_tabs[0].pinned
+            assert !loaded_tabs[1].pinned
+
+            let ws2: Vec<artery.core.WorkspaceRecord> = [
+                artery.core.WorkspaceRecord { id: 3, name: "Research", active_tab_id: 30 },
+            ]
+            let tabs2: Vec<artery.core.TabRecord> = [
+                artery.core.TabRecord { id: 30, workspace_id: 3, url: "https://sqlite.org", title: "SQLite", pinned: false },
+            ]
+            artery.core.WorkspaceStore.save_workspaces(ws2, tabs2)?
+            assert artery.core.WorkspaceStore.load_workspaces()?.len() == 1
+            assert artery.core.WorkspaceStore.load_tabs()?[0].url == "https://sqlite.org"
+        }
+    }
+}
