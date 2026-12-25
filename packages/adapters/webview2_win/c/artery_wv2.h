@@ -18,8 +18,14 @@ enum ArteryWv2EventKind {
     ARTERY_WV2_EVT_LOAD_FINISHED   = 4u, /* flag = ok ? 1 : 0 */
     ARTERY_WV2_EVT_HISTORY_CHANGED = 5u, /* flag = (back ? 1 : 0) | (fwd ? 2 : 0) */
     ARTERY_WV2_EVT_INIT_FAILED     = 6u, /* flag = (uint32_t)HRESULT */
-    ARTERY_WV2_EVT_READY           = 7u
+    ARTERY_WV2_EVT_READY           = 7u,
+    ARTERY_WV2_EVT_ACCELERATOR     = 8u  /* flag = (vk & 0xFFFF) | ((mods & 0xFFFF) << 16) */
 };
+
+/* Modifier bit flags encoded in the upper 16 bits of ACCELERATOR events. */
+#define ARTERY_WV2_MOD_CTRL     1u
+#define ARTERY_WV2_MOD_ALT      2u
+#define ARTERY_WV2_MOD_SHIFT    4u
 
 /* Public C23 FFI surface exported for Blood `extern service`. */
 uint64_t artery_wv2_find_host_hwnd(const uint8_t *title_utf8, uint64_t title_len);
@@ -38,11 +44,15 @@ void     artery_wv2_go_forward(void);
 void     artery_wv2_reload(void);
 void     artery_wv2_set_bounds(int32_t x, int32_t y, int32_t w, int32_t h);
 void     artery_wv2_set_visible(uint32_t visible);
+void     artery_wv2_create_tab(uint64_t tab_id);
+void     artery_wv2_select_tab(uint64_t tab_id);
+void     artery_wv2_close_tab(uint64_t tab_id);
 void     artery_wv2_style_window_dark(uint64_t hwnd_u64);
 void     artery_wv2_focus_host(uint64_t hwnd_u64);
 void     artery_wv2_shutdown(void);
 
-/* Internal shared definitions between artery_wv2.c and artery_wv2_com.c. */
+/* Internal shared definitions across c/artery_wv2*.c. */
+#define ARTERY_WV2_MAX_TABS     16u
 #define ARTERY_WV2_QUEUE_CAP    64u
 #define ARTERY_WV2_TEXT_MAX     2048u
 #define ARTERY_WV2_PENDING_MAX  4096u
@@ -61,37 +71,49 @@ typedef struct ArteryWv2EventSlot {
     uint8_t  text[ARTERY_WV2_TEXT_MAX];
 } ArteryWv2EventSlot;
 
+typedef struct ArteryWv2Tab {
+    uint32_t                 used;
+    uint64_t                 tab_id;
+    uint32_t                 gen;
+    uint32_t                 ctrl_pending;
+    HWND                     child_hwnd;
+    ICoreWebView2Controller *controller;
+    ICoreWebView2           *webview;
+    uint32_t                 has_pending_url;
+    uint64_t                 pending_url_len;
+    uint8_t                  pending_url[ARTERY_WV2_PENDING_MAX];
+    EventRegistrationToken   tok_nav_starting;
+    EventRegistrationToken   tok_nav_completed;
+    EventRegistrationToken   tok_source_changed;
+    EventRegistrationToken   tok_title_changed;
+    EventRegistrationToken   tok_history_changed;
+    EventRegistrationToken   tok_accel;
+    uint32_t                 has_tok_nav_starting;
+    uint32_t                 has_tok_nav_completed;
+    uint32_t                 has_tok_source_changed;
+    uint32_t                 has_tok_title_changed;
+    uint32_t                 has_tok_history_changed;
+    uint32_t                 has_tok_accel;
+} ArteryWv2Tab;
+
 typedef struct ArteryWv2State {
     HMODULE                   loader_mod;
     ArteryCreateEnvFn         create_env_fn;
     HWND                      parent_hwnd;
-    HWND                      child_hwnd;
     BOOL                      class_registered;
     ICoreWebView2Environment *env;
-    ICoreWebView2Controller  *controller;
-    ICoreWebView2            *webview;
     HRESULT                   last_hr;
     uint32_t                  generation;
-    uint32_t                  init_pending;
+    uint32_t                  env_pending;
     uint32_t                  shutting_down;
     int32_t                   bounds_x;
     int32_t                   bounds_y;
     int32_t                   bounds_w;
     int32_t                   bounds_h;
     uint32_t                  visible;
-    uint32_t                  has_pending_url;
-    uint64_t                  pending_url_len;
-    uint8_t                   pending_url[ARTERY_WV2_PENDING_MAX];
-    EventRegistrationToken    tok_nav_starting;
-    EventRegistrationToken    tok_nav_completed;
-    EventRegistrationToken    tok_source_changed;
-    EventRegistrationToken    tok_title_changed;
-    EventRegistrationToken    tok_history_changed;
-    uint32_t                  has_tok_nav_starting;
-    uint32_t                  has_tok_nav_completed;
-    uint32_t                  has_tok_source_changed;
-    uint32_t                  has_tok_title_changed;
-    uint32_t                  has_tok_history_changed;
+    uint32_t                  has_active;
+    uint32_t                  active_slot;
+    ArteryWv2Tab              tabs[ARTERY_WV2_MAX_TABS];
     SRWLOCK                   evt_lock;
     uint32_t                  evt_head;
     uint32_t                  evt_tail;
@@ -101,21 +123,24 @@ typedef struct ArteryWv2State {
 
 extern ArteryWv2State g_wv2;
 
-void     artery_wv2_push_event(uint32_t kind,
-                               uint32_t flag,
-                               const uint8_t *text,
-                               uint64_t text_len);
-void     artery_wv2_push_wide_event(uint32_t kind, uint32_t flag, PCWSTR wtext);
-void     artery_wv2_push_init_failed(HRESULT hr, const char *stage);
-WCHAR   *artery_wv2_utf8_to_wide(const uint8_t *utf8, uint64_t len);
-void     artery_wv2_free_wide(WCHAR *wstr);
-void     artery_wv2_apply_bounds_and_visibility(void);
-void     artery_wv2_flush_pending_url(void);
+void          artery_wv2_push_event(uint32_t kind, uint32_t flag,
+                                    const uint8_t *text, uint64_t text_len);
+void          artery_wv2_push_wide_event(uint32_t kind, uint32_t flag, PCWSTR wtext);
+void          artery_wv2_push_init_failed(HRESULT hr, const char *stage);
+WCHAR        *artery_wv2_utf8_to_wide(const uint8_t *utf8, uint64_t len);
+void          artery_wv2_free_wide(WCHAR *wstr);
 
-HRESULT  artery_wv2_ensure_loader(void);
-HRESULT  artery_wv2_com_start_env(PCWSTR user_data_folder, uint32_t gen);
-void     artery_wv2_com_remove_handlers(ICoreWebView2 *webview);
-void     artery_wv2_destroy_icons(void);
+BOOL          artery_wv2_ensure_class(void);
+void          artery_wv2_apply_tab_bounds_visibility(ArteryWv2Tab *tab, uint32_t is_active);
+void          artery_wv2_flush_tab_pending_url(ArteryWv2Tab *tab);
+ArteryWv2Tab *artery_wv2_active_tab(uint32_t auto_create);
+void          artery_wv2_close_all_tabs(void);
+
+HRESULT       artery_wv2_ensure_loader(void);
+HRESULT       artery_wv2_com_start_env(PCWSTR user_data_folder, uint32_t env_gen);
+HRESULT       artery_wv2_com_create_controller(uint32_t slot_idx);
+void          artery_wv2_com_remove_tab_handlers(ArteryWv2Tab *tab);
+void          artery_wv2_destroy_icons(void);
 
 #ifdef __cplusplus
 }
