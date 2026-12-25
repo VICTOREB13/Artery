@@ -1,6 +1,6 @@
 namespace artery.chrome_ui
 
-// Artery Blood Editorial palette (sRGB hex, converted to linear RGBA via ui.Color.from_rgb).
+// Artery Blood Editorial Dark palette (sRGB hex, converted via ui.Color.from_rgb).
 pub const HEX_SURFACE_SUNKEN: u32 = 0x080b0fu32
 pub const HEX_SURFACE_BASE: u32 = 0x0f1216u32
 pub const HEX_SURFACE_RAISED: u32 = 0x15191eu32
@@ -23,6 +23,11 @@ pub const FACE_ALLO_OBLIQUE: u8 = 19u8
 
 // Layout geometry constants (logical pixels, scaled by DPI).
 pub const TOP_BAR_H: f32 = 52.0
+pub const SIDEBAR_W: f32 = 240.0
+pub const COMPACT_STRIP_H: f32 = 6.0
+pub const PALETTE_MAX_W: f32 = 560.0
+pub const PALETTE_MAX_ROWS: u64 = 8u64
+pub const OVERLAY_PANEL_W: f32 = 620.0
 pub const OMNIBOX_H: f32 = 34.0
 pub const OMNIBOX_RADIUS: f32 = 10.0
 pub const CONTROL_SIZE: f32 = 32.0
@@ -55,22 +60,82 @@ pub struct ArteryTheme {
     pub state_warn: ui.Color
 }
 
+priv fn build_theme(
+    sunken: u32,
+    base: u32,
+    raised: u32,
+    overlay: u32,
+    selected: u32,
+    hairline: u32,
+    ink_text: u32,
+    ink_quiet: u32,
+    ink_faint: u32,
+    pulse: u32,
+    blood: u32,
+    ok: u32,
+    warn: u32,
+) -> ArteryTheme {
+    ArteryTheme {
+        surface_sunken: ui.Color.from_rgb(sunken, 1.0)
+        surface_base: ui.Color.from_rgb(base, 1.0)
+        surface_raised: ui.Color.from_rgb(raised, 1.0)
+        surface_overlay: ui.Color.from_rgb(overlay, 1.0)
+        surface_selected: ui.Color.from_rgb(selected, 1.0)
+        border_hairline: ui.Color.from_rgb(hairline, 1.0)
+        ink_text: ui.Color.from_rgb(ink_text, 1.0)
+        ink_quiet: ui.Color.from_rgb(ink_quiet, 1.0)
+        ink_faint: ui.Color.from_rgb(ink_faint, 1.0)
+        accent_pulse: ui.Color.from_rgb(pulse, 1.0)
+        accent_blood: ui.Color.from_rgb(blood, 1.0)
+        state_ok: ui.Color.from_rgb(ok, 1.0)
+        state_warn: ui.Color.from_rgb(warn, 1.0)
+    }
+}
+
+/// Resolves the Artery palette for the requested `ThemeId`.
+pub fn ArteryTheme.for_id(id: artery.core.ThemeId) -> ArteryTheme {
+    match id {
+        .EditorialDark => build_theme(
+            HEX_SURFACE_SUNKEN, HEX_SURFACE_BASE, HEX_SURFACE_RAISED,
+            HEX_SURFACE_OVERLAY, HEX_SURFACE_SELECTED, HEX_BORDER_HAIRLINE,
+            HEX_INK_TEXT, HEX_INK_QUIET, HEX_INK_FAINT,
+            HEX_ACCENT_PULSE, HEX_ACCENT_BLOOD, HEX_STATE_OK, HEX_STATE_WARN,
+        )
+        .EditorialLight => build_theme(
+            0xffffffu32, 0xf4f7fbu32, 0xebeff4u32,
+            0xe2e7edu32, 0xd4dbe5u32, 0xc7d0dcu32,
+            0x1e2227u32, 0x4e5359u32, 0x73787fu32,
+            0xc52b30u32, 0xb83b36u32, 0x206b38u32, 0x7e4f04u32,
+        )
+        .HemoNight => build_theme(
+            0x0c0917u32, 0x161127u32, 0x1f1936u32,
+            0x2a2247u32, 0x362b58u32, 0x544061u32,
+            0xfff3ecu32, 0xf1d5e3u32, 0xb8a0c2u32,
+            0xff8fb1u32, 0xff93aeu32, 0x8ce0b3u32, 0xffe6a3u32,
+        )
+    }
+}
+
 /// Returns the default dark Artery Blood Editorial theme.
 pub fn ArteryTheme.editorial() -> ArteryTheme {
-    ArteryTheme {
-        surface_sunken: ui.Color.from_rgb(HEX_SURFACE_SUNKEN, 1.0)
-        surface_base: ui.Color.from_rgb(HEX_SURFACE_BASE, 1.0)
-        surface_raised: ui.Color.from_rgb(HEX_SURFACE_RAISED, 1.0)
-        surface_overlay: ui.Color.from_rgb(HEX_SURFACE_OVERLAY, 1.0)
-        surface_selected: ui.Color.from_rgb(HEX_SURFACE_SELECTED, 1.0)
-        border_hairline: ui.Color.from_rgb(HEX_BORDER_HAIRLINE, 1.0)
-        ink_text: ui.Color.from_rgb(HEX_INK_TEXT, 1.0)
-        ink_quiet: ui.Color.from_rgb(HEX_INK_QUIET, 1.0)
-        ink_faint: ui.Color.from_rgb(HEX_INK_FAINT, 1.0)
-        accent_pulse: ui.Color.from_rgb(HEX_ACCENT_PULSE, 1.0)
-        accent_blood: ui.Color.from_rgb(HEX_ACCENT_BLOOD, 1.0)
-        state_ok: ui.Color.from_rgb(HEX_STATE_OK, 1.0)
-        state_warn: ui.Color.from_rgb(HEX_STATE_WARN, 1.0)
+    ArteryTheme.for_id(.EditorialDark)
+}
+
+/// Cycles `ThemeId` in order: EditorialDark -> EditorialLight -> HemoNight.
+pub fn next_theme(id: artery.core.ThemeId) -> artery.core.ThemeId {
+    match id {
+        .EditorialDark => .EditorialLight
+        .EditorialLight => .HemoNight
+        .HemoNight => .EditorialDark
+    }
+}
+
+/// Returns the display name for a `ThemeId`.
+pub fn theme_label(id: artery.core.ThemeId) -> str {
+    match id {
+        .EditorialDark => "Editorial Dark"
+        .EditorialLight => "Editorial Light"
+        .HemoNight => "Hemo Night"
     }
 }
 

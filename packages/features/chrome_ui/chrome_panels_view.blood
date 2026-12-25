@@ -1,0 +1,254 @@
+namespace artery.chrome_ui
+
+priv fn browser_label(kind: artery.core.BrowserKind) -> str {
+    match kind {
+        .Chrome => "Chrome"
+        .Edge => "Edge"
+    }
+}
+
+/// Renders the local browsing history panel with search, visit counts, and clear action.
+pub fn draw_history_overlay(
+    history: artery.history.HistoryState,
+    theme: ArteryTheme,
+    mut v: ui.View<ChromeAction>,
+) {
+    let card_style = overlay_card_style(theme, mut v)
+    let input_style = v.style(ui.Style {
+        bg: .Some(theme.surface_sunken)
+        border: .Some(theme.border_hairline)
+        border_w: HAIRLINE_H
+        radius: OMNIBOX_RADIUS
+        corners: .Rounded
+        clip_children: true
+    })
+    let field_style = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        border_w: 0.0
+        color: .Some(theme.ink_text)
+        caret_ink: .Some(theme.accent_pulse)
+        font: font_regular(13.0)
+    })
+    let clear_style = v.style(ui.Style {
+        bg: .Some(theme.surface_raised)
+        hover_bg: .Some(theme.accent_blood)
+        border: .Some(theme.border_hairline)
+        border_w: HAIRLINE_H
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        pad: ui.Insets.xy(10.0, 5.0)
+        color: .Some(theme.ink_text)
+        font: font_medium(12.0)
+        text_trim: .Cap
+    })
+    let title_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(13.0) })
+    let meta_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(11.0) })
+    let err_style = v.style(ui.Style { color: .Some(theme.state_warn), font: font_regular(12.0) })
+    v.col("history_overlay", ui.Box {
+        w: .Fill
+        max_w: OVERLAY_PANEL_W
+        h: .Hug
+        max_h: 460.0
+        gap: 10.0
+        pad: ui.Insets.all(14.0)
+        style: card_style
+    }) { mut v =>
+        overlay_header("Historial", theme, mut v)
+        v.row("history_tools", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            v.row("history_search_box", ui.Box {
+                w: .Fill
+                h: .Fixed { pt: 34.0 }
+                align: .Center
+                pad: ui.Insets.xy(10.0, 0.0)
+                style: input_style
+            }) { mut v =>
+                v.field(
+                    "history_search",
+                    "Buscar en historial",
+                    history.query,
+                    ui.FieldSpec { w: .Fill, h: .Fixed { pt: 32.0 }, style: field_style },
+                    { move next => .SearchHistory(move next) },
+                )
+            }
+            v.button_styled("clear_history", "Limpiar", clear_style, .ClearHistory)
+        }
+        if !history.error.is_empty() {
+            v.text("history_err", history.error, err_style)
+        }
+        v.scroll("history_list", ui.Box { w: .Fill, h: .Hug, max_h: 320.0, gap: 4.0 }) { mut v =>
+            if history.entries.is_empty() {
+                overlay_empty("Sin visitas.", theme, mut v)
+            }
+            for i in 0..history.entries.len() {
+                let entry = history.entries[i]
+                let row_style = v.style(ui.Style {
+                    bg: .Some(theme.surface_raised)
+                    hover_bg: .Some(theme.surface_selected)
+                    border: .Some(theme.border_hairline)
+                    border_w: HAIRLINE_H
+                    radius: CONTROL_RADIUS
+                    corners: .Rounded
+                })
+                let visits = if entry.visit_count == 1u32 { "1 visita" } else { "${entry.visit_count} visitas" }
+                let label = if entry.title.is_empty() { entry.url.clone() } else { entry.title.clone() }
+                v.row_at("hist_row", i, ui.Box {
+                    w: .Fill
+                    h: .Fixed { pt: 36.0 }
+                    gap: 8.0
+                    align: .Center
+                    justify: .SpaceBetween
+                    pad: ui.Insets.xy(10.0, 0.0)
+                    style: row_style
+                }) { mut v =>
+                    v.on_click(.OpenUrl(entry.url.clone()))
+                    v.text("title", label, title_style)
+                    v.text("visits", visits, meta_style)
+                }
+            }
+        }
+    }
+}
+
+/// Renders the saved bookmarks overlay with open and remove actions.
+pub fn draw_bookmarks_overlay(
+    bookmarks: artery.bookmarks.BookmarksState,
+    theme: ArteryTheme,
+    mut v: ui.View<ChromeAction>,
+) {
+    let card_style = overlay_card_style(theme, mut v)
+    let title_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(13.0) })
+    let meta_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(11.0) })
+    let err_style = v.style(ui.Style { color: .Some(theme.state_warn), font: font_regular(12.0) })
+    let del_style = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(theme.surface_overlay)
+        color: .Some(theme.ink_faint)
+        hover_color: .Some(theme.accent_pulse)
+        radius: 6.0
+        corners: .Rounded
+        font: font_medium_aligned(13.0, .Center)
+        text_align: .Some(.Center)
+        text_trim: .Cap
+    })
+    v.col("bookmarks_overlay", ui.Box {
+        w: .Fill
+        max_w: OVERLAY_PANEL_W
+        h: .Hug
+        max_h: 460.0
+        gap: 10.0
+        pad: ui.Insets.all(14.0)
+        style: card_style
+    }) { mut v =>
+        overlay_header("Marcadores", theme, mut v)
+        if !bookmarks.error.is_empty() {
+            v.text("bookmarks_err", bookmarks.error, err_style)
+        }
+        v.scroll("bookmarks_list", ui.Box { w: .Fill, h: .Hug, max_h: 340.0, gap: 4.0 }) { mut v =>
+            if bookmarks.entries.is_empty() {
+                overlay_empty("Sin marcadores.", theme, mut v)
+            }
+            for i in 0..bookmarks.entries.len() {
+                let bm = bookmarks.entries[i]
+                let row_style = v.style(ui.Style {
+                    bg: .Some(theme.surface_raised)
+                    hover_bg: .Some(theme.surface_selected)
+                    border: .Some(theme.border_hairline)
+                    border_w: HAIRLINE_H
+                    radius: CONTROL_RADIUS
+                    corners: .Rounded
+                })
+                let label = if bm.title.is_empty() { bm.url.clone() } else { bm.title.clone() }
+                v.row_at("bm_row", i, ui.Box {
+                    w: .Fill
+                    h: .Fixed { pt: 36.0 }
+                    gap: 8.0
+                    align: .Center
+                    pad: ui.Insets.xy(10.0, 0.0)
+                    style: row_style
+                }) { mut v =>
+                    v.row("open", ui.Box { w: .Fill, h: .Fill, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+                        v.on_click(.OpenUrl(bm.url.clone()))
+                        v.text("title", label, title_style)
+                        v.text("folder", bm.folder.clone(), meta_style)
+                    }
+                    v.button_box("remove", "×", .Fixed { pt: 24.0 }, .Fixed { pt: 24.0 }, del_style, .RemoveBookmark(bm.url.clone()))
+                }
+            }
+        }
+    }
+}
+
+/// Renders the 1-click Chrome/Edge local profile importer overlay.
+pub fn draw_importer_overlay(
+    importer: artery.importer.ImporterState,
+    theme: ArteryTheme,
+    mut v: ui.View<ChromeAction>,
+) {
+    let card_style = overlay_card_style(theme, mut v)
+    let title_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(13.0) })
+    let meta_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(12.0) })
+    let ok_style = v.style(ui.Style { color: .Some(theme.state_ok), font: font_medium(12.0) })
+    let err_style = v.style(ui.Style { color: .Some(theme.state_warn), font: font_regular(12.0) })
+    let run_style = v.style(ui.Style {
+        bg: .Some(theme.accent_pulse)
+        hover_bg: .Some(theme.accent_blood)
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        pad: ui.Insets.xy(12.0, 5.0)
+        color: .Some(ui.Color.from_rgb(0xffffffu32, 1.0))
+        font: font_medium(12.0)
+        text_trim: .Cap
+    })
+    v.col("importer_overlay", ui.Box {
+        w: .Fill
+        max_w: OVERLAY_PANEL_W
+        h: .Hug
+        gap: 10.0
+        pad: ui.Insets.all(14.0)
+        style: card_style
+    }) { mut v =>
+        overlay_header("Importar datos", theme, mut v)
+        v.text("imp_sub", "Trae marcadores e historial desde Chrome o Edge.", meta_style)
+        if !importer.error.is_empty() {
+            v.text("imp_err", importer.error, err_style)
+        }
+        if importer.profiles.is_empty() {
+            overlay_empty("Sin perfiles locales.", theme, mut v)
+        }
+        for i in 0..importer.profiles.len() {
+            let prof = importer.profiles[i]
+            let row_style = v.style(ui.Style {
+                bg: .Some(theme.surface_raised)
+                border: .Some(theme.border_hairline)
+                border_w: HAIRLINE_H
+                radius: CONTROL_RADIUS
+                corners: .Rounded
+            })
+            v.row_at("prof_row", i, ui.Box {
+                w: .Fill
+                h: .Fixed { pt: 42.0 }
+                gap: 8.0
+                align: .Center
+                justify: .SpaceBetween
+                pad: ui.Insets.xy(10.0, 0.0)
+                style: row_style
+            }) { mut v =>
+                v.text("name", "${browser_label(prof.browser)} · ${prof.name}", title_style)
+                if !importer.busy {
+                    v.button_styled("run_import", "Importar", run_style, .RunImport(prof.id.clone()))
+                } else {
+                    v.text("busy", "Importando...", meta_style)
+                }
+            }
+        }
+        if importer.preview is .Some(prev) {
+            v.text("imp_preview", "Vista previa: ${prev.bookmarks_count} marcadores, ${prev.history_count} visitas.", meta_style)
+        }
+        if importer.report is .Some(rep) {
+            v.text("imp_report", "Agregados: ${rep.bookmarks_added} marcadores, ${rep.history_added} visitas. Omitidos: ${rep.skipped}.", ok_style)
+            if !rep.failed_msg.is_empty() {
+                v.text("imp_rep_err", rep.failed_msg, err_style)
+            }
+        }
+    }
+}

@@ -1,0 +1,184 @@
+namespace artery.chrome_ui
+
+priv fn overlay_card_style(theme: ArteryTheme, mut v: ui.View<ChromeAction>) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(theme.surface_overlay)
+        border: .Some(theme.border_hairline)
+        border_w: HAIRLINE_H
+        radius: 12.0
+        corners: .Rounded
+        clip_children: true
+    })
+}
+
+priv fn overlay_header(title: str, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
+    let title_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_bold(15.0) })
+    let close_style = v.style(ui.Style {
+        bg: .Some(theme.surface_raised)
+        hover_bg: .Some(theme.surface_selected)
+        border: .Some(theme.border_hairline)
+        border_w: HAIRLINE_H
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        pad: ui.Insets.xy(10.0, 4.0)
+        color: .Some(theme.ink_text)
+        font: font_medium(12.0)
+        text_trim: .Cap
+    })
+    v.row("overlay_header", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.text("title", title, title_style)
+        v.button_styled("close_overlay", "Cerrar", close_style, .CloseOverlay)
+    }
+}
+
+priv fn overlay_empty(msg: str, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
+    let style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(13.0) })
+    v.text("empty", msg, style)
+}
+
+priv fn kind_badge(kind: artery.omnibox.SuggestionKind) -> str {
+    match kind {
+        .Bang => "Atajo"
+        .Bookmark => "Marcador"
+        .History => "Historial"
+    }
+}
+
+/// Renders the centered Command Palette overlay (max 560px wide, max 8 visible rows).
+pub fn draw_palette_overlay(
+    palette: artery.command_palette.PaletteState,
+    theme: ArteryTheme,
+    mut v: ui.View<ChromeAction>,
+) {
+    let card_style = overlay_card_style(theme, mut v)
+    let input_box_style = v.style(ui.Style {
+        bg: .Some(theme.surface_sunken)
+        border: .Some(theme.accent_pulse)
+        border_w: HAIRLINE_H
+        radius: OMNIBOX_RADIUS
+        corners: .Rounded
+        clip_children: true
+    })
+    let field_style = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        border_w: 0.0
+        color: .Some(theme.ink_text)
+        caret_ink: .Some(theme.accent_pulse)
+        font: font_regular(14.0)
+    })
+    let hint_style = v.style(ui.Style { color: .Some(theme.ink_faint), font: font_regular(11.0) })
+    let count = if palette.filtered.len() < PALETTE_MAX_ROWS { palette.filtered.len() } else { PALETTE_MAX_ROWS }
+    v.col("palette_overlay", ui.Box {
+        w: .Fill
+        max_w: PALETTE_MAX_W
+        h: .Hug
+        gap: 10.0
+        pad: ui.Insets.all(14.0)
+        style: card_style
+    }) { mut v =>
+        v.row("palette_input_box", ui.Box {
+            w: .Fill
+            h: .Fixed { pt: 38.0 }
+            align: .Center
+            pad: ui.Insets.xy(12.0, 0.0)
+            style: input_box_style
+        }) { mut v =>
+            v.field(
+                "palette_input",
+                "Buscar comando",
+                palette.query,
+                ui.FieldSpec { w: .Fill, h: .Fixed { pt: 36.0 }, style: field_style },
+                { move next => .Palette(.QueryChanged { query: move next }) },
+            )
+            v.on_key(.Down, ui.Mods {}, .Palette(.SelectNext))
+            v.on_key(.Up, ui.Mods {}, .Palette(.SelectPrev))
+            v.on_key(.Enter, ui.Mods {}, .Palette(.Confirm))
+            v.on_key(.Escape, ui.Mods {}, .CloseOverlay)
+        }
+        v.col("palette_rows", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
+            if count == 0u64 {
+                overlay_empty("Sin comandos.", theme, mut v)
+            }
+            for i in 0..count {
+                let entry = palette.filtered[i]
+                let selected = i == palette.selected
+                let row_style = v.style(ui.Style {
+                    bg: .Some(if selected { theme.surface_selected } else { theme.surface_raised })
+                    hover_bg: .Some(theme.surface_selected)
+                    border: .Some(if selected { theme.accent_pulse } else { theme.border_hairline })
+                    border_w: HAIRLINE_H
+                    radius: CONTROL_RADIUS
+                    corners: .Rounded
+                })
+                let title_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(13.0) })
+                let meta_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(11.0) })
+                v.row_at("pal_row", i, ui.Box {
+                    w: .Fill
+                    h: .Fixed { pt: 34.0 }
+                    gap: 8.0
+                    align: .Center
+                    justify: .SpaceBetween
+                    pad: ui.Insets.xy(10.0, 0.0)
+                    style: row_style
+                }) { mut v =>
+                    v.on_click(.Palette(.Confirm))
+                    v.text("title", entry.title.clone(), title_style)
+                    let hint = if entry.shortcut.is_empty() { entry.category.clone() } else { entry.shortcut.clone() }
+                    v.text("shortcut", hint, meta_style)
+                }
+            }
+        }
+        v.row("palette_hints", ui.Box { w: .Fill, h: .Hug, justify: .SpaceBetween }) { mut v =>
+            v.text("hint_nav", "Arriba/Abajo mover", hint_style)
+            v.text("hint_exec", "Enter ejecutar · Esc cerrar", hint_style)
+        }
+    }
+}
+
+/// Renders the ranked omnibox suggestions overlay (bangs, bookmarks, history).
+pub fn draw_suggestions_overlay(
+    items: [artery.omnibox.OmniboxSuggestion],
+    theme: ArteryTheme,
+    mut v: ui.View<ChromeAction>,
+) {
+    let card_style = overlay_card_style(theme, mut v)
+    let title_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(13.0) })
+    let meta_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(11.0) })
+    v.col("suggestions_overlay", ui.Box {
+        w: .Fill
+        max_w: OVERLAY_PANEL_W
+        h: .Hug
+        gap: 8.0
+        pad: ui.Insets.all(14.0)
+        style: card_style
+    }) { mut v =>
+        overlay_header("Sugerencias", theme, mut v)
+        if items.len() == 0u64 {
+            overlay_empty("Sin sugerencias.", theme, mut v)
+        }
+        for i in 0..items.len() {
+            let item = items[i]
+            let row_style = v.style(ui.Style {
+                bg: .Some(theme.surface_raised)
+                hover_bg: .Some(theme.surface_selected)
+                border: .Some(theme.border_hairline)
+                border_w: HAIRLINE_H
+                radius: CONTROL_RADIUS
+                corners: .Rounded
+            })
+            v.row_at("sug_row", i, ui.Box {
+                w: .Fill
+                h: .Fixed { pt: 36.0 }
+                gap: 8.0
+                align: .Center
+                justify: .SpaceBetween
+                pad: ui.Insets.xy(10.0, 0.0)
+                style: row_style
+            }) { mut v =>
+                v.on_click(.OpenUrl(item.url.clone()))
+                v.text("title", item.title.clone(), title_style)
+                v.text("badge", "${kind_badge(item.kind)} · ${item.hint}", meta_style)
+            }
+        }
+    }
+}

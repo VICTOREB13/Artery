@@ -6,5 +6,11 @@ Package {
         Dep { name: "ui.tokens", source: .Blood }
         Dep { name: "artery.core", source: .Path { path: "../../core" } }
         Dep { name: "artery.navigation", source: .Path { path: "../navigation" } }
+        Dep { name: "artery.tabs", source: .Path { path: "../tabs" } }
+        Dep { name: "artery.command_palette", source: .Path { path: "../command_palette" } }
+        Dep { name: "artery.omnibox", source: .Path { path: "../omnibox" } }
+        Dep { name: "artery.history", source: .Path { path: "../history" } }
+        Dep { name: "artery.bookmarks", source: .Path { path: "../bookmarks" } }
+        Dep { name: "artery.importer", source: .Path { path: "../importer" } }
     ]
 }

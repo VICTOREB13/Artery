@@ -1,0 +1,264 @@
+namespace artery.chrome_ui
+
+priv struct V3Harness {
+    frame: ChromeFrame
+    actions: Vec<ChromeAction> = []
+}
+
+priv fn make_frame() -> ChromeFrame {
+    ChromeFrame {
+        nav: artery.navigation.NavState.new(1280.0, 820.0)
+        tabs: artery.tabs.TabsState.new()
+        theme_id: .EditorialDark
+        overlay: .None
+        palette: artery.command_palette.PaletteState.new()
+        suggestions: []
+        history: artery.history.HistoryState.new()
+        bookmarks: artery.bookmarks.BookmarksState.new()
+        importer: artery.importer.ImporterState.new()
+    }
+}
+
+priv fn v3_record(
+    mut h: V3Harness,
+    move msg: ChromeAction,
+    move cmds: ui.Cmds<ChromeAction>,
+) -> ui.Cmds<ChromeAction> {
+    h.actions.push(move msg)
+    move cmds
+}
+
+priv fn click_center(
+    mut h: V3Harness,
+    mut w: ui.Scene<ChromeAction>,
+    target: ui.Id,
+) {
+    if w.rect_of(target) is .Some(r) {
+        let cx = r.x + r.w * 0.5
+        let cy = r.y + r.h * 0.5
+        w.input_with(
+            mut h,
+            .Down { x: cx, y: cy },
+            { st, mut v => draw_chrome_v3(st.frame, mut v) },
+            { mut st, move m, move cmds => v3_record(mut st, move m, move cmds) },
+        )
+        w.input_with(
+            mut h,
+            .Up { x: cx, y: cy },
+            { st, mut v => draw_chrome_v3(st.frame, mut v) },
+            { mut st, move m, move cmds => v3_record(mut st, move m, move cmds) },
+        )
+    } else {
+        assert false
+    }
+}
+
+// Boundary / Contract: 3 themes & geometry constants
+test "three Artery themes match design_system tokens and cycle cleanly" {
+    let dark = ArteryTheme.for_id(.EditorialDark)
+    assert color_eq(dark.surface_sunken, ui.Color.from_rgb(0x080b0fu32, 1.0))
+    assert color_eq(dark.accent_pulse, ui.Color.from_rgb(0xff4057u32, 1.0))
+
+    let light = ArteryTheme.for_id(.EditorialLight)
+    assert color_eq(light.surface_sunken, ui.Color.from_rgb(0xffffffu32, 1.0))
+    assert color_eq(light.surface_base, ui.Color.from_rgb(0xf4f7fbu32, 1.0))
+    assert color_eq(light.accent_pulse, ui.Color.from_rgb(0xc52b30u32, 1.0))
+    assert color_eq(light.ink_text, ui.Color.from_rgb(0x1e2227u32, 1.0))
+
+    let hemo = ArteryTheme.for_id(.HemoNight)
+    assert color_eq(hemo.surface_sunken, ui.Color.from_rgb(0x0c0917u32, 1.0))
+    assert color_eq(hemo.surface_base, ui.Color.from_rgb(0x161127u32, 1.0))
+    assert color_eq(hemo.border_hairline, ui.Color.from_rgb(0x544061u32, 1.0))
+    assert color_eq(hemo.accent_pulse, ui.Color.from_rgb(0xff8fb1u32, 1.0))
+
+    assert next_theme(.EditorialDark) == .EditorialLight
+    assert next_theme(.EditorialLight) == .HemoNight
+    assert next_theme(.HemoNight) == .EditorialDark
+    assert theme_label(.EditorialDark) == "Editorial Dark"
+    assert theme_label(.EditorialLight) == "Editorial Light"
+    assert theme_label(.HemoNight) == "Hemo Night"
+
+    assert SIDEBAR_W == 240.0
+    assert COMPACT_STRIP_H == 6.0
+    assert PALETTE_MAX_W == 560.0
+    assert PALETTE_MAX_ROWS == 8u64
+}
+
+// Business Happy Path: Zen sidebar 240px + quick actions
+test "Zen sidebar renders at 240px with workspaces, tabs, and actions" {
+    let h = V3Harness { frame: make_frame() }
+    let sh = ui.Window.headless(.Dark)
+    let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w.step_with(h.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+
+    let sidebar = ui.key("chrome").child("sidebar")
+    assert w.rect_of(sidebar) is .Some(_)
+    if w.rect_of(sidebar) is .Some(sr) {
+        assert sr.w == SIDEBAR_W
+    }
+
+    let inner = sidebar.child("sidebar_inner")
+    let qa = inner.child("quick_actions")
+    assert w.rect_of(inner.child("new_tab")) is .Some(_)
+    assert w.rect_of(qa.child("row_lib").child("btn_bookmarks")) is .Some(_)
+    assert w.rect_of(qa.child("row_lib").child("btn_history")) is .Some(_)
+    assert w.rect_of(qa.child("row_tools").child("btn_import")) is .Some(_)
+    assert w.rect_of(qa.child("row_tools").child("btn_compact")) is .Some(_)
+    assert w.rect_of(qa.child("btn_theme")) is .Some(_)
+
+    click_center(mut h, mut w, qa.child("btn_theme"))
+    assert h.actions.len() == 1u64
+    assert h.actions[0] is .CycleTheme
+}
+
+// Domain Invariant: Compact 6px auto-hide reveal strip in Web mode
+test "compact mode hides topbar into 6px strip and click reveals toolbar" {
+    let f = make_frame()
+    f.nav.mode = .Web
+    f.nav.active_url = "https://blood-lang.org"
+    f.tabs.sidebar_open = false
+    f.tabs.compact_mode = true
+    f.tabs.toolbar_revealed = false
+    let h = V3Harness { frame: f }
+
+    let sh = ui.Window.headless(.Dark)
+    let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w.step_with(h.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+
+    assert w.rect_of(ui.key("chrome").child("sidebar")) is .None
+    let strip = ui.key("chrome").child("main").child("compact_strip")
+    assert w.rect_of(strip) is .Some(_)
+    if w.rect_of(strip) is .Some(r) {
+        assert r.h == COMPACT_STRIP_H
+    }
+    assert w.rect_of(ui.key("chrome").child("main").child("topbar")) is .None
+
+    click_center(mut h, mut w, strip)
+    assert h.actions.len() == 1u64
+    if h.actions[0] is .Tab(tmsg) {
+        assert tmsg is .SetToolbarRevealed { revealed: true }
+    } else {
+        assert false
+    }
+}
+
+// Command Palette overlay: max 560px width, max 8 rows, Escape closes
+test "command palette overlay respects 560px max width and 8 row cap" {
+    let f = make_frame()
+    f.overlay = .Palette
+    f.palette.open = true
+    let h = V3Harness { frame: f }
+
+    let sh = ui.Window.headless(.Dark)
+    let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w.step_with(h.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+
+    let host = ui.key("chrome").child("main").child("overlay_host")
+    let card = host.child("palette_overlay")
+    assert w.rect_of(card) is .Some(_)
+    if w.rect_of(card) is .Some(r) {
+        assert r.w <= PALETTE_MAX_W
+    }
+    let rows = card.child("palette_rows")
+    assert w.rect_of(rows.child("pal_row").index(0u64)) is .Some(_)
+    assert w.rect_of(rows.child("pal_row").index(7u64)) is .Some(_)
+    assert w.rect_of(rows.child("pal_row").index(8u64)) is .None
+
+    w.input_with(
+        mut h,
+        .Key { key: .Escape, mods: ui.Mods {} },
+        { st, mut v => draw_chrome_v3(st.frame, mut v) },
+        { mut st, move m, move cmds => v3_record(mut st, move m, move cmds) },
+    )
+    assert h.actions.len() == 1u64
+    assert h.actions[0] is .CloseOverlay
+}
+
+// Overlays: Suggestions, History, Bookmarks, Importer
+test "suggestions, history, bookmarks, and importer overlays render and emit actions" {
+    let sh = ui.Window.headless(.Dark)
+
+    // Suggestions
+    let f_sug = make_frame()
+    f_sug.overlay = .Suggestions
+    f_sug.suggestions = [
+        artery.omnibox.OmniboxSuggestion { kind: .Bang, title: "Google", url: "https://www.google.com", hint: "!g" },
+    ]
+    let w_sug = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w_sug.step_with(f_sug, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+    let host = ui.key("chrome").child("main").child("overlay_host")
+    assert w_sug.rect_of(host.child("suggestions_overlay").child("sug_row").index(0u64)) is .Some(_)
+
+    // History
+    let f_hist = make_frame()
+    f_hist.overlay = .History
+    f_hist.history.entries = [
+        artery.core.HistoryEntry { url: "https://blood-lang.org", title: "Blood Lang", visit_count: 3u32, last_visited_ms: 100u64 },
+    ]
+    let h_hist = V3Harness { frame: f_hist }
+    let w_hist = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w_hist.step_with(h_hist.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+    let clear_btn = host.child("history_overlay").child("history_tools").child("clear_history")
+    assert w_hist.rect_of(clear_btn) is .Some(_)
+    click_center(mut h_hist, mut w_hist, clear_btn)
+    assert h_hist.actions.len() == 1u64
+    assert h_hist.actions[0] is .ClearHistory
+
+    // Bookmarks
+    let f_bm = make_frame()
+    f_bm.overlay = .Bookmarks
+    f_bm.bookmarks.entries = [
+        artery.core.BookmarkEntry { id: 1u64, url: "https://github.com", title: "GitHub", folder: "Dev", created_ms: 1u64 },
+    ]
+    let h_bm = V3Harness { frame: f_bm }
+    let w_bm = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w_bm.step_with(h_bm.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+    let rm_btn = host.child("bookmarks_overlay").child("bookmarks_list").child("bm_row").index(0u64).child("remove")
+    assert w_bm.rect_of(rm_btn) is .Some(_)
+    click_center(mut h_bm, mut w_bm, rm_btn)
+    assert h_bm.actions.len() == 1u64
+    assert h_bm.actions[0] is .RemoveBookmark(_)
+
+    // Importer
+    let f_imp = make_frame()
+    f_imp.overlay = .Importer
+    f_imp.importer.profiles = [
+        artery.core.DetectedProfile { id: "chrome-default", browser: .Chrome, name: "Default", has_bookmarks: true, has_history: true },
+    ]
+    f_imp.importer.preview = .Some(artery.core.ImportPreview { profile_id: "chrome-default", bookmarks_count: 12u32, history_count: 40u32 })
+    f_imp.importer.report = .Some(artery.core.ImportReport { bookmarks_added: 12u32, history_added: 40u32, skipped: 1u32, failed_msg: "" })
+    let h_imp = V3Harness { frame: f_imp }
+    let w_imp = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w_imp.step_with(h_imp.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+    let imp_btn = host.child("importer_overlay").child("prof_row").index(0u64).child("run_import")
+    assert w_imp.rect_of(imp_btn) is .Some(_)
+    click_center(mut h_imp, mut w_imp, imp_btn)
+    assert h_imp.actions.len() == 1u64
+    assert h_imp.actions[0] is .RunImport(_)
+}
+
+// Topbar v3 controls and bookmark state
+test "enhanced topbar v3 renders star, sidebar toggle, Ctrl+K, and compact toggle" {
+    let f = make_frame()
+    f.nav.mode = .Web
+    f.nav.active_url = "https://github.com"
+    f.bookmarks.entries = [
+        artery.core.BookmarkEntry { id: 1u64, url: "https://github.com", title: "GitHub", folder: "Dev", created_ms: 1u64 },
+    ]
+    let h = V3Harness { frame: f }
+    let sh = ui.Window.headless(.Light)
+    let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w.step_with(h.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+
+    let bar = ui.key("chrome").child("main").child("topbar").child("bar")
+    assert w.rect_of(bar.child("sidebar_toggle")) is .Some(_)
+    assert w.rect_of(bar.child("bookmark_star")) is .Some(_)
+    assert w.rect_of(bar.child("palette_btn")) is .Some(_)
+    assert w.rect_of(bar.child("compact_toggle")) is .Some(_)
+    assert is_url_bookmarked(h.frame.bookmarks, "https://github.com")
+    assert !is_url_bookmarked(h.frame.bookmarks, "https://example.com")
+
+    click_center(mut h, mut w, bar.child("bookmark_star"))
+    assert h.actions.len() == 1u64
+    assert h.actions[0] is .ToggleBookmark
+}
