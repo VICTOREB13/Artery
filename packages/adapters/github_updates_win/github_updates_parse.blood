@@ -1,0 +1,233 @@
+namespace artery.github_updates_win
+
+priv fn skip_ws(s: str, start: u64) -> u64 {
+    let pos = start
+    while pos < s.len() {
+        let b = s.byte(pos)
+        if b == ' ' || b == '\t' || b == '\r' || b == '\n' {
+            pos += 1
+        } else {
+            break
+        }
+    }
+    pos
+}
+
+priv fn parse_json_string(s: str, start: u64) -> Option<(str, u64)> {
+    if start >= s.len() || s.byte(start) != '"' {
+        return .None
+    }
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(64)
+    let i = start + 1
+    while i < s.len() {
+        let b = s.byte(i)
+        if b == '"' {
+            let text = try { out.to_str()? } catch { std.Malformed { .. } => return .None }
+            return .Some((text, i + 1))
+        }
+        if b == '\\' {
+            if i + 1 >= s.len() {
+                return .None
+            }
+            let esc = s.byte(i + 1)
+            match esc {
+                '"' => out.push_byte('"'),
+                '\\' => out.push_byte('\\'),
+                '/' => out.push_byte('/'),
+                'n' => out.push_byte('\n'),
+                'r' => out.push_byte('\r'),
+                't' => out.push_byte('\t'),
+                'b' => out.push_byte(8),
+                'f' => out.push_byte(12),
+                'u' => {
+                    if i + 5 >= s.len() {
+                        return .None
+                    }
+                    out.push_byte('?')
+                    i += 4
+                },
+                _ => out.push_byte(esc),
+            }
+            i += 2
+        } else {
+            out.push_byte(b)
+            i += 1
+        }
+    }
+    .None
+}
+
+priv fn skip_json_value(s: str, start: u64) -> u64 {
+    let pos = skip_ws(s, start)
+    if pos >= s.len() { return pos }
+    let b = s.byte(pos)
+    if b == '"' {
+        return match parse_json_string(s, pos) {
+            .Some((_, end)) => end,
+            .None => s.len(),
+        }
+    }
+    if b == '{' || b == '[' {
+        let depth: u32 = 1
+        let i = pos + 1
+        while i < s.len() && depth > 0 {
+            let c = s.byte(i)
+            if c == '"' {
+                i = match parse_json_string(s, i) {
+                    .Some((_, end)) => end,
+                    .None => return s.len(),
+                }
+                continue
+            }
+            if c == '{' || c == '[' { depth += 1 }
+            if c == '}' || c == ']' { depth -= 1 }
+            i += 1
+        }
+        return i
+    }
+    let i = pos
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == ',' || c == '}' || c == ']' || c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+            break
+        }
+        i += 1
+    }
+    i
+}
+
+priv fn find_top_string_field(json: str, target_key: str) -> str {
+    let pos = skip_ws(json, 0)
+    if pos >= json.len() || json.byte(pos) != '{' { return "" }
+    pos += 1
+    while pos < json.len() {
+        pos = skip_ws(json, pos)
+        if pos >= json.len() || json.byte(pos) == '}' { break }
+        if json.byte(pos) == ',' { pos += 1; continue }
+        let (key, after_k) = match parse_json_string(json, pos) {
+            .Some(v) => v,
+            .None => break,
+        }
+        pos = skip_ws(json, after_k)
+        if pos >= json.len() || json.byte(pos) != ':' { break }
+        pos = skip_ws(json, pos + 1)
+        if key == target_key && pos < json.len() && json.byte(pos) == '"' {
+            return match parse_json_string(json, pos) {
+                .Some((val, _)) => val,
+                .None => "",
+            }
+        }
+        pos = skip_json_value(json, pos)
+    }
+    ""
+}
+
+priv fn find_assets_array(json: str) -> Option<str> {
+    let pos = skip_ws(json, 0)
+    if pos >= json.len() || json.byte(pos) != '{' { return .None }
+    pos += 1
+    while pos < json.len() {
+        pos = skip_ws(json, pos)
+        if pos >= json.len() || json.byte(pos) == '}' { break }
+        if json.byte(pos) == ',' { pos += 1; continue }
+        let (key, after_k) = parse_json_string(json, pos)?
+        pos = skip_ws(json, after_k)
+        if pos >= json.len() || json.byte(pos) != ':' { return .None }
+        pos = skip_ws(json, pos + 1)
+        if key == "assets" && pos < json.len() && json.byte(pos) == '[' {
+            let end = skip_json_value(json, pos)
+            return .Some(json[pos..end].clone())
+        }
+        pos = skip_json_value(json, pos)
+    }
+    .None
+}
+
+priv fn to_ascii_lower(s: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(s.len())
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b >= 'A' && b <= 'Z' { out.push_byte(b + 32) } else { out.push_byte(b) }
+    }
+    try { out.to_str()? } catch { std.Malformed { .. } => s.clone() }
+}
+
+priv fn is_hex64(s: str) -> bool {
+    if s.len() != 64 { return false }
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        let ok = (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')
+        if !ok { return false }
+    }
+    true
+}
+
+/// Parses a GitHub Releases `/latest` JSON payload into `ReleaseInfo`.
+pub fn parse_release_json(json: str) -> Option<artery.core.ReleaseInfo> {
+    let tag = find_top_string_field(json, "tag_name")
+    if tag.is_empty() { return .None }
+    let name = find_top_string_field(json, "name")
+    let body = find_top_string_field(json, "body")
+    let html_url = find_top_string_field(json, "html_url")
+    let published_at = find_top_string_field(json, "published_at")
+    let assets = find_assets_array(json)?
+    let zip_url = ""
+    let zip_name = ""
+    let sums_url = ""
+    let pos: u64 = 1
+    while pos < assets.len() {
+        pos = skip_ws(assets, pos)
+        if pos >= assets.len() || assets.byte(pos) == ']' { break }
+        if assets.byte(pos) == ',' { pos += 1; continue }
+        let end = skip_json_value(assets, pos)
+        if assets.byte(pos) == '{' {
+            let obj = assets[pos..end]
+            let aname = find_top_string_field(obj, "name")
+            let aurl = find_top_string_field(obj, "browser_download_url")
+            if aname.ends_with("-win-x64.zip") {
+                zip_name = aname
+                zip_url = aurl
+            } else if aname == "SHA256SUMS.txt" {
+                sums_url = aurl
+            }
+        }
+        pos = end
+    }
+    .Some(artery.core.ReleaseInfo {
+        tag,
+        name: if name.is_empty() { tag.clone() } else { name },
+        body,
+        html_url,
+        published_at,
+        zip_url,
+        zip_name,
+        sums_url,
+    })
+}
+
+/// Extracts the expected lowercase SHA-256 hex digest for `filename` from `SHA256SUMS.txt`.
+pub fn parse_sha256_sums(text: str, filename: str) -> Option<str> {
+    for raw_line in text.lines() {
+        let line = raw_line.trim()
+        if line.len() < 66 { continue }
+        let hash = line[0..64].clone()
+        if !is_hex64(hash) { continue }
+        let rest = line[64..line.len()].trim()
+        let entry = if rest.starts_with("*") { rest[1..rest.len()].trim() } else { rest }
+        if entry == filename {
+            return .Some(to_ascii_lower(hash).clone())
+        }
+    }
+    .None
+}
+
+/// Maps a GitHub HTTP status code into the domain `ReleaseError`.
+pub fn map_http_status(status: i32) -> artery.core.ReleaseError {
+    match status {
+        401 => .PrivateOrNotFound,
+        404 => .PrivateOrNotFound,
+        403 => .RateLimited,
+        429 => .RateLimited,
+        _ => .NetworkFailed { detail: "HTTP $status" },
+    }
+}

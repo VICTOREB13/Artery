@@ -1,0 +1,7 @@
+Package {
+    name: "artery.releases"
+    caps: []
+    deps: [
+        Dep { name: "artery.core", source: .Path { path: "../../core" } }
+    ]
+}

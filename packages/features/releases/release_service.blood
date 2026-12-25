@@ -1,0 +1,189 @@
+namespace artery.releases
+
+priv fn parse_u32_segment(raw: str) -> Option<u32> {
+    if raw.is_empty() {
+        return .None
+    }
+    let acc: u64 = 0
+    for i in 0..raw.len() {
+        let b = raw.byte(i)
+        if b < '0' || b > '9' {
+            return .None
+        }
+        acc = acc * 10 + (b - '0').to_u64()
+        if acc > 4_294_967_295u64 {
+            return .None
+        }
+    }
+    .Some(acc.to_u32())
+}
+
+priv fn strip_suffix(raw: str) -> str {
+    let end = raw.len()
+    for i in 0..raw.len() {
+        let b = raw.byte(i)
+        if b == '-' || b == '+' {
+            end = i
+            break
+        }
+    }
+    if end == raw.len() {
+        raw.clone()
+    } else {
+        raw[0..end].clone()
+    }
+}
+
+/// Parses `v1.2.3`, `V1.2.3`, or `1.2.3-rc.1+meta` into a `SemVer`.
+pub fn parse_semver(raw: str) -> Option<SemVer> {
+    let s = raw.trim()
+    if s.is_empty() {
+        return .None
+    }
+    let body = if s.byte(0) == 'v' || s.byte(0) == 'V' {
+        s[1..s.len()].clone()
+    } else {
+        s.clone()
+    }
+    let core = strip_suffix(body)
+    let parts = core.split(".")
+    if parts.len() != 3 {
+        return .None
+    }
+    let major = parse_u32_segment(parts[0])?
+    let minor = parse_u32_segment(parts[1])?
+    let patch = parse_u32_segment(parts[2])?
+    .Some(SemVer { major, minor, patch })
+}
+
+/// Returns `true` when `candidate` is strictly newer than `current`.
+pub fn is_newer(current: str, candidate: str) -> bool {
+    let cur = match parse_semver(current) {
+        .Some(v) => v,
+        .None => return false,
+    }
+    let cand = match parse_semver(candidate) {
+        .Some(v) => v,
+        .None => return false,
+    }
+    if cand.major != cur.major { return cand.major > cur.major }
+    if cand.minor != cur.minor { return cand.minor > cur.minor }
+    cand.patch > cur.patch
+}
+
+priv fn strip_bold_markers(raw: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(raw.len())
+    let i: u64 = 0
+    while i < raw.len() {
+        if i + 1 < raw.len() && raw.byte(i) == '*' && raw.byte(i + 1) == '*' {
+            i += 2
+        } else {
+            out.push_byte(raw.byte(i))
+            i += 1
+        }
+    }
+    try { out.to_str()? } catch { std.Malformed { .. } => raw.clone() }
+}
+
+priv fn trim_list_prefix(line: str) -> str {
+    let t = line.trim()
+    if t.starts_with("- ") || t.starts_with("* ") {
+        t[2..t.len()].trim()
+    } else {
+        t
+    }
+}
+
+priv fn parse_version_header(line: str) -> Option<(str, str)> {
+    let rest = line[3..line.len()].trim()
+    if !rest.starts_with("[") {
+        return .None
+    }
+    let close_idx = try { rest.find("]")? } catch { std.NotFound { .. } => return .None }
+    let version = rest[1..close_idx].trim()
+    if version.is_empty() || version == "Unreleased" {
+        return .None
+    }
+    let after = rest[(close_idx + 1)..rest.len()].trim()
+    let date = if after.starts_with("-") {
+        after[1..after.len()].trim()
+    } else {
+        after
+    }
+    .Some((version.clone(), date.clone()))
+}
+
+priv fn flush_section(mut sections: Vec<ChangelogSection>, mut heading: str, mut items: Vec<str>) -> () {
+    let moved_items = std.mem.replace(mut items, [])
+    let moved_heading = std.mem.replace(mut heading, "")
+    if !moved_heading.is_empty() && !moved_items.is_empty() {
+        sections.push(ChangelogSection { heading: moved_heading, items: moved_items })
+    }
+}
+
+priv fn flush_entry(
+    mut entries: Vec<ChangelogEntry>,
+    mut version: str,
+    mut date: str,
+    mut sections: Vec<ChangelogSection>,
+    mut heading: str,
+    mut items: Vec<str>,
+) -> () {
+    flush_section(mut sections, mut heading, mut items)
+    let moved_ver = std.mem.replace(mut version, "")
+    let moved_date = std.mem.replace(mut date, "")
+    let moved_sections = std.mem.replace(mut sections, [])
+    if !moved_ver.is_empty() {
+        entries.push(ChangelogEntry { version: moved_ver, date: moved_date, sections: moved_sections })
+    }
+}
+
+/// Parses Artery's Keep-a-Changelog Markdown into structured release entries.
+pub fn parse_changelog_md(md: str) -> Vec<ChangelogEntry> {
+    let entries: Vec<ChangelogEntry> = []
+    let version = ""
+    let date = ""
+    let sections: Vec<ChangelogSection> = []
+    let heading = ""
+    let items: Vec<str> = []
+    for raw_line in md.lines() {
+        let line = raw_line.trim()
+        if line.starts_with("## ") {
+            flush_entry(mut entries, mut version, mut date, mut sections, mut heading, mut items)
+            if parse_version_header(line) is .Some((ver, d)) {
+                version = ver
+                date = d
+            }
+            continue
+        }
+        if version.is_empty() {
+            continue
+        }
+        if line.starts_with("### ") {
+            flush_section(mut sections, mut heading, mut items)
+            heading = line[4..line.len()].trim().clone()
+        } else if line.starts_with("- ") || line.starts_with("* ") {
+            let item = strip_bold_markers(trim_list_prefix(line))
+            if !item.is_empty() {
+                if heading.is_empty() {
+                    heading = "General"
+                }
+                items.push(item)
+            }
+        }
+    }
+    flush_entry(mut entries, mut version, mut date, mut sections, mut heading, mut items)
+    entries
+}
+
+/// Splits remote release notes into non-empty plain-text lines.
+pub fn normalize_release_notes(body: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for raw_line in body.lines() {
+        let clean = strip_bold_markers(trim_list_prefix(raw_line))
+        if !clean.is_empty() {
+            out.push(clean)
+        }
+    }
+    out
+}

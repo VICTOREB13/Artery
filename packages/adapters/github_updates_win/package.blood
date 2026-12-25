@@ -1,0 +1,26 @@
+Package {
+    name: "artery.github_updates_win"
+    caps: []
+    test_caps: [.Env, .Fs]
+    deps: [
+        Dep { name: "artery.core", source: .Path { path: "../../core" } }
+    ]
+    ffi: Ffi {
+        symbols: ["artery_gh_*"]
+        windows: Link {
+            c_sources: [
+                "c/artery_gh_http.c",
+                "c/artery_gh_hash.c",
+            ]
+            include_dirs: ["c"]
+            c_flags: [
+                "-std=c23",
+                "-DWIN32_LEAN_AND_MEAN",
+                "-DNOMINMAX",
+                "-DUNICODE",
+                "-D_UNICODE",
+            ]
+            libs: ["kernel32", "winhttp", "bcrypt", "shell32"]
+        }
+    }
+}

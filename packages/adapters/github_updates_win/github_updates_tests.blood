@@ -1,0 +1,77 @@
+namespace artery.github_updates_win
+
+// Boundary / Contract
+
+test "map_http_status maps auth, not-found, rate-limit, and server codes" {
+    assert map_http_status(401) == .PrivateOrNotFound
+    assert map_http_status(404) == .PrivateOrNotFound
+    assert map_http_status(403) == .RateLimited
+    assert map_http_status(429) == .RateLimited
+    assert map_http_status(502) == .NetworkFailed { detail: "HTTP 502" }
+}
+
+test "parse_sha256_sums handles two-space, star binary mode, and missing entries" {
+    let h1 = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"
+    let h2 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    let sums = "$h1  artery-v0.3.1-win-x64.zip\n$h2 *other-file.zip\n"
+    assert parse_sha256_sums(sums, "artery-v0.3.1-win-x64.zip") ==
+        .Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    assert parse_sha256_sums(sums, "other-file.zip") ==
+        .Some("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+    assert parse_sha256_sums(sums, "missing.zip") == .None
+    assert parse_sha256_sums("not-a-hash  artery-v0.3.1-win-x64.zip\n", "artery-v0.3.1-win-x64.zip") == .None
+}
+
+// Business Happy Path
+
+test "parse_release_json extracts metadata, escaped body, and Windows assets" {
+    let json = "{\"tag_name\":\"v0.3.1\",\"name\":\"Artery v0.3.1\",\"body\":\"- Linea \\\"uno\\\"\\n- Linea dos\",\"html_url\":\"https://github.com/VICTOREB13/Artery/releases/tag/v0.3.1\",\"published_at\":\"2026-12-25T18:00:00Z\",\"assets\":[{\"name\":\"artery-v0.3.1-win-x64.zip\",\"browser_download_url\":\"https://github.com/VICTOREB13/Artery/releases/download/v0.3.1/artery-v0.3.1-win-x64.zip\"},{\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"https://github.com/VICTOREB13/Artery/releases/download/v0.3.1/SHA256SUMS.txt\"}]}"
+    let info = match parse_release_json(json) {
+        .Some(v) => v,
+        .None => { assert false; return },
+    }
+    assert info.tag == "v0.3.1"
+    assert info.name == "Artery v0.3.1"
+    assert info.body == "- Linea \"uno\"\n- Linea dos"
+    assert info.zip_name == "artery-v0.3.1-win-x64.zip"
+    assert info.zip_url.contains("artery-v0.3.1-win-x64.zip")
+    assert info.sums_url.ends_with("SHA256SUMS.txt")
+}
+
+test "parse_release_json handles release missing Windows zip asset" {
+    let json = "{\"tag_name\":\"v0.3.1\",\"assets\":[{\"name\":\"notes.txt\",\"browser_download_url\":\"https://example.com/notes.txt\"}]}"
+    let info = match parse_release_json(json) {
+        .Some(v) => v,
+        .None => { assert false; return },
+    }
+    assert info.tag == "v0.3.1"
+    assert info.zip_url.is_empty()
+    assert info.sums_url.is_empty()
+}
+
+test "parse_release_json rejects invalid payloads" {
+    assert parse_release_json("{}") == .None
+    assert parse_release_json("not json") == .None
+}
+
+// CNG SHA-256 native vector tests
+
+test "CNG sha256_file matches empty and abc NIST vectors" {
+    provide { std.sys.Host, ArteryGhRaw } {
+        let td = std.r#test.TempDir.with_prefix("artery-gh-sha-")?
+        defer std.r#test.TempDir.close_quiet(move td)
+
+        let empty_path = std.path.join(td.path(), "empty.bin")
+        std.sys.write_text(empty_path, "")?
+        assert sha256_file(empty_path) ==
+            .Some("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+
+        let abc_path = std.path.join(td.path(), "abc.bin")
+        std.sys.write_text(abc_path, "abc")?
+        assert sha256_file(abc_path) ==
+            .Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+
+        assert sha256_file(std.path.join(td.path(), "nonexistent.bin")) == .None
+        assert current_pid() > 0u32
+    }
+}

@@ -1,0 +1,124 @@
+namespace artery.releases
+
+/// Messages processed by the releases and auto-updater controller.
+@derive(Eq, Show)
+pub enum ReleasesMsg {
+    SetChangelog { markdown: str }
+    CheckNow
+    ApplyAvailable { install_dir: str, dest_dir: str, updater_script: str }
+}
+
+/// Formats a `ReleaseError` into a single plain-language Spanish sentence.
+pub fn format_release_error(err: artery.core.ReleaseError) -> str {
+    match err {
+        .NetworkFailed { .. } => "No se pudo conectar con GitHub.",
+        .PrivateOrNotFound => "El repositorio no está disponible o es privado.",
+        .RateLimited => "Límite de consultas de GitHub alcanzado. Intenta luego.",
+        .ParseFailed { .. } => "No se pudo leer la información de la versión.",
+        .AssetMissing => "Esta versión no incluye un paquete para Windows.",
+        .ChecksumMismatch { .. } => "La verificación SHA-256 del paquete falló.",
+        .LaunchFailed { .. } => "No se pudo iniciar el instalador de actualización.",
+    }
+}
+
+/// Returns `true` when an update is currently available to install.
+pub fn has_update(state: view ReleasesState) -> bool {
+    state.status is .Available(_)
+}
+
+priv fn available_release(state: view ReleasesState) -> Option<artery.core.ReleaseInfo> {
+    match state.status {
+        .Available(info) => .Some(info.clone()),
+        _ => .None,
+    }
+}
+
+priv fn handle_check(mut state: ReleasesState) -> () needs { artery.core.ReleaseGateway } {
+    state.status = .Checking
+    let result: Result<artery.core.ReleaseInfo, artery.core.ReleaseError> = try {
+        .Ok(artery.core.ReleaseGateway.fetch_latest()?)
+    } catch {
+        err => .Err(err),
+    }
+    match result {
+        .Ok(info) => {
+            state.last_checked_url = info.html_url.clone()
+            state.remote_notes = info.body.clone()
+            if is_newer(state.current_version, info.tag) {
+                state.status = .Available(info)
+            } else {
+                state.status = .UpToDate { current: state.current_version.clone() }
+            }
+        },
+        .Err(err) => {
+            state.status = .Failed { reason: format_release_error(err) }
+        },
+    }
+}
+
+priv fn handle_apply(
+    mut state: ReleasesState,
+    install_dir: str,
+    dest_dir: str,
+    updater_script: str,
+) -> bool needs { artery.core.ReleaseGateway } {
+    let info = match available_release(state) {
+        .Some(v) => v,
+        .None => return false,
+    }
+    state.status = .Applying { version: info.tag.clone() }
+    let pkg_res: Result<artery.core.VerifiedPackage, artery.core.ReleaseError> = try {
+        .Ok(artery.core.ReleaseGateway.download_and_verify(
+            info.zip_url,
+            info.zip_name,
+            info.sums_url,
+            dest_dir,
+        )?)
+    } catch {
+        err => .Err(err),
+    }
+    let pkg = match pkg_res {
+        .Ok(p) => p,
+        .Err(err) => {
+            state.status = .Failed { reason: format_release_error(err) }
+            return false
+        },
+    }
+    let launch_res: Result<(), artery.core.ReleaseError> = try {
+        artery.core.ReleaseGateway.schedule_apply(pkg.zip_path, install_dir, updater_script)?
+        .Ok(())
+    } catch {
+        err => .Err(err),
+    }
+    match launch_res {
+        .Ok(_) => {
+            state.status = .ReadyToRestart { version: info.tag }
+            true
+        },
+        .Err(err) => {
+            state.status = .Failed { reason: format_release_error(err) }
+            false
+        },
+    }
+}
+
+/// Applies a `ReleasesMsg` to `state`. Returns `true` only when the app should quit to apply an update.
+pub fn handle_msg(
+    mut state: ReleasesState,
+    move msg: ReleasesMsg,
+) -> bool needs { artery.core.ReleaseGateway } {
+    match msg {
+        .SetChangelog { markdown } => {
+            state.changelog_entries = parse_changelog_md(markdown)
+            state.changelog_raw = markdown
+            false
+        },
+        .CheckNow => {
+            handle_check(mut state)
+            false
+        },
+        .ApplyAvailable { install_dir, dest_dir, updater_script } => {
+            handle_apply(mut state, install_dir, dest_dir, updater_script)
+        },
+    }
+}

@@ -1,0 +1,143 @@
+name: Release Windows x64
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build/publish (e.g. v0.3.1)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+env:
+  BLOOD_VERSION: "v0.0.23"
+
+jobs:
+  build-windows:
+    name: Build & Publish Artery (Windows x64)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Resolve release tag
+        id: meta
+        run: |
+          $tag = "${{ github.event.inputs.tag }}"
+          if ([string]::IsNullOrWhiteSpace($tag)) {
+            $tag = "${{ github.ref_name }}"
+          }
+          if ([string]::IsNullOrWhiteSpace($tag) -or $tag -eq "main") {
+            $tag = "v0.3.1"
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved release tag: $tag"
+
+      - name: Ensure LLVM toolchain
+        run: |
+          if (-not (Get-Command clang -ErrorAction SilentlyContinue)) {
+            choco install llvm --no-progress -y
+            "C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          }
+          clang --version
+
+      - name: Install Blood compiler (${{ env.BLOOD_VERSION }})
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $bloodDir = Join-Path $env:LOCALAPPDATA "Programs\Blood"
+          $bloodBin = Join-Path $bloodDir "bin"
+          if (-not (Test-Path (Join-Path $bloodBin "blood.exe"))) {
+            New-Item -ItemType Directory -Path $bloodDir -Force | Out-Null
+            $tmp = Join-Path $env:RUNNER_TEMP "blood-release"
+            New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+            $assetsJson = gh api "repos/anomalyco/blood/releases/tags/$env:BLOOD_VERSION"
+            $release = $assetsJson | ConvertFrom-Json
+            $asset = $release.assets | Where-Object { $_.name -match "windows.*x(86_64|64).*\.(zip|tar\.gz)$" } | Select-Object -First 1
+            if (-not $asset) {
+              throw "Could not find Windows x64 Blood archive for $env:BLOOD_VERSION. Provide BLOOD_BIN via runner cache."
+            }
+            $archive = Join-Path $tmp $asset.name
+            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $archive
+            if ($archive.EndsWith(".zip")) {
+              Expand-Archive -LiteralPath $archive -DestinationPath $bloodDir -Force
+            } else {
+              tar -xzf $archive -C $bloodDir
+            }
+            $foundExe = Get-ChildItem -LiteralPath $bloodDir -Filter "blood.exe" -Recurse | Select-Object -First 1
+            if (-not $foundExe) { throw "blood.exe not found after extracting $($asset.name)" }
+            $bloodBin = $foundExe.Directory.FullName
+          }
+          $bloodBin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & (Join-Path $bloodBin "blood.exe") --version
+
+      - name: Fetch WebView2Loader.dll (NuGet latest stable)
+        run: |
+          $wvDir = Join-Path $env:RUNNER_TEMP "webview2-nuget"
+          New-Item -ItemType Directory -Path $wvDir -Force | Out-Null
+          $nupkg = Join-Path $wvDir "webview2.zip"
+          Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2" -OutFile $nupkg
+          Expand-Archive -LiteralPath $nupkg -DestinationPath $wvDir -Force
+          $loader = Join-Path $wvDir "build\native\x64\WebView2Loader.dll"
+          if (-not (Test-Path $loader)) {
+            throw "WebView2Loader.dll not found in NuGet package."
+          }
+          New-Item -ItemType Directory -Path "dist" -Force | Out-Null
+          Copy-Item -LiteralPath $loader -Destination "dist\WebView2Loader.dll" -Force
+
+      - name: Check, lint, test, and build Artery
+        run: |
+          blood check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          blood lint
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          blood test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path "dist" -Force | Out-Null
+          blood build artery.app.main -o dist/artery.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Stage runtime assets and package zip
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          New-Item -ItemType Directory -Path "dist\assets\fonts" -Force | Out-Null
+          New-Item -ItemType Directory -Path "dist\assets\brand" -Force | Out-Null
+          New-Item -ItemType Directory -Path "dist\scripts" -Force | Out-Null
+          Copy-Item -Path "assets\fonts\*" -Destination "dist\assets\fonts" -Recurse -Force
+          Copy-Item -Path "assets\brand\*" -Destination "dist\assets\brand" -Recurse -Force
+          Copy-Item -LiteralPath "artifacts\CHANGELOG.md" -Destination "dist\assets\CHANGELOG.md" -Force
+          Copy-Item -LiteralPath "scripts\apply-update.ps1" -Destination "dist\scripts\apply-update.ps1" -Force
+
+          $zipName = "artery-$tag-win-x64.zip"
+          New-Item -ItemType Directory -Path "release-out" -Force | Out-Null
+          $zipPath = Join-Path "release-out" $zipName
+          Compress-Archive -Path "dist\*" -DestinationPath $zipPath -Force
+          $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLower()
+          "$hash  $zipName" | Set-Content -Path "release-out\SHA256SUMS.txt" -Encoding ascii
+
+      - name: Publish GitHub Release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $zipPath = "release-out\artery-$tag-win-x64.zip"
+          $sumsPath = "release-out\SHA256SUMS.txt"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zipPath $sumsPath --clobber
+          } else {
+            gh release create $tag $zipPath $sumsPath --title "Release $tag" --generate-notes
+          }
