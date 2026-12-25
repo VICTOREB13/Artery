@@ -9,6 +9,8 @@ pub enum ChromeOverlay {
     History
     Bookmarks
     Importer
+    Settings
+    Changelog
 }
 
 // Unified message emitted by the v0.3.0 GPU chrome components.
@@ -24,6 +26,9 @@ pub enum ChromeAction {
     ClearHistory
     RunImport(str)
     CycleTheme
+    SelectTheme(artery.core.ThemeId)
+    CheckUpdates
+    ApplyUpdate
     OpenUrl(str)
 }
 
@@ -38,6 +43,10 @@ pub struct ChromeFrame {
     pub history: artery.history.HistoryState
     pub bookmarks: artery.bookmarks.BookmarksState
     pub importer: artery.importer.ImporterState
+    pub releases: artery.releases.ReleasesState
+    pub brand_logo_dark_id: ui.ImageId = ui.ImageId.none()
+    pub brand_logo_light_id: ui.ImageId = ui.ImageId.none()
+    pub brand_mark_id: ui.ImageId = ui.ImageId.none()
 }
 
 /// Returns true when `url` is non-empty and already saved in `bookmarks`.

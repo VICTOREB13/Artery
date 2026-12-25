@@ -14,9 +14,11 @@ Package {
         Dep { name: "artery.history", source: .Path { path: "../features/history" } }
         Dep { name: "artery.bookmarks", source: .Path { path: "../features/bookmarks" } }
         Dep { name: "artery.importer", source: .Path { path: "../features/importer" } }
+        Dep { name: "artery.releases", source: .Path { path: "../features/releases" } }
         Dep { name: "artery.chrome_ui", source: .Path { path: "../features/chrome_ui" } }
         Dep { name: "artery.webview2_win", source: .Path { path: "../adapters/webview2_win" }, allow_ffi: true }
         Dep { name: "artery.store_sqlite", source: .Path { path: "../adapters/store_sqlite" }, caps: [.Clock, .Fs, .Stdio] }
         Dep { name: "artery.browser_import_win", source: .Path { path: "../adapters/browser_import_win" }, caps: [.Clock, .Env, .Fs, .Stdio] }
+        Dep { name: "artery.github_updates_win", source: .Path { path: "../adapters/github_updates_win" }, allow_ffi: true }
     ]
 }

@@ -16,6 +16,7 @@ priv fn make_frame() -> ChromeFrame {
         history: artery.history.HistoryState.new()
         bookmarks: artery.bookmarks.BookmarksState.new()
         importer: artery.importer.ImporterState.new()
+        releases: artery.releases.ReleasesState.new()
     }
 }
 

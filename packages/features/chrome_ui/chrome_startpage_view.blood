@@ -150,12 +150,53 @@ priv fn bind_v3_shortcuts(overlay: ChromeOverlay, mut v: ui.View<ChromeAction>) 
     }
 }
 
+priv fn draw_brand_footer(frame: ChromeFrame, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
+    let text_style = v.style(ui.Style {
+        color: .Some(theme.ink_faint)
+        hover_color: .Some(theme.ink_quiet)
+        font: font_regular(11.0)
+    })
+    let foot_style = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(theme.surface_base)
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+    })
+    v.row("brand_footer_host", ui.Box {
+        w: .Fill
+        h: .Hug
+        justify: .Center
+        align: .Center
+        pad: ui.Insets.xy(0.0, 14.0)
+    }) { mut v =>
+        v.row("brand_footer", ui.Box {
+            w: .Hug
+            h: .Hug
+            gap: 8.0
+            align: .Center
+            pad: ui.Insets.xy(10.0, 6.0)
+            style: foot_style
+        }) { mut v =>
+            v.on_click(.OpenOverlay(.Settings))
+            if !frame.brand_mark_id.is_none() {
+                v.image("ve_mark", ui.Size { w: 24.0, h: 15.0 }, frame.brand_mark_id)
+            }
+            v.text(
+                "brand_footer_text",
+                "Artery v${frame.releases.current_version} · ${artery.releases.AUTHOR_NAME}",
+                text_style,
+            )
+        }
+    }
+}
+
 /// Renders the complete v0.3.0 GPU chrome: Zen sidebar, top bar / compact strip,
 /// themed StartPage, and active GPU overlay when WebView2 is hidden.
 pub fn draw_chrome_v3(frame: ChromeFrame, mut v: ui.View<ChromeAction>) {
     let theme = ArteryTheme.for_id(frame.theme_id)
     let name = theme_label(frame.theme_id)
     let is_saved = is_url_bookmarked(frame.bookmarks, frame.nav.active_url)
+    let update_ready = artery.releases.has_update(frame.releases)
     let root_bg = if frame.nav.mode is .StartPage || !(frame.overlay is .None) {
         theme.surface_sunken
     } else {
@@ -166,7 +207,7 @@ pub fn draw_chrome_v3(frame: ChromeFrame, mut v: ui.View<ChromeAction>) {
     v.row("chrome", ui.Box { w: .Fill, h: .Fill, style: root_style }) { mut v =>
         bind_v3_shortcuts(frame.overlay, mut v)
         if frame.tabs.sidebar_open {
-            draw_sidebar(frame.tabs, theme, name, mut v)
+            draw_sidebar(frame.tabs, theme, name, update_ready, mut v)
         }
         v.col("main", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             draw_topbar_v3(frame.nav, frame.tabs, is_saved, theme, mut v)
@@ -176,6 +217,7 @@ pub fn draw_chrome_v3(frame: ChromeFrame, mut v: ui.View<ChromeAction>) {
                         v.scope("start", { move m => .Nav(move m) }) { mut sv =>
                             draw_startpage_themed(frame.nav, theme, mut sv)
                         }
+                        draw_brand_footer(frame, theme, mut v)
                     }
                 }
                 _ => {
@@ -193,6 +235,8 @@ pub fn draw_chrome_v3(frame: ChromeFrame, mut v: ui.View<ChromeAction>) {
                             .History => draw_history_overlay(frame.history, theme, mut v)
                             .Bookmarks => draw_bookmarks_overlay(frame.bookmarks, theme, mut v)
                             .Importer => draw_importer_overlay(frame.importer, theme, mut v)
+                            .Settings => draw_settings_overlay(frame, theme, mut v)
+                            .Changelog => draw_changelog_overlay(frame.releases, theme, mut v)
                             .None => ()
                         }
                     }

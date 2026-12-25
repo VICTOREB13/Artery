@@ -1,0 +1,122 @@
+namespace artery.chrome_ui
+
+priv fn sample_release() -> artery.core.ReleaseInfo {
+    artery.core.ReleaseInfo {
+        tag: "v0.3.2"
+        name: "Artery v0.3.2"
+        body: "- Mejora de rendimiento\n- Ajustes visuales"
+        html_url: "https://github.com/VICTOREB13/Artery/releases/tag/v0.3.2"
+        published_at: "2026-12-25T00:00:00Z"
+        zip_url: "https://example.com/artery-0.3.2-win-x64.zip"
+        zip_name: "artery-0.3.2-win-x64.zip"
+        sums_url: "https://example.com/SHA256SUMS.txt"
+    }
+}
+
+test "settings overlay renders brand fallback, theme buttons, and update check" {
+    let f = make_frame()
+    f.overlay = .Settings
+    let h = V3Harness { frame: f }
+    let sh = ui.Window.headless(.Dark)
+    let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w.step_with(h.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+
+    let card = ui.key("chrome").child("main").child("overlay_host").child("settings_overlay")
+    assert w.rect_of(card) is .Some(_)
+    let brand = card.child("brand_card")
+    assert w.rect_of(brand.child("ve_logo_fallback")) is .Some(_)
+    assert w.rect_of(brand.child("ve_logo")) is .None
+
+    let theme_row = card.child("appearance_section").child("theme_row")
+    assert w.rect_of(theme_row.child("theme_dark")) is .Some(_)
+    assert w.rect_of(theme_row.child("theme_light")) is .Some(_)
+    assert w.rect_of(theme_row.child("theme_hemo")) is .Some(_)
+
+    click_center(mut h, mut w, theme_row.child("theme_light"))
+    assert h.actions.len() == 1u64
+    assert h.actions[0] is .SelectTheme(.EditorialLight)
+
+    let updates = card.child("updates_card").child("updates_actions")
+    assert w.rect_of(updates.child("btn_check_updates")) is .Some(_)
+    assert w.rect_of(updates.child("btn_apply_update")) is .None
+    click_center(mut h, mut w, updates.child("btn_check_updates"))
+    assert h.actions.len() == 2u64
+    assert h.actions[1] is .CheckUpdates
+}
+
+test "settings overlay renders dual-theme GPU logo images and update actions" {
+    let dark_slot = ui.ExternalSlot.new(1u32) ?? return
+    let light_slot = ui.ExternalSlot.new(2u32) ?? return
+    let sh_dark = ui.Window.headless(.Dark)
+    let f_dark = make_frame()
+    f_dark.overlay = .Settings
+    f_dark.theme_id = .EditorialDark
+    f_dark.brand_logo_dark_id = ui.ImageId.external(dark_slot)
+    f_dark.brand_logo_light_id = ui.ImageId.external(light_slot)
+    f_dark.releases.status = .Available(sample_release())
+    let h_dark = V3Harness { frame: f_dark }
+    let w_dark = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w_dark.step_with(h_dark.frame, mut sh_dark, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+
+    let card = ui.key("chrome").child("main").child("overlay_host").child("settings_overlay")
+    assert w_dark.rect_of(card.child("brand_card").child("ve_logo")) is .Some(_)
+    assert w_dark.rect_of(card.child("brand_card").child("ve_logo_fallback")) is .None
+    let updates = card.child("updates_card").child("updates_actions")
+    assert w_dark.rect_of(updates.child("btn_apply_update")) is .Some(_)
+    assert w_dark.rect_of(updates.child("btn_view_release")) is .Some(_)
+
+    click_center(mut h_dark, mut w_dark, updates.child("btn_apply_update"))
+    assert h_dark.actions.len() == 1u64
+    assert h_dark.actions[0] is .ApplyUpdate
+
+    let sh_light = ui.Window.headless(.Light)
+    let f_light = make_frame()
+    f_light.overlay = .Settings
+    f_light.theme_id = .EditorialLight
+    f_light.brand_logo_light_id = ui.ImageId.external(light_slot)
+    let w_light = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w_light.step_with(f_light, mut sh_light, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+    assert w_light.rect_of(card.child("brand_card").child("ve_logo")) is .Some(_)
+}
+
+test "changelog overlay shows available banner and parsed entries" {
+    let f = make_frame()
+    f.overlay = .Changelog
+    f.releases.status = .Available(sample_release())
+    f.releases.changelog_entries = artery.releases.parse_changelog_md("## [0.3.1] - 2026-12-25\n### Added\n- Brand logo\n")
+    let h = V3Harness { frame: f }
+    let sh = ui.Window.headless(.Dark)
+    let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w.step_with(h.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+
+    let card = ui.key("chrome").child("main").child("overlay_host").child("changelog_overlay")
+    assert w.rect_of(card.child("available_banner")) is .Some(_)
+    assert w.rect_of(card.child("changelog_list").child("cl_entry").index(0u64)) is .Some(_)
+    click_center(mut h, mut w, card.child("available_banner").child("banner_actions").child("btn_apply_update"))
+    assert h.actions.len() == 1u64
+    assert h.actions[0] is .ApplyUpdate
+}
+
+test "sidebar shows update dot only when update is available and footer opens settings" {
+    let sh = ui.Window.headless(.Dark)
+    let f_clean = make_frame()
+    let w_clean = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w_clean.step_with(f_clean, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+    let row_app = ui.key("chrome").child("sidebar").child("sidebar_inner").child("quick_actions").child("row_app")
+    assert w_clean.rect_of(row_app.child("btn_changelog")) is .Some(_)
+    assert w_clean.rect_of(row_app.child("btn_settings")) is .Some(_)
+    assert w_clean.rect_of(row_app.child("btn_settings").child("update_dot")) is .None
+
+    let f_upd = make_frame()
+    f_upd.releases.status = .Available(sample_release())
+    let h_upd = V3Harness { frame: f_upd }
+    let w_upd = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w_upd.step_with(h_upd.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+    assert w_upd.rect_of(row_app.child("btn_settings").child("update_dot")) is .Some(_)
+
+    let footer = ui.key("chrome").child("main").child("brand_footer_host").child("brand_footer")
+    assert w_upd.rect_of(footer) is .Some(_)
+    click_center(mut h_upd, mut w_upd, footer)
+    assert h_upd.actions.len() == 1u64
+    assert h_upd.actions[0] is .OpenOverlay(.Settings)
+}

@@ -9,12 +9,15 @@ test "parse_cli_args handles url, smoke-test, theme, compact, and no-sidebar fla
     assert empty.theme_id == .EditorialDark
     assert !empty.compact_mode
     assert empty.sidebar_open
+    assert !empty.open_settings
+    assert !empty.open_changelog
 
     let full_args: Vec<str> = [
         "--url", "https://blood-lang.org",
         "--theme", "light",
         "--compact",
         "--no-sidebar",
+        "--open-settings",
     ]
     let full = parse_cli_args(full_args.view_of())
     assert full.initial_url == "https://blood-lang.org"
@@ -22,6 +25,11 @@ test "parse_cli_args handles url, smoke-test, theme, compact, and no-sidebar fla
     assert full.theme_id == .EditorialLight
     assert full.compact_mode
     assert !full.sidebar_open
+    assert full.open_settings
+    assert !full.open_changelog
+
+    let cl_args: Vec<str> = ["--open-changelog"]
+    assert parse_cli_args(cl_args.view_of()).open_changelog
 
     let hemo_args: Vec<str> = ["--theme=hemo", "--smoke-test=https://github.com"]
     let hemo = parse_cli_args(hemo_args.view_of())
@@ -46,6 +54,50 @@ test "resolve paths use LOCALAPPDATA when present and fall back cleanly" {
 
     assert resolve_import_temp_dir(.Some(base.clone())) == "$base\\Artery\\import-tmp"
     assert resolve_import_temp_dir(.None) == "./artery-import-tmp"
+
+    assert resolve_updates_dir(.Some(base.clone())) == "$base\\Artery\\updates"
+    assert resolve_updates_dir(.Some("")) == "./artery-updates"
+    assert resolve_updates_dir(.None) == "./artery-updates"
+}
+
+test "decode_arig decodes valid ARIG gzip RGBA8 and rejects bad magic or short input" {
+    let raw_rgba: Vec<u8> = [239u8, 68u8, 68u8, 255u8]
+    let gz = std.compress.gzip.compress(raw_rgba.view_of())
+    let buf: Vec<u8> = [
+        'A', 'R', 'I', 'G',
+        1u8, 0u8, 0u8, 0u8,
+        1u8, 0u8, 0u8, 0u8,
+    ]
+    for b in gz {
+        buf.push(b)
+    }
+    let ok = decode_arig(buf.view_of())
+    assert ok is .Some(_)
+    if ok is .Some(img) {
+        assert img.w == 1u64
+        assert img.h == 1u64
+        assert img.rgba.len() == 4u64
+        assert img.rgba[0] == 239u8
+        assert img.rgba[3] == 255u8
+    }
+
+    let bad_magic: Vec<u8> = [
+        'X', 'R', 'I', 'G',
+        1u8, 0u8, 0u8, 0u8,
+        1u8, 0u8, 0u8, 0u8,
+    ]
+    assert decode_arig(bad_magic.view_of()) is .None
+    let short_buf: Vec<u8> = ['A', 'R', 'I', 'G']
+    assert decode_arig(short_buf.view_of()) is .None
+}
+
+test "resolve_install_dir extracts parent directory from executable path" {
+    let win_args: Vec<str> = ["C:\\Apps\\Artery\\artery.exe", "--open-settings"]
+    assert resolve_install_dir(win_args.view_of()) == "C:\\Apps\\Artery"
+    let bare_args: Vec<str> = ["artery.exe"]
+    assert resolve_install_dir(bare_args.view_of()) == "."
+    let empty_args: Vec<str> = []
+    assert resolve_install_dir(empty_args.view_of()) == "."
 }
 
 // Domain Invariants / Edge Cases

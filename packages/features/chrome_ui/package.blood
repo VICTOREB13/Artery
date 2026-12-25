@@ -12,5 +12,6 @@ Package {
         Dep { name: "artery.history", source: .Path { path: "../history" } }
         Dep { name: "artery.bookmarks", source: .Path { path: "../bookmarks" } }
         Dep { name: "artery.importer", source: .Path { path: "../importer" } }
+        Dep { name: "artery.releases", source: .Path { path: "../releases" } }
     ]
 }
