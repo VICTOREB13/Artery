@@ -61,14 +61,27 @@ static void CEF_CALLBACK app_on_before_cmd(cef_app_t *self, const cef_string_t *
     cmd_sw(cmd, "disable-features",
            "Translate,OptimizationHints,MediaRouter,CalculateNativeWinOcclusion,"
            "InterestFeedContentSuggestions");
+    cmd_sw(cmd, "enable-features", "IntensiveWakeUpThrottling");
     cmd_sw(cmd, "disk-cache-size", "33554432");
     cmd_sw(cmd, "media-cache-size", "16777216");
     if (g_cef.eco_profile != 0u) {
-        cmd_sw(cmd, "js-flags", "--optimize-for-size");
         cmd_sw(cmd, "renderer-process-limit", "2");
     } else {
         cmd_sw(cmd, "renderer-process-limit", "4");
     }
+}
+
+static void CEF_CALLBACK bph_on_schedule_pump_work(cef_browser_process_handler_t *self,
+                                                   int64_t delay_ms) {
+    (void)self;
+    artery_cef_schedule_pump(delay_ms);
+}
+
+static cef_browser_process_handler_t g_bph;
+
+static cef_browser_process_handler_t *CEF_CALLBACK app_get_bph(cef_app_t *self) {
+    (void)self;
+    return &g_bph;
 }
 
 static void CEF_CALLBACK ls_on_after_created(cef_life_span_handler_t *self, cef_browser_t *browser) {
@@ -110,7 +123,9 @@ static void CEF_CALLBACK load_on_state_change(cef_load_handler_t *self, cef_brow
 static void CEF_CALLBACK disp_on_address(cef_display_handler_t *self, cef_browser_t *browser,
                                          cef_frame_t *frame, const cef_string_t *url) {
     (void)self;
-    if (!frame || !frame->is_main(frame) || !artery_cef_is_active_browser(browser)) return;
+    if (!frame || !frame->is_main(frame) || !browser) return;
+    artery_cef_update_tab_host(browser->get_identifier(browser), url);
+    if (!artery_cef_is_active_browser(browser)) return;
     artery_cef_push_cef_str_event(ARTERY_CEF_EVT_URL_CHANGED, 0u, url);
 }
 
@@ -125,23 +140,22 @@ static cef_return_value_t CEF_CALLBACK rrh_on_before_load(
     cef_resource_request_handler_t *self, cef_browser_t *browser, cef_frame_t *frame,
     cef_request_t *request, cef_callback_t *callback) {
     (void)self;
+    (void)frame;
     (void)callback;
-    if (g_cef.tracker_blocking == 0u || !request || !g_cef.fn.userfree_utf16_free) {
+    if (InterlockedCompareExchange(&g_cef.tracker_blocking, 0, 0) == 0 ||
+        InterlockedCompareExchange(&g_cef.blocklist_count, 0, 0) == 0 ||
+        !request || !g_cef.fn.userfree_utf16_free) {
         return RV_CONTINUE;
     }
-    cef_string_userfree_utf16_t req_url = request->get_url(request);
-    cef_string_userfree_utf16_t page_url = NULL;
-    if (frame) {
-        page_url = frame->get_url(frame);
-    } else if (browser) {
-        cef_frame_t *main_f = browser->get_main_frame(browser);
-        if (main_f) {
-            page_url = main_f->get_url(main_f);
-            main_f->base.release(&main_f->base);
-        }
+    char page_host[ARTERY_CEF_HOST_MAX];
+    page_host[0] = '\0';
+    uint32_t allowlisted = 0u;
+    if (browser) {
+        (void)artery_cef_lookup_tab_host(browser->get_identifier(browser), page_host, &allowlisted);
+        if (allowlisted != 0u) return RV_CONTINUE;
     }
-    uint32_t blocked = artery_cef_is_blocked_cef_str(req_url, page_url);
-    if (page_url) g_cef.fn.userfree_utf16_free(page_url);
+    cef_string_userfree_utf16_t req_url = request->get_url(request);
+    uint32_t blocked = artery_cef_is_blocked_host_str(req_url, page_host);
     if (req_url) g_cef.fn.userfree_utf16_free(req_url);
     if (blocked) {
         (void)InterlockedIncrement64(&g_cef.blocked_count);
@@ -203,9 +217,14 @@ static cef_request_handler_t *CEF_CALLBACK cli_get_req(cef_client_t *s) { (void)
 static cef_keyboard_handler_t *CEF_CALLBACK cli_get_kb(cef_client_t *s) { (void)s; return &g_keyboard; }
 
 void artery_cef_init_handlers(void) {
+    memset(&g_bph, 0, sizeof(g_bph));
+    init_base(&g_bph.base, sizeof(g_bph));
+    g_bph.on_schedule_message_pump_work = bph_on_schedule_pump_work;
+
     memset(&g_app, 0, sizeof(g_app));
     init_base(&g_app.base, sizeof(g_app));
     g_app.on_before_command_line_processing = app_on_before_cmd;
+    g_app.get_browser_process_handler = app_get_bph;
 
     memset(&g_load, 0, sizeof(g_load));
     init_base(&g_load.base, sizeof(g_load));

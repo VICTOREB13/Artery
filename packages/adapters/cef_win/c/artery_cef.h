@@ -8,6 +8,7 @@
 #include "include/cef_api_hash.h"
 #include "include/capi/cef_app_capi.h"
 #include "include/capi/cef_browser_capi.h"
+#include "include/capi/cef_browser_process_handler_capi.h"
 #include "include/capi/cef_client_capi.h"
 #include "include/capi/cef_command_line_capi.h"
 #include "include/capi/cef_display_handler_capi.h"
@@ -18,6 +19,7 @@
 #include "include/capi/cef_request_capi.h"
 #include "include/capi/cef_request_handler_capi.h"
 #include "include/capi/cef_resource_request_handler_capi.h"
+#include "include/capi/cef_task_capi.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -35,6 +37,22 @@ enum ArteryCefEventKind {
     ARTERY_CEF_EVT_ACCELERATOR     = 8u
 };
 
+enum ArteryCefTaskKind {
+    ARTERY_TASK_CREATE_TAB = 1u,
+    ARTERY_TASK_SELECT_TAB,
+    ARTERY_TASK_CLOSE_TAB,
+    ARTERY_TASK_SUSPEND_TAB,
+    ARTERY_TASK_RESUME_TAB,
+    ARTERY_TASK_DISCARD_TAB,
+    ARTERY_TASK_NAVIGATE,
+    ARTERY_TASK_GO_BACK,
+    ARTERY_TASK_GO_FORWARD,
+    ARTERY_TASK_RELOAD,
+    ARTERY_TASK_SET_BOUNDS,
+    ARTERY_TASK_SET_VISIBLE,
+    ARTERY_TASK_CLOSE_ALL_TABS
+};
+
 #define ARTERY_CEF_MOD_CTRL     1u
 #define ARTERY_CEF_MOD_ALT      2u
 #define ARTERY_CEF_MOD_SHIFT    4u
@@ -43,6 +61,7 @@ enum ArteryCefEventKind {
 #define ARTERY_CEF_QUEUE_CAP    64u
 #define ARTERY_CEF_TEXT_MAX     2048u
 #define ARTERY_CEF_PENDING_MAX  4096u
+#define ARTERY_CEF_HOST_MAX     256u
 
 // Public C23 FFI surface exported for Blood `extern service`.
 uint32_t artery_cef_available(void);
@@ -50,6 +69,7 @@ int32_t  artery_cef_init(uint64_t parent_hwnd_u64,
                          const uint8_t *user_data_utf8,
                          uint64_t user_data_len);
 void     artery_cef_pump(void);
+uint32_t artery_cef_needs_pump(void);
 void     artery_cef_shutdown(void);
 void     artery_cef_set_eco_profile(uint32_t eco);
 void     artery_cef_trim_memory(void);
@@ -87,6 +107,8 @@ typedef int (CEF_EXPORT *CefInitializeFn)(const cef_main_args_t *args,
                                           void *windows_sandbox_info);
 typedef void (CEF_EXPORT *CefShutdownFn)(void);
 typedef void (CEF_EXPORT *CefDoMsgLoopWorkFn)(void);
+typedef int (CEF_EXPORT *CefPostTaskFn)(cef_thread_id_t threadId, cef_task_t *task);
+typedef int (CEF_EXPORT *CefCurrentlyOnFn)(cef_thread_id_t threadId);
 typedef int (CEF_EXPORT *CefCreateBrowserFn)(const cef_window_info_t *info,
                                              cef_client_t *client,
                                              const cef_string_t *url,
@@ -112,6 +134,8 @@ typedef struct ArteryCefFns {
     CefInitializeFn           initialize;
     CefShutdownFn             shutdown;
     CefDoMsgLoopWorkFn        do_message_loop_work;
+    CefPostTaskFn             post_task;
+    CefCurrentlyOnFn          currently_on;
     CefCreateBrowserFn        create_browser;
     CefStrUtf8ToUtf16Fn       utf8_to_utf16;
     CefStrUtf16ToUtf8Fn       utf16_to_utf8;
@@ -141,14 +165,18 @@ typedef struct ArteryCefTab {
     uint32_t       has_pending_url;
     uint64_t       pending_url_len;
     uint8_t        pending_url[ARTERY_CEF_PENDING_MAX];
+    char           page_host[ARTERY_CEF_HOST_MAX];
+    uint32_t       host_allowlisted;
 } ArteryCefTab;
 
 typedef struct ArteryCefState {
     HMODULE            libcef_mod;
     ArteryCefFns       fn;
     HWND               parent_hwnd;
-    uint32_t           initialized;
-    uint32_t           shutting_down;
+    HWND               host_hwnd;
+    volatile LONG      initialized;
+    volatile LONG      shutting_down;
+    uint32_t           mt_loop;
     int32_t            last_error;
     int32_t            bounds_x;
     int32_t            bounds_y;
@@ -157,9 +185,14 @@ typedef struct ArteryCefState {
     uint32_t           visible;
     uint32_t           has_active;
     uint32_t           active_slot;
+    uint32_t           close_pending_mask;
     uint32_t           eco_profile;
-    uint32_t           tracker_blocking;
+    volatile LONG      tracker_blocking;
+    volatile LONG      blocklist_count;
     volatile LONG64    blocked_count;
+    volatile LONG64    next_pump_ms;
+    volatile LONG64    last_pump_ms;
+    SRWLOCK            tab_lock;
     ArteryCefTab       tabs[ARTERY_CEF_MAX_TABS];
     SRWLOCK            evt_lock;
     uint32_t           evt_head;
@@ -177,6 +210,7 @@ void     artery_cef_push_event(uint32_t kind, uint32_t flag,
 void     artery_cef_push_cef_str_event(uint32_t kind, uint32_t flag,
                                        const cef_string_t *str);
 void     artery_cef_push_init_failed(int32_t code, const char *stage);
+void     artery_cef_schedule_pump(int64_t delay_ms);
 void     artery_cef_init_handlers(void);
 cef_app_t    *artery_cef_get_app(void);
 cef_client_t *artery_cef_get_tab_client(uint32_t slot, uint32_t gen);
@@ -185,12 +219,41 @@ void     artery_cef_on_browser_created(uint32_t slot, uint32_t gen,
 void     artery_cef_on_browser_closing(uint32_t slot, uint32_t gen,
                                        cef_browser_t *browser);
 uint32_t artery_cef_is_active_browser(cef_browser_t *browser);
-uint32_t artery_cef_is_blocked_cef_str(const cef_string_t *req_url,
-                                       const cef_string_t *page_url);
-void     artery_cef_apply_tab_bounds_visibility(ArteryCefTab *tab,
-                                                uint32_t is_active);
+uint32_t artery_cef_extract_host_cef_str(const cef_string_t *url,
+                                         char out[ARTERY_CEF_HOST_MAX]);
+uint32_t artery_cef_is_host_allowlisted(const char *page_host);
+uint32_t artery_cef_is_blocked_host_str(const cef_string_t *req_url,
+                                        const char *page_host);
+void     artery_cef_update_tab_host(int browser_id, const cef_string_t *url);
+uint32_t artery_cef_lookup_tab_host(int browser_id,
+                                    char out_host[ARTERY_CEF_HOST_MAX],
+                                    uint32_t *allowlisted_out);
+void     artery_cef_refresh_tab_allowlists(void);
 void     artery_cef_close_all_tabs(void);
+void     artery_cef_drain_deferred_closes(void);
+BOOL     artery_cef_host_init(HWND parent);
+void     artery_cef_host_sync(void);
+void     artery_cef_host_destroy(void);
 uint32_t artery_cef_any_tab_alive(void);
+
+// UI-thread task executors & dispatcher (c/artery_cef_tasks.c & tabs.c).
+uint32_t artery_cef_dispatch_ui(uint32_t kind, uint64_t tab_id,
+                                int32_t x, int32_t y, int32_t w, int32_t h,
+                                uint32_t flag,
+                                const uint8_t *url, uint64_t url_len);
+void artery_cef_exec_create_tab(uint64_t tab_id);
+void artery_cef_exec_select_tab(uint64_t tab_id);
+void artery_cef_exec_close_tab(uint64_t tab_id);
+void artery_cef_exec_suspend_tab(uint64_t tab_id);
+void artery_cef_exec_resume_tab(uint64_t tab_id);
+void artery_cef_exec_discard_tab(uint64_t tab_id);
+void artery_cef_exec_navigate(const uint8_t *url_utf8, uint64_t url_len);
+void artery_cef_exec_go_back(void);
+void artery_cef_exec_go_forward(void);
+void artery_cef_exec_reload(void);
+void artery_cef_exec_set_bounds(int32_t x, int32_t y, int32_t w, int32_t h);
+void artery_cef_exec_set_visible(uint32_t visible);
+void artery_cef_exec_close_all_tabs(void);
 
 #ifdef __cplusplus
 }

@@ -235,3 +235,33 @@ test "parse_cli_args handles engine flag, select_use_cef, and resolve_cef_cache_
     assert runtime_mode_log(.Standalone) == "standalone"
     assert runtime_mode_log(.SystemEvergreen) == "evergreen"
 }
+
+test "compute_physical_metrics_inset aligns native viewport inside Arc/Zen frame" {
+    let m = compute_physical_metrics_inset(1280.0, 820.0, 1.0, 52.0, 240.0, false, 6.0)
+    assert m.rect.x == 246.0
+    assert m.rect.y == 58.0
+    assert m.rect.w == 1028.0
+    assert m.rect.h == 756.0
+
+    let m_dpi = compute_physical_metrics_inset(1280.0, 820.0, 2.0, 52.0, 240.0, false, 6.0)
+    assert m_dpi.rect.x == 492.0
+    assert m_dpi.rect.y == 116.0
+    assert m_dpi.rect.w == 2056.0
+    assert m_dpi.rect.h == 1512.0
+}
+
+test "tint_svg_hex substitutes currentColor and render_svg_icon produces visible pixels" {
+    let raw = "<svg><path stroke=\"currentColor\" fill=\"currentColor\"/></svg>"
+    let tinted = tint_svg_hex(raw, "#dee2e7")
+    assert tinted == "<svg><path stroke=\"#dee2e7\" fill=\"#dee2e7\"/></svg>"
+
+    provide { std.sys.SystemFs } {
+        let icon = render_svg_icon("sidebar", "#dee2e7")
+        assert icon is .Some(_)
+        if icon is .Some(img) {
+            assert img.w == 32u64
+            assert img.h == 32u64
+            assert has_visible_pixel(img.rgba.view_of())
+        }
+    }
+}

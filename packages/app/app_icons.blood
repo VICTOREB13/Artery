@@ -1,0 +1,121 @@
+namespace artery.app
+
+const ICON_RASTER_PX: u64 = 32u64
+const ICON_INK_DARK_THEME: str = "#dee2e7"
+const ICON_INK_LIGHT_THEME: str = "#1e2227"
+
+/// Replaces `currentColor` occurrences in an SVG string with a concrete hex color.
+pub fn tint_svg_hex(raw: str, hex_color: str) -> str {
+    let needle = "currentColor"
+    let nlen = needle.len()
+    let rlen = raw.len()
+    if rlen < nlen { return raw.clone() }
+    let out = std.bytes.Bytes.with_capacity(rlen + 16u64)
+    let i: u64 = 0u64
+    while i < rlen {
+        if i + nlen <= rlen && raw[i..i + nlen] == needle {
+            out.push_str(hex_color)
+            i += nlen
+        } else {
+            out.push_byte(raw.byte(i))
+            i += 1u64
+        }
+    }
+    out.into_str_lossy()
+}
+
+/// Checks whether a straight/premultiplied RGBA8 buffer contains at least one visible pixel.
+pub fn has_visible_pixel(rgba: [u8]) -> bool {
+    let i: u64 = 3u64
+    while i < rgba.len() {
+        if rgba[i] > 0u8 { return true }
+        i += 4u64
+    }
+    false
+}
+
+/// Reads `assets/icons/<name>.svg`, tints `currentColor`, and rasterizes via `pkg/svg`.
+pub fn render_svg_icon(name: str, hex_color: str) -> Option<DecodedImage> needs { std.sys.Fs } {
+    let path = resolve_asset_path("icons/$name.svg")
+    let raw_opt: Option<str> = try std.sys.Fs.read_text(path)
+    let raw = match raw_opt {
+        .Some(s) => s
+        .None => return .None
+    }
+    let tinted = tint_svg_hex(raw, hex_color)
+    let tinted_bytes = std.bytes.of_str(tinted)
+    let surf = match try svg.render(tinted_bytes.view_of(), ICON_RASTER_PX, ICON_RASTER_PX) {
+        .Ok(s) => s
+        .Err(_) => return .None
+    }
+    let expected = surf.width * surf.height * 4u64
+    if surf.width == 0u64 || surf.height == 0u64 || surf.pixels.len() != expected {
+        return .None
+    }
+    if !has_visible_pixel(surf.pixels.view_of()) {
+        return .None
+    }
+    .Some(DecodedImage { w: surf.width, h: surf.height, rgba: surf.pixels })
+}
+
+priv fn upload_one_icon(
+    mut sh: ui.Window,
+    name: str,
+    hex_color: str,
+) -> ui.ImageId needs { ui.WindowHost, std.sys.Fs } {
+    match render_svg_icon(name, hex_color) {
+        .Some(img) => sh.upload_image(img.rgba.view_of(), img.w, img.h)
+        .None => ui.ImageId.none()
+    }
+}
+
+priv fn upload_icon_set(
+    mut sh: ui.Window,
+    hex_color: str,
+) -> artery.chrome_ui.ChromeIcons needs { ui.WindowHost, std.sys.Fs } {
+    artery.chrome_ui.ChromeIcons {
+        sidebar: upload_one_icon(mut sh, "sidebar", hex_color)
+        arrow_left: upload_one_icon(mut sh, "arrow-left", hex_color)
+        arrow_right: upload_one_icon(mut sh, "arrow-right", hex_color)
+        rotate_cw: upload_one_icon(mut sh, "rotate-cw", hex_color)
+        home: upload_one_icon(mut sh, "home", hex_color)
+        star: upload_one_icon(mut sh, "star", hex_color)
+        star_fill: upload_one_icon(mut sh, "star-fill", hex_color)
+        plus: upload_one_icon(mut sh, "plus", hex_color)
+        close: upload_one_icon(mut sh, "x", hex_color)
+        search: upload_one_icon(mut sh, "search", hex_color)
+        command: upload_one_icon(mut sh, "command", hex_color)
+        bookmark: upload_one_icon(mut sh, "bookmark", hex_color)
+        history: upload_one_icon(mut sh, "history", hex_color)
+        download: upload_one_icon(mut sh, "download", hex_color)
+        sparkles: upload_one_icon(mut sh, "sparkles", hex_color)
+        settings: upload_one_icon(mut sh, "settings", hex_color)
+        palette: upload_one_icon(mut sh, "palette", hex_color)
+        shield: upload_one_icon(mut sh, "shield", hex_color)
+        moon: upload_one_icon(mut sh, "moon", hex_color)
+        panel_top: upload_one_icon(mut sh, "panel-top", hex_color)
+    }
+}
+
+/// Rasterizes and uploads light-ink and dark-ink SVG icon sets once `MAIN_WIN` is open.
+pub fn try_upload_chrome_icons(
+    mut r: ui.app.Runner<u64, AppMsg>,
+    mut state: AppState,
+) needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } {
+    if state.icons_uploaded { return }
+    let ix = match r.find_slot(MAIN_WIN) {
+        .Some(v) => v
+        .None => return
+    }
+    let leased = r.take_slot(ix)
+    if move leased is .Some(lw) {
+        defer r.restore_slot(ix, move lw)
+        state.icons_dark = upload_icon_set(mut lw.sh, ICON_INK_DARK_THEME)
+        state.icons_light = upload_icon_set(mut lw.sh, ICON_INK_LIGHT_THEME)
+        state.icons_uploaded = true
+        if state.smoke_mode {
+            let ok = !state.icons_dark.sidebar.is_none() && !state.icons_dark.settings.is_none()
+            log_line("[artery] icons_uploaded=$ok")
+        }
+    }
+}

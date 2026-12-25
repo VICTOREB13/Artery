@@ -9,28 +9,58 @@ const QUICK_GOOGLE_URL: str = "https://www.google.com"
 const QUICK_GITHUB_URL: str = "https://github.com"
 const QUICK_BLOOD_URL: str = "https://blood-lang.org"
 
-priv fn draw_quick_pill(
+priv fn draw_quick_card(
     key: str,
     label: str,
+    hint: str,
+    badge_hex: u32,
     href: str,
     theme: ArteryTheme,
     mut v: ui.View<artery.navigation.NavMsg>,
 ) {
-    let pill_style = v.style(ui.Style {
+    let card_style = v.style(ui.Style {
         bg: .Some(theme.surface_raised)
         hover_bg: .Some(theme.surface_overlay)
         pressed_bg: .Some(theme.surface_selected)
         border: .Some(theme.border_hairline)
-        hover_border: .Some(theme.accent_blood)
+        hover_border: .Some(theme.rim_glow)
         border_w: HAIRLINE_H
-        radius: OMNIBOX_RADIUS
-        corners: .Rounded
-        pad: ui.Insets.xy(14.0, 8.0)
-        color: .Some(theme.ink_text)
-        font: font_medium(13.0)
-        text_trim: .Cap
+        radius: 12.0
+        corners: .Squircle
+        glass_rim: .Some(zen_rim(1.0, 0.05, 0.45, 0.03))
+        shadow_blur: 14.0
+        shadow_dy: 4.0
+        shadow_alpha: theme.shadow_alpha * 0.55
+        pressed_opacity: .Some(0.84)
+        transition: .Curve(SPRING_CONTROL)
     })
-    v.button_styled(key, label, pill_style, .QuickOpen(href.clone()))
+    let dot_style = v.style(ui.Style {
+        bg: .Some(ui.Color.from_rgb(badge_hex, 1.0))
+        corners: .Squircle
+        radius: 5.0
+    })
+    let label_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(13.0) })
+    let hint_style = v.style(ui.Style { color: .Some(theme.ink_faint), font: font_regular(10.5) })
+    v.row(key, ui.Box {
+        w: .Fixed { pt: 148.0 }
+        h: .Fixed { pt: 50.0 }
+        gap: 10.0
+        align: .Center
+        pad: ui.Insets.xy(12.0, 0.0)
+        style: card_style
+    }) { mut v =>
+        v.on_click(.QuickOpen(href.clone()))
+        v.rect("badge", ui.Box {
+            w: .Fixed { pt: 10.0 }
+            h: .Fixed { pt: 10.0 }
+            style: dot_style
+        })
+        v.decorative()
+        v.col("meta", ui.Box { w: .Fill, h: .Hug, gap: 1.0 }) { mut v =>
+            v.text("label", label, label_style)
+            v.text("hint", hint, hint_style)
+        }
+    }
 }
 
 priv fn draw_startpage_themed(
@@ -38,18 +68,36 @@ priv fn draw_startpage_themed(
     theme: ArteryTheme,
     mut v: ui.View<artery.navigation.NavMsg>,
 ) {
-    let bg_style = v.style(ui.Style { bg: .Some(theme.surface_sunken) })
-    let brand_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_bold(48.0) })
-    let dot_accent_style = v.style(ui.Style { color: .Some(theme.accent_pulse), font: font_bold(48.0) })
-    let subtitle_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(14.0) })
+    let bg_style = v.style(ui.Style {
+        bg: .Some(theme.surface_sunken)
+        gradient: .Some(ui.Gradient {
+            r#from: theme.surface_grad_top
+            to: theme.surface_grad_bot
+            vertical: true
+            rim_alpha: 0.0
+        })
+    })
+    let brand_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_bold(52.0) })
+    let dot_accent_style = v.style(ui.Style { color: .Some(theme.accent_pulse), font: font_bold(52.0) })
+    let subtitle_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(13.5) })
     let search_box_style = v.style(ui.Style {
-        bg: .Some(theme.surface_base)
-        border: .Some(theme.border_hairline)
-        hover_border: .Some(theme.ink_faint)
+        bg: .Some(theme.surface_raised)
+        gradient: .Some(ui.Gradient {
+            r#from: theme.surface_overlay
+            to: theme.surface_base
+            vertical: true
+            rim_alpha: 0.12
+        })
+        border: .Some(theme.rim_glow)
+        hover_border: .Some(theme.accent_blood)
         pressed_border: .Some(theme.accent_pulse)
         border_w: HAIRLINE_H
         radius: START_SEARCH_RADIUS
-        corners: .Rounded
+        corners: .Squircle
+        glass_rim: .Some(zen_rim(1.0, 0.10, 0.55, 0.04))
+        shadow_blur: 28.0
+        shadow_dy: 10.0
+        shadow_alpha: theme.shadow_alpha
         clip_children: true
     })
     let search_dot_style = v.style(ui.Style { bg: .Some(theme.accent_pulse), corners: .Circle })
@@ -59,7 +107,7 @@ priv fn draw_startpage_themed(
         color: .Some(theme.ink_text)
         caret_ink: .Some(theme.accent_pulse)
         pad: ui.Insets.xy(2.0, 0.0)
-        font: font_regular(14.0)
+        font: font_regular(14.5)
     })
 
     v.col("startpage", ui.Box {
@@ -68,7 +116,7 @@ priv fn draw_startpage_themed(
         gap: 20.0
         align: .Center
         justify: .Center
-        pad: ui.Insets.xy(24.0, 48.0)
+        pad: ui.Insets.xy(24.0, 40.0)
         style: bg_style
     }) { mut v =>
         v.row("brand_row", ui.Box { w: .Hug, h: .Hug, gap: 0.0, align: .Baseline }) { mut v =>
@@ -104,10 +152,10 @@ priv fn draw_startpage_themed(
             )
             v.on_key(.Enter, ui.Mods {}, .SubmitStartSearch(state.start_search_input.clone()))
         }
-        v.row("quick_links", ui.Box { w: .Hug, h: .Hug, gap: 10.0, align: .Center }) { mut v =>
-            draw_quick_pill("quick_google", "Google", QUICK_GOOGLE_URL, theme, mut v)
-            draw_quick_pill("quick_github", "GitHub", QUICK_GITHUB_URL, theme, mut v)
-            draw_quick_pill("quick_blood", "Blood Lang", QUICK_BLOOD_URL, theme, mut v)
+        v.row("quick_links", ui.Box { w: .Hug, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
+            draw_quick_card("quick_google", "Google", "google.com", 0x4f8ef7u32, QUICK_GOOGLE_URL, theme, mut v)
+            draw_quick_card("quick_github", "GitHub", "github.com", 0x8b949eu32, QUICK_GITHUB_URL, theme, mut v)
+            draw_quick_card("quick_blood", "Blood Lang", "blood-lang.org", 0xff4057u32, QUICK_BLOOD_URL, theme, mut v)
         }
     }
 }
@@ -118,7 +166,6 @@ pub fn draw_startpage(state: artery.navigation.NavState, mut v: ui.View<artery.n
 }
 
 priv fn bind_nav_shortcuts(mut v: ui.View<artery.navigation.NavMsg>) {
-    // Windows/Linux map physical Ctrl -> Mods.cmd and Alt -> Mods.opt (ui.engine.mac_mods).
     v.key(.Left, ui.Mods { opt: true }, .Back)
     v.key(.Right, ui.Mods { opt: true }, .Forward)
     v.key(.F { n: 5u8 }, ui.Mods {}, .Reload)
@@ -136,112 +183,6 @@ pub fn draw_chrome(state: artery.navigation.NavState, mut v: ui.View<artery.navi
         draw_topbar(state, mut v)
         if state.mode is .StartPage {
             draw_startpage_themed(state, theme, mut v)
-        }
-    }
-}
-
-priv fn bind_v3_shortcuts(overlay: ChromeOverlay, mut v: ui.View<ChromeAction>) {
-    v.key(.Char { ch: 'k' }, ui.Mods { cmd: true }, .OpenOverlay(.Palette))
-    v.key(.Char { ch: 'b' }, ui.Mods { cmd: true }, .Tab(.ToggleSidebar))
-    v.key(.Char { ch: 't' }, ui.Mods { cmd: true }, .Tab(.NewTab { url: "", title: "" }))
-    v.key(.Char { ch: 'h' }, ui.Mods { cmd: true }, .OpenOverlay(.History))
-    if !(overlay is .None) {
-        v.key(.Escape, ui.Mods {}, .CloseOverlay)
-    }
-}
-
-priv fn draw_brand_footer(frame: ChromeFrame, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
-    let text_style = v.style(ui.Style {
-        color: .Some(theme.ink_faint)
-        hover_color: .Some(theme.ink_quiet)
-        font: font_regular(11.0)
-    })
-    let foot_style = v.style(ui.Style {
-        bg: .Some(ui.Color.clear())
-        hover_bg: .Some(theme.surface_base)
-        radius: CONTROL_RADIUS
-        corners: .Rounded
-    })
-    v.row("brand_footer_host", ui.Box {
-        w: .Fill
-        h: .Hug
-        justify: .Center
-        align: .Center
-        pad: ui.Insets.xy(0.0, 14.0)
-    }) { mut v =>
-        v.row("brand_footer", ui.Box {
-            w: .Hug
-            h: .Hug
-            gap: 8.0
-            align: .Center
-            pad: ui.Insets.xy(10.0, 6.0)
-            style: foot_style
-        }) { mut v =>
-            v.on_click(.OpenOverlay(.Settings))
-            if !frame.brand_mark_id.is_none() {
-                v.image("ve_mark", ui.Size { w: 24.0, h: 15.0 }, frame.brand_mark_id)
-            }
-            v.text(
-                "brand_footer_text",
-                "Artery v${frame.releases.current_version} · ${artery.releases.AUTHOR_NAME}",
-                text_style,
-            )
-        }
-    }
-}
-
-/// Renders the complete v0.3.0 GPU chrome: Zen sidebar, top bar / compact strip,
-/// themed StartPage, and active GPU overlay when WebView2 is hidden.
-pub fn draw_chrome_v3(frame: ChromeFrame, mut v: ui.View<ChromeAction>) {
-    let theme = ArteryTheme.for_id(frame.theme_id)
-    let name = theme_label(frame.theme_id)
-    let is_saved = is_url_bookmarked(frame.bookmarks, frame.nav.active_url)
-    let update_ready = artery.releases.has_update(frame.releases)
-    let root_bg = if frame.nav.mode is .StartPage || !(frame.overlay is .None) {
-        theme.surface_sunken
-    } else {
-        theme.surface_base
-    }
-    let root_style = v.style(ui.Style { bg: .Some(root_bg) })
-    let backdrop_style = v.style(ui.Style { bg: .Some(theme.surface_sunken) })
-    v.row("chrome", ui.Box { w: .Fill, h: .Fill, style: root_style }) { mut v =>
-        bind_v3_shortcuts(frame.overlay, mut v)
-        if frame.tabs.sidebar_open {
-            draw_sidebar(frame.tabs, theme, name, update_ready, mut v)
-        }
-        v.col("main", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-            draw_topbar_v3(frame.nav, frame.tabs, is_saved, theme, mut v)
-            match frame.overlay {
-                .None => {
-                    if frame.nav.mode is .StartPage {
-                        v.scope("start", { move m => .Nav(move m) }) { mut sv =>
-                            draw_startpage_themed(frame.nav, theme, mut sv)
-                        }
-                        draw_brand_footer(frame, theme, mut v)
-                    }
-                }
-                _ => {
-                    v.col("overlay_host", ui.Box {
-                        w: .Fill
-                        h: .Fill
-                        align: .Center
-                        justify: .Start
-                        pad: ui.Insets.xy(24.0, 28.0)
-                        style: backdrop_style
-                    }) { mut v =>
-                        match frame.overlay {
-                            .Palette => draw_palette_overlay(frame.palette, theme, mut v)
-                            .Suggestions => draw_suggestions_overlay(frame.suggestions.view_of(), theme, mut v)
-                            .History => draw_history_overlay(frame.history, theme, mut v)
-                            .Bookmarks => draw_bookmarks_overlay(frame.bookmarks, theme, mut v)
-                            .Importer => draw_importer_overlay(frame.importer, theme, mut v)
-                            .Settings => draw_settings_overlay(frame, theme, mut v)
-                            .Changelog => draw_changelog_overlay(frame.releases, theme, mut v)
-                            .None => ()
-                        }
-                    }
-                }
-            }
         }
     }
 }

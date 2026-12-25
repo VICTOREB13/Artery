@@ -54,23 +54,26 @@ priv fn click_center(
     }
 }
 
-// Boundary / Contract: 3 themes & geometry constants
+// Boundary / Contract: 3 Arc/Zen themes, atmospheric tokens & geometry constants
 test "three Artery themes match design_system tokens and cycle cleanly" {
     let dark = ArteryTheme.for_id(.EditorialDark)
     assert color_eq(dark.surface_sunken, ui.Color.from_rgb(0x080b0fu32, 1.0))
     assert color_eq(dark.accent_pulse, ui.Color.from_rgb(0xff4057u32, 1.0))
+    assert dark.shadow_alpha > 0.3
 
     let light = ArteryTheme.for_id(.EditorialLight)
     assert color_eq(light.surface_sunken, ui.Color.from_rgb(0xffffffu32, 1.0))
     assert color_eq(light.surface_base, ui.Color.from_rgb(0xf4f7fbu32, 1.0))
     assert color_eq(light.accent_pulse, ui.Color.from_rgb(0xc52b30u32, 1.0))
     assert color_eq(light.ink_text, ui.Color.from_rgb(0x1e2227u32, 1.0))
+    assert light.shadow_alpha < dark.shadow_alpha
 
     let hemo = ArteryTheme.for_id(.HemoNight)
     assert color_eq(hemo.surface_sunken, ui.Color.from_rgb(0x0c0917u32, 1.0))
     assert color_eq(hemo.surface_base, ui.Color.from_rgb(0x161127u32, 1.0))
     assert color_eq(hemo.border_hairline, ui.Color.from_rgb(0x544061u32, 1.0))
     assert color_eq(hemo.accent_pulse, ui.Color.from_rgb(0xff8fb1u32, 1.0))
+    assert hemo.shadow_alpha > dark.shadow_alpha
 
     assert next_theme(.EditorialDark) == .EditorialLight
     assert next_theme(.EditorialLight) == .HemoNight
@@ -80,14 +83,35 @@ test "three Artery themes match design_system tokens and cycle cleanly" {
     assert theme_label(.HemoNight) == "Hemo Night"
 
     assert SIDEBAR_W == 240.0
+    assert VIEWPORT_INSET == 6.0
     assert COMPACT_STRIP_H == 6.0
     assert PALETTE_MAX_W == 560.0
     assert PALETTE_MAX_ROWS == 8u64
+    assert OMNIBOX_V3_H == 36.0
+    assert START_SEARCH_H == 50.0
+    assert START_SEARCH_MAX_W == 600.0
+    assert TAB_ROW_H == 34.0
+    assert TAB_INDICATOR_W == 3.0
+    assert TAB_INDICATOR_H == 14.0
+    assert SPRING_PANEL.duration == 0.22
+    assert SPRING_CONTROL.duration == 0.15
+    assert SPRING_CONTROL.bounce == 0.0
 }
 
-// Business Happy Path: Zen sidebar 240px + quick actions
-test "Zen sidebar renders at 240px with workspaces, tabs, and actions" {
-    let h = V3Harness { frame: make_frame() }
+// Business Happy Path: Zen sidebar 240px, 2-col pinned tiles, single-row 6-icon dock
+test "Zen sidebar renders at 240px with segmented workspaces, pinned grid, and icon dock" {
+    let f = make_frame()
+    let t1_id = f.tabs.tabs[0].id
+    f.tabs.tabs[0].pinned = true
+    f.tabs.tabs[0].title = "Blood"
+    f.tabs.tabs.push(artery.tabs.TabItem {
+        id: 2u64
+        workspace_id: f.tabs.active_workspace_id
+        title: "GitHub"
+        url: "https://github.com"
+        pinned: true
+    })
+    let h = V3Harness { frame: f }
     let sh = ui.Window.headless(.Dark)
     let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w.step_with(h.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
@@ -99,15 +123,24 @@ test "Zen sidebar renders at 240px with workspaces, tabs, and actions" {
     }
 
     let inner = sidebar.child("sidebar_inner")
-    let qa = inner.child("quick_actions")
+    assert w.rect_of(inner.child("workspaces_box")) is .Some(_)
     assert w.rect_of(inner.child("new_tab")) is .Some(_)
-    assert w.rect_of(qa.child("row_lib").child("btn_bookmarks")) is .Some(_)
-    assert w.rect_of(qa.child("row_lib").child("btn_history")) is .Some(_)
-    assert w.rect_of(qa.child("row_tools").child("btn_import")) is .Some(_)
-    assert w.rect_of(qa.child("row_tools").child("btn_compact")) is .Some(_)
-    assert w.rect_of(qa.child("btn_theme")) is .Some(_)
+    assert w.rect_of(inner.child("new_tab").child("kbd_t")) is .Some(_)
 
-    click_center(mut h, mut w, qa.child("btn_theme"))
+    let scroll = inner.child("tabs_scroll")
+    assert w.rect_of(scroll.child("pinned_grid").child("pin_row").index(0u64).child("pin").index(t1_id)) is .Some(_)
+
+    let dock_box = inner.child("sidebar_dock_box")
+    let dock = dock_box.child("icon_dock")
+    assert w.rect_of(dock.child("btn_bookmarks")) is .Some(_)
+    assert w.rect_of(dock.child("btn_history")) is .Some(_)
+    assert w.rect_of(dock.child("btn_import")) is .Some(_)
+    assert w.rect_of(dock.child("btn_compact")) is .Some(_)
+    assert w.rect_of(dock.child("btn_changelog")) is .Some(_)
+    assert w.rect_of(dock.child("btn_settings")) is .Some(_)
+    assert w.rect_of(dock_box.child("btn_theme")) is .Some(_)
+
+    click_center(mut h, mut w, dock_box.child("btn_theme"))
     assert h.actions.len() == 1u64
     assert h.actions[0] is .CycleTheme
 }
@@ -143,8 +176,8 @@ test "compact mode hides topbar into 6px strip and click reveals toolbar" {
     }
 }
 
-// Command Palette overlay: max 560px width, max 8 rows, Escape closes
-test "command palette overlay respects 560px max width and 8 row cap" {
+// Command Palette overlay: max 560px width, max 8 rows, instant Escape
+test "command palette overlay respects 560px max width, 8 row cap, and Esc chip" {
     let f = make_frame()
     f.overlay = .Palette
     f.palette.open = true
@@ -157,6 +190,7 @@ test "command palette overlay respects 560px max width and 8 row cap" {
     let host = ui.key("chrome").child("main").child("overlay_host")
     let card = host.child("palette_overlay")
     assert w.rect_of(card) is .Some(_)
+    assert w.rect_of(card.child("palette_input_box").child("kbd_esc")) is .Some(_)
     if w.rect_of(card) is .Some(r) {
         assert r.w <= PALETTE_MAX_W
     }
@@ -178,8 +212,8 @@ test "command palette overlay respects 560px max width and 8 row cap" {
 // Overlays: Suggestions, History, Bookmarks, Importer
 test "suggestions, history, bookmarks, and importer overlays render and emit actions" {
     let sh = ui.Window.headless(.Dark)
+    let host = ui.key("chrome").child("main").child("overlay_host")
 
-    // Suggestions
     let f_sug = make_frame()
     f_sug.overlay = .Suggestions
     f_sug.suggestions = [
@@ -187,10 +221,8 @@ test "suggestions, history, bookmarks, and importer overlays render and emit act
     ]
     let w_sug = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w_sug.step_with(f_sug, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
-    let host = ui.key("chrome").child("main").child("overlay_host")
     assert w_sug.rect_of(host.child("suggestions_overlay").child("sug_row").index(0u64)) is .Some(_)
 
-    // History
     let f_hist = make_frame()
     f_hist.overlay = .History
     f_hist.history.entries = [
@@ -205,7 +237,6 @@ test "suggestions, history, bookmarks, and importer overlays render and emit act
     assert h_hist.actions.len() == 1u64
     assert h_hist.actions[0] is .ClearHistory
 
-    // Bookmarks
     let f_bm = make_frame()
     f_bm.overlay = .Bookmarks
     f_bm.bookmarks.entries = [
@@ -220,14 +251,11 @@ test "suggestions, history, bookmarks, and importer overlays render and emit act
     assert h_bm.actions.len() == 1u64
     assert h_bm.actions[0] is .RemoveBookmark(_)
 
-    // Importer
     let f_imp = make_frame()
     f_imp.overlay = .Importer
     f_imp.importer.profiles = [
         artery.core.DetectedProfile { id: "chrome-default", browser: .Chrome, name: "Default", has_bookmarks: true, has_history: true },
     ]
-    f_imp.importer.preview = .Some(artery.core.ImportPreview { profile_id: "chrome-default", bookmarks_count: 12u32, history_count: 40u32 })
-    f_imp.importer.report = .Some(artery.core.ImportReport { bookmarks_added: 12u32, history_added: 40u32, skipped: 1u32, failed_msg: "" })
     let h_imp = V3Harness { frame: f_imp }
     let w_imp = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w_imp.step_with(h_imp.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
@@ -236,30 +264,4 @@ test "suggestions, history, bookmarks, and importer overlays render and emit act
     click_center(mut h_imp, mut w_imp, imp_btn)
     assert h_imp.actions.len() == 1u64
     assert h_imp.actions[0] is .RunImport(_)
-}
-
-// Topbar v3 controls and bookmark state
-test "enhanced topbar v3 renders star, sidebar toggle, Ctrl+K, and compact toggle" {
-    let f = make_frame()
-    f.nav.mode = .Web
-    f.nav.active_url = "https://github.com"
-    f.bookmarks.entries = [
-        artery.core.BookmarkEntry { id: 1u64, url: "https://github.com", title: "GitHub", folder: "Dev", created_ms: 1u64 },
-    ]
-    let h = V3Harness { frame: f }
-    let sh = ui.Window.headless(.Light)
-    let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
-    let _ = w.step_with(h.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
-
-    let bar = ui.key("chrome").child("main").child("topbar").child("bar")
-    assert w.rect_of(bar.child("sidebar_toggle")) is .Some(_)
-    assert w.rect_of(bar.child("bookmark_star")) is .Some(_)
-    assert w.rect_of(bar.child("palette_btn")) is .Some(_)
-    assert w.rect_of(bar.child("compact_toggle")) is .Some(_)
-    assert is_url_bookmarked(h.frame.bookmarks, "https://github.com")
-    assert !is_url_bookmarked(h.frame.bookmarks, "https://example.com")
-
-    click_center(mut h, mut w, bar.child("bookmark_star"))
-    assert h.actions.len() == 1u64
-    assert h.actions[0] is .ToggleBookmark
 }

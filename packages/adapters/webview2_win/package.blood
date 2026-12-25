@@ -9,6 +9,7 @@ Package {
         windows: Link {
             c_sources: [
                 "c/artery_wv2.c",
+                "c/artery_wv2_host.c",
                 "c/artery_wv2_tabs.c",
                 "c/artery_wv2_com.c",
                 "c/artery_wv2_envopts.c",

@@ -18,7 +18,7 @@ static SRWLOCK   g_bl_lock = SRWLOCK_INIT;
 static char     *g_bl_buf = NULL;
 static char    **g_bl_hosts = NULL;
 static uint32_t  g_bl_count = 0u;
-static char      g_allow[ARTERY_CEF_BL_ALLOW_CAP][ARTERY_CEF_BL_MAX_HOST + 1u];
+static char      g_allow[ARTERY_CEF_BL_ALLOW_CAP][ARTERY_CEF_HOST_MAX];
 
 static char ascii_lower_c(uint8_t c) {
     return (c >= 'A' && c <= 'Z') ? (char)(c + 32u) : (char)c;
@@ -39,7 +39,7 @@ static uint32_t host_matches_suffix_ascii(const char *host, const char *suffix) 
 }
 
 static uint32_t extract_host_u8(const uint8_t *url, uint64_t len,
-                                char out[ARTERY_CEF_BL_MAX_HOST + 1u]) {
+                                char out[ARTERY_CEF_HOST_MAX]) {
     out[0] = '\0';
     if (!url || len == 0u) return 0u;
     uint64_t start = 0u;
@@ -81,8 +81,8 @@ static uint32_t extract_host_u8(const uint8_t *url, uint64_t len,
     return (uint32_t)hlen;
 }
 
-static uint32_t extract_host_cef_str(const cef_string_t *url,
-                                     char out[ARTERY_CEF_BL_MAX_HOST + 1u]) {
+uint32_t artery_cef_extract_host_cef_str(const cef_string_t *url,
+                                         char out[ARTERY_CEF_HOST_MAX]) {
     out[0] = '\0';
     if (!url || !url->str || url->length == 0u) return 0u;
     size_t start = 0u;
@@ -164,14 +164,32 @@ uint32_t artery_cef_load_blocklist(const uint8_t *data, uint64_t len) {
     g_bl_buf = new_buf;
     g_bl_hosts = new_hosts;
     g_bl_count = new_count;
+    InterlockedExchange(&g_cef.blocklist_count, (LONG)new_count);
     ReleaseSRWLockExclusive(&g_bl_lock);
     free(old_buf);
     free(old_hosts);
     return new_count;
 }
 
+static uint32_t is_host_allowlisted_locked(const char *page_host) {
+    for (uint32_t i = 0u; i < ARTERY_CEF_BL_ALLOW_CAP; i++) {
+        if (g_allow[i][0] != '\0' && host_matches_suffix_ascii(page_host, g_allow[i])) {
+            return 1u;
+        }
+    }
+    return 0u;
+}
+
+uint32_t artery_cef_is_host_allowlisted(const char *page_host) {
+    if (!page_host || page_host[0] == '\0') return 0u;
+    AcquireSRWLockShared(&g_bl_lock);
+    uint32_t allow = is_host_allowlisted_locked(page_host);
+    ReleaseSRWLockShared(&g_bl_lock);
+    return allow;
+}
+
 void artery_cef_set_allowlisted_host(const uint8_t *host_utf8, uint64_t host_len, uint32_t allow) {
-    char host[ARTERY_CEF_BL_MAX_HOST + 1u];
+    char host[ARTERY_CEF_HOST_MAX];
     if (extract_host_u8(host_utf8, host_len, host) == 0u) return;
     AcquireSRWLockExclusive(&g_bl_lock);
     int32_t found = -1, empty = -1;
@@ -188,6 +206,7 @@ void artery_cef_set_allowlisted_host(const uint8_t *host_utf8, uint64_t host_len
         g_allow[found][0] = '\0';
     }
     ReleaseSRWLockExclusive(&g_bl_lock);
+    artery_cef_refresh_tab_allowlists();
 }
 
 uint32_t artery_cef_blocklist_size(void) {
@@ -197,20 +216,14 @@ uint32_t artery_cef_blocklist_size(void) {
     return n;
 }
 
-uint32_t artery_cef_is_blocked_cef_str(const cef_string_t *req_url, const cef_string_t *page_url) {
-    char req_host[ARTERY_CEF_BL_MAX_HOST + 1u];
-    if (extract_host_cef_str(req_url, req_host) == 0u) return 0u;
-    char page_host[ARTERY_CEF_BL_MAX_HOST + 1u];
-    uint32_t has_page = extract_host_cef_str(page_url, page_host);
+uint32_t artery_cef_is_blocked_host_str(const cef_string_t *req_url, const char *page_host) {
+    char req_host[ARTERY_CEF_HOST_MAX];
+    if (artery_cef_extract_host_cef_str(req_url, req_host) == 0u) return 0u;
     uint32_t blocked = 0u;
     AcquireSRWLockShared(&g_bl_lock);
-    if (has_page != 0u) {
-        for (uint32_t i = 0u; i < ARTERY_CEF_BL_ALLOW_CAP; i++) {
-            if (g_allow[i][0] != '\0' && host_matches_suffix_ascii(page_host, g_allow[i])) {
-                ReleaseSRWLockShared(&g_bl_lock);
-                return 0u;
-            }
-        }
+    if (page_host && page_host[0] != '\0' && is_host_allowlisted_locked(page_host)) {
+        ReleaseSRWLockShared(&g_bl_lock);
+        return 0u;
     }
     if (g_bl_count > 0u && g_bl_hosts) {
         for (const char *cur = req_host; cur && cur[0] != '\0'; ) {
@@ -234,7 +247,7 @@ uint32_t artery_cef_is_blocked_cef_str(const cef_string_t *req_url, const cef_st
 }
 
 void artery_cef_set_tracker_blocking(uint32_t enabled) {
-    g_cef.tracker_blocking = enabled ? 1u : 0u;
+    InterlockedExchange(&g_cef.tracker_blocking, enabled ? 1 : 0);
 }
 
 uint64_t artery_cef_blocked_count(void) {

@@ -1,14 +1,14 @@
-﻿# Benchmarks Imparciales 3-Vías: Artery v0.5.0 (CEF Minimal vs WebView2) vs. Chrome
+﻿# Benchmarks Imparciales 3-Vías: Artery v0.6.0 (CEF Minimal vs WebView2) vs. Chrome
 
 Mediciones reproducibles ejecutadas en Windows con `benchmarks/run-benchmarks.ps1`.
 
-- **Fecha:** 2026-12-25 18:45
+- **Fecha:** 2026-12-25 19:39
 - **SO:** Microsoft Windows 11 Pro (10.0.26300)
 - **CPU / Hilos lógicos / RAM:** AMD Ryzen 5 5500 / 12 hilos / 31.9 GB RAM
 - **Repeticiones:** 2 por escenario (mediana) · Ventana de observación: 14s
-- **App base Artery (sin motor):** `6.99 MB` (`artery.exe` + `assets/` + `scripts/` + loader)
-- **Runtime WebView2 autocontenido (`dist/runtime/`):** `703.75 MB` (total: `710.74 MB`)
-- **Runtime CEF Minimal (`dist/cef/`):** `367.02 MB` (total: `374.01 MB`)
+- **App base Artery (sin motor):** `7.23 MB` (`artery.exe` + `assets/` + `scripts/` + loader)
+- **Runtime WebView2 autocontenido (`dist/runtime/`):** `703.75 MB` (total: `710.98 MB`)
+- **Runtime CEF Minimal (`dist/cef/`):** `367.02 MB` (total: `374.25 MB`)
 - **Google Chrome en disco:** `531.82 MB` (159.0.8154.113)
 - **Microsoft Edge:** No instalado en este host
 
@@ -16,33 +16,33 @@ Mediciones reproducibles ejecutadas en Windows con `benchmarks/run-benchmarks.ps
 
 | Navegador | Disco (MB) | 1.ª Ventana (ms) | RAM WS (MB) | RAM Priv (MB) | CPU (ms) | CPU % | Read Ops / MB | Write Ops / MB | Procs / Hilos |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Artery (CEF Minimal) | 374.01 | 659.5 | 86.7 | 80.96 | 218.75 | 0.13% | 39 / 0.17 MB | 0 / 0 MB | 1 / 12 |
-| Artery (WebView2) | 710.74 | 576.5 | 84.68 | 80.92 | 273.4 | 0.16% | 39 / 0.17 MB | 0 / 0 MB | 1 / 12 |
-| Google Chrome (159.0.8154.113) | 531.82 | 292 | 591.47 | 311.48 | 4515.65 | 2.68% | 26164.5 / 41.28 MB | 10283 / 23.47 MB | 12 / 216.5 |
+| Artery (CEF Minimal) | 374.25 | 586 | 85.52 | 79.98 | 273.45 | 0.16% | 120 / 0.19 MB | 0 / 0 MB | 1 / 12 |
+| Artery (WebView2) | 710.98 | 643 | 83.68 | 80.1 | 281.25 | 0.17% | 120 / 0.19 MB | 0 / 0 MB | 1 / 12 |
+| Google Chrome (159.0.8154.113) | 531.82 | 315 | 582.12 | 305.38 | 4664.1 | 2.78% | 27011.5 / 41.46 MB | 11549 / 27.28 MB | 11 / 217 |
 
 ## 1 pestaña (example.com)
 
 | Navegador | Disco (MB) | 1.ª Ventana (ms) | RAM WS (MB) | RAM Priv (MB) | CPU (ms) | CPU % | Read Ops / MB | Write Ops / MB | Procs / Hilos |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Artery (CEF Minimal) | 374.01 | 568 | 180.8 | 172.6 | 1960.95 | 1.16% | 1784 / 10.5 MB | 1997 / 0.68 MB | 6 / 143 |
-| Artery (WebView2) | 710.74 | 605 | 398.01 | 228.14 | 1554.7 | 0.92% | 2420 / 8.6 MB | 1550.5 / 0.68 MB | 8 / 161.5 |
-| Google Chrome (159.0.8154.113) | 531.82 | 303.5 | 608.02 | 333.44 | 4742.15 | 2.82% | 26758 / 41.44 MB | 11037.5 / 25.68 MB | 11 / 219 |
+| Artery (CEF Minimal) | 374.25 | 571 | 342.76 | 176.83 | 2085.95 | 1.24% | 1913 / 11.71 MB | 1978.5 / 0.64 MB | 6 / 146 |
+| Artery (WebView2) | 710.98 | 551 | 389.3 | 228.76 | 1593.75 | 0.95% | 2541.5 / 8.71 MB | 1581 / 0.68 MB | 7.5 / 155.5 |
+| Google Chrome (159.0.8154.113) | 531.82 | 303.5 | 602.66 | 332.74 | 4921.85 | 2.93% | 26652.5 / 41.22 MB | 11048 / 26.66 MB | 11 / 219 |
 
 ## 5 pestañas (realistas)
 
 | Navegador | Disco (MB) | 1.ª Ventana (ms) | RAM WS (MB) | RAM Priv (MB) | CPU (ms) | CPU % | Read Ops / MB | Write Ops / MB | Procs / Hilos |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Artery (CEF Minimal) | 374.01 | 573.5 | 303.47 | 283.03 | 5367.2 | 3.2% | 11559 / 33.36 MB | 15439.5 / 18.42 MB | 5 / 143 |
-| Artery (WebView2) | 710.74 | 572.5 | 543.74 | 383.52 | 3375 | 2.01% | 12055.5 / 21.6 MB | 14345 / 12.48 MB | 7 / 165.5 |
-| Google Chrome (159.0.8154.113) | 531.82 | 337 | 1095.97 | 661 | 9710.95 | 5.78% | 35773.5 / 50.04 MB | 23697.5 / 40.18 MB | 16 / 299.5 |
+| Artery (CEF Minimal) | 374.25 | 578.5 | 501.87 | 312.75 | 4585.9 | 2.73% | 11008 / 38.44 MB | 13220 / 12.5 MB | 5 / 148 |
+| Artery (WebView2) | 710.98 | 572.5 | 544 | 384.28 | 3718.75 | 2.22% | 12402 / 22.1 MB | 14562 / 13.6 MB | 7 / 169.5 |
+| Google Chrome (159.0.8154.113) | 531.82 | 335 | 1095.92 | 662.77 | 9460.95 | 5.64% | 35804 / 49.82 MB | 24335.5 / 43.16 MB | 16 / 301 |
 
 ## 10 pestañas (estrés multi-tab)
 
 | Navegador | Disco (MB) | 1.ª Ventana (ms) | RAM WS (MB) | RAM Priv (MB) | CPU (ms) | CPU % | Read Ops / MB | Write Ops / MB | Procs / Hilos |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Artery (CEF Minimal) | 374.01 | 571 | 276.12 | 205.4 | 4023.45 | 2.4% | 6577.5 / 23 MB | 7928.5 / 10.16 MB | 5 / 132.5 |
-| Artery (WebView2) | 710.74 | 562 | 449.96 | 476.52 | 2765.65 | 1.64% | 7825.5 / 13.07 MB | 7758.5 / 4.18 MB | 7.5 / 161.5 |
-| Google Chrome (159.0.8154.113) | 531.82 | 381.5 | 1428.4 | 806.36 | 11593.75 | 6.9% | 44368.5 / 55.18 MB | 33907.5 / 50.12 MB | 21 / 373 |
+| Artery (CEF Minimal) | 374.25 | 595.5 | 443.26 | 199.75 | 3515.6 | 2.09% | 5794 / 22.94 MB | 6439.5 / 9.34 MB | 5 / 133.5 |
+| Artery (WebView2) | 710.98 | 570 | 444.08 | 476.78 | 2906.25 | 1.73% | 8131 / 13.34 MB | 8059 / 4.32 MB | 7 / 156.5 |
+| Google Chrome (159.0.8154.113) | 531.82 | 386 | 1450.7 | 814.54 | 11609.4 | 6.91% | 45659 / 56.72 MB | 34762.5 / 54.74 MB | 22 / 380 |
 
 ## Metodología
 

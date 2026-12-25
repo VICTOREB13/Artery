@@ -3,29 +3,34 @@ title: Sistema de Diseño — Artery
 tipo: design_system
 estado: activo
 fecha: 2026-12-25
-tags: [design_system, ui, artery, blood, allo, oklch]
+tags: [design_system, ui, artery, blood, allo, arc-zen]
 ---
 
 # Sistema de Diseño — Artery
 
-Estética **Artery Blood Editorial**: sobria, de alto contraste y precisión editorial, inspirada en `blood-lang.org`, los tokens OKLCH de `pkg/ui/tokens/theme.blood` y la referencia `FullBleed`. Se apoya en superficies oscuras escalonadas, bordes *hairline* de `1px`, acento carmesí medido y la fuente variable **Allo**.
+Estética **Artery Arc / Zen (v0.6.0)**: lenguaje visual atmosférico y táctil construido directamente sobre el motor GPU nativo de Blood (`pkg/ui` con Direct3D 12 + DirectWrite). Combina curvas **Squircle** continuas, gradientes de fondo sutiles, bordes ópticos `ui.GlassRim`, sombras GPU reales, iconografía vectorial uniforme y tipografía **Allo**.
 
 ## Tokens
 
-### Temas de Artery
+### Temas Atmosféricos (3 variantes)
 
 Artery expone tres temas identificados por `ThemeId` en `artery.core`: `EditorialDark` (predeterminado), `EditorialLight` y `HemoNight`.
 
-#### Superficies y Bordes (sRGB)
+#### Superficies, Gradientes y Profundidad (sRGB)
 
 | Token | Editorial Dark | Editorial Light | Hemo Night | Uso |
 | :--- | :--- | :--- | :--- | :--- |
-| `surface.sunken` | `#080b0f` | `#ffffff` | `#0c0917` | Fondo de la pantalla de inicio y pozo del Omnibox |
-| `surface.base` | `#0f1216` | `#f4f7fb` | `#161127` | Barra superior, sidebar Zen y paneles estructurales |
-| `surface.raised` | `#15191e` | `#ebeff4` | `#1f1936` | Botones secundarios, tarjetas y filas elevadas |
-| `surface.overlay` | `#1d2126` | `#e2e7ed` | `#2a2247` | Hover de controles, menús flotantes y overlays GPU |
-| `surface.selected` | `#232930` | `#d4dbe5` | `#362b58` | Estado activo, fila seleccionada o pulsada |
-| `border.hairline` | `#272a31` | `#c7d0dc` | `#544061` | Separadores y contorno de `1px` en Omnibox y paneles |
+| `surface.sunken` | `#080b0f` | `#ffffff` | `#0c0917` | Pozo del Omnibox y dock de iconos |
+| `surface.base` | `#0f1216` | `#f4f7fb` | `#161127` | Barra superior, sidebar Zen y controles |
+| `surface.raised` | `#15191e` | `#ebeff4` | `#1f1936` | Tarjetas rápidas, segmentos activos y botones |
+| `surface.overlay` | `#1d2126` | `#e2e7ed` | `#2a2247` | Hover, keycaps y overlays flotantes GPU |
+| `surface.selected` | `#232930` | `#d4dbe5` | `#362b58` | Estado activo o pulsado |
+| `surface.shell` | `#0b0d12` | `#e8edf4` | `#110c20` | Marco perimetral (`VIEWPORT_INSET`) |
+| `surface.grad_top` | `#1a131a` | `#fdf8f9` | `#2c1637` | Tope del gradiente atmosférico StartPage/overlays |
+| `surface.grad_bot` | `#080b0f` | `#f0f4f9` | `#0c0917` | Base del gradiente atmosférico |
+| `border.hairline` | `#272a31` | `#c7d0dc` | `#544061` | Separadores de `1px` y contorno en reposo |
+| `rim.glow` | `#ffd6dc` (14%) | `#ffffff` (72%) | `#ffc6d9` (20%) | Borde especular en tarjetas elevadas |
+| `shadow.alpha` | `0.36` | `0.14` | `0.44` | Opacidad base de sombras GPU |
 
 #### Tintas y Acentos (sRGB)
 
@@ -33,103 +38,86 @@ Artery expone tres temas identificados por `ThemeId` en `artery.core`: `Editoria
 | :--- | :--- | :--- | :--- | :--- |
 | `ink.text` | `#dee2e7` | `#1e2227` | `#fff3ec` | Texto principal, URLs activas y encabezados |
 | `ink.quiet` | `#9a9fa6` | `#4e5359` | `#f1d5e3` | Placeholders, iconos en reposo y subtítulos |
-| `ink.faint` | `#73787f` | `#73787f` | `#b8a0c2` | Iconos deshabilitados y metadatos secundarios |
-| `accent.pulse` | `#ff4057` | `#c52b30` | `#ff8fb1` | Indicador activo ("Artery Pulse"), barra de carga y foco |
-| `accent.blood` | `#e8605b` | `#b83b36` | `#ff93ae` | Acento editorial secundario y estados de énfasis |
-| `state.ok` | `#7ccd8e` | `#206b38` | `#8ce0b3` | Conexión HTTPS y confirmaciones |
+| `ink.faint` | `#73787f` | `#6b7179` | `#b8a0c2` | Iconos deshabilitados, keycaps y metadatos |
+| `accent.pulse` | `#ff4057` | `#c52b30` | `#ff8fb1` | Indicador activo, barra de carga y foco |
+| `accent.blood` | `#e8605b` | `#b83b36` | `#ff93ae` | Acento editorial secundario |
+| `accent.soft` | `pulse` 16% | `pulse` 12% | `pulse` 20% | Relleno suave en mosaicos y botones activos |
+| `state.ok` | `#7ccd8e` | `#206b38` | `#8ce0b3` | Escudo HTTPS y confirmaciones |
 | `state.warn` | `#e0ae57` | `#7e4f04` | `#ffe6a3` | Advertencias no fatales |
 
-### Superficies (escala oscura OKLCH — Editorial Dark)
+Nota: en `EditorialDark`, `ink.faint` mantiene `#73787f` para compatibilidad contractual con los tests v0.2.0; en `EditorialLight` se oscurece a `#6b7179` para sostener contraste legible.
 
-| Token | Role | OKLCH | Hex sRGB | Uso |
-| :--- | :--- | :--- | :--- | :--- |
-| `surface.sunken` | Sunken | `0.148 0.010 255` | `#080b0f` | Fondo de la pantalla de inicio y pozo del Omnibox |
-| `surface.base` | Base | `0.180 0.010 255` | `#0f1216` | Barra superior (Chrome UI) y paneles estructurales |
-| `surface.raised` | Raised | `0.212 0.011 255` | `#15191e` | Botones secundarios, tarjetas de acceso rápido |
-| `surface.overlay` | Overlay | `0.245 0.012 255` | `#1d2126` | Hover de controles y menús flotantes |
-| `surface.selected` | Selected | `0.278 0.016 255` | `#232930` | Estado activo o pulsado |
-| `border.hairline` | Hairline | — | `#272a31` | Separadores y contorno de `1px` en Omnibox y tarjetas |
+### Primitivas GPU Arc / Zen (`chrome_primitives.blood`)
 
-### Tintas y Acentos
+- **Motion Tokens (`emil-design-eng`):**
+  - `SPRING_PANEL = ui.motion.Spring { duration: 0.22, bounce: 0.08 }` para overlays ocasionales (Ajustes, Historial, Marcadores, Importador, Novedades, Sugerencias).
+  - `SPRING_CONTROL = ui.motion.Spring { duration: 0.15, bounce: 0.0 }` para controles, segmentos y toggles.
+  - **Regla Raycast (`Ctrl+K`):** la **Command Palette** usa `zen_overlay_card(true, ...)` -> `transition: .Snap` (`0 ms`, `fade_enter: false`, `enter_dy: 0.0`).
+- **Primitivas:**
+  - `zen_icon_btn`: botón `Squircle` (`9px`), hover/pressed surface, `pressed_opacity: 0.82`, indicador opcional de actualización (`dot`).
+  - `zen_segmented_chip` + `zen_segment_track`: control segmentado sobre pista hundida; el segmento activo se eleva con `shadow_blur: 8.0`, `shadow_dy: 2.0`, `shadow_alpha: 0.22` y `ui.GlassRim`.
+  - `zen_overlay_card(instant)`: tarjeta `Squircle` (`16px`) con `ui.Gradient` vertical, `ui.GlassRim`, `shadow_blur: 28.0`, `shadow_dy: 12.0` y `shadow_alpha` por tema.
+  - `zen_toggle_row`: fila de preferencia horizontal con etiqueta + descripción corta e interruptor cápsula nativo (pista + perilla circular con sombra).
+  - `zen_kbd_chip`: píldora de atajo (`Ctrl+K`, `Ctrl+T`, `Esc`).
 
-| Token | Hex sRGB | Uso |
-| :--- | :--- | :--- |
-| `ink.text` | `#dee2e7` | Texto principal, URLs activas y encabezados |
-| `ink.quiet` | `#9a9fa6` | Placeholders, iconos en reposo y subtítulos |
-| `ink.faint` | `#73787f` | Iconos deshabilitados (`Atrás`/`Adelante` sin historial) |
-| `accent.pulse` | `#ff4057` | Indicador activo ("Artery Pulse"), barra de carga de `2px` y foco del Omnibox |
-| `accent.blood` | `#e8605b` | Acento editorial secundario y estados de énfasis |
-| `state.ok` | `#7ccd8e` | Conexión HTTPS / confirmación |
-| `state.warn` | `#e0ae57` | Advertencias no fatales |
+### Iconos Vectoriales (`assets/icons/` + `chrome_icons.blood`)
+
+- 20 iconos Lucide-style (`viewBox="0 0 24 24"`, `stroke-width="1.75"`, `< 500 bytes` c/u): `sidebar`, `arrow-left`, `arrow-right`, `rotate-cw`, `home`, `star`, `star-fill`, `plus`, `x`, `search`, `command`, `bookmark`, `history`, `download`, `sparkles`, `settings`, `palette`, `shield`, `moon`, `panel-top`.
+- `artery.chrome_ui` permanece puro (`caps: []`, sin acceso a disco). `ChromeIcons` expone slots `ui.ImageId` inicializados en `.none()` para que `packages/app` rasterice cada SVG vía `pkg/svg` (`svg.render`) y los suba con `lw.sh.upload_image(...)`.
+- Si un slot está en `.none()`, `draw_icon_or_glyph` dibuja un glifo compacto con contraste garantizado en los 3 temas.
 
 ### Identidad Visual — Victor Engineer
 
-| Token | Hex sRGB | Uso |
-| :--- | :--- | :--- |
-| `brand.red` | `#EF4444` | Isotipo y acento de marca Victor Engineer |
-| `brand.obsidian` | `#131210` | Superficie oscura institucional para cabecera de marca |
-| `brand.white` | `#FFFFFF` | Logotipo y texto de contraste sobre fondo oscuro o rojo |
-
-- **Activos GPU `.argz` (`assets/brand/`):** cabecera mágica `"ARIG"` + `u32 LE` ancho + `u32 LE` alto + stream **GZip** con píxeles **RGBA8** (*straight-alpha*):
-  - `ve-logo-dark.argz` (`295x84`, `7,980` bytes): logotipo horizontal para temas oscuros (`Editorial Dark` y `Hemo Night`, monograma `#EF4444` + texto `#FFFFFF`).
-  - `ve-logo-light.argz` (`295x84`, `9,294` bytes): logotipo horizontal para tema claro (`Editorial Light`, monograma `#EF4444` + texto `#131210`).
-  - `ve-isotipo-red.argz` (`64x40`, `1,779` bytes): isotipo compacto `#EF4444` para el pie de la pantalla de inicio en los 3 temas.
-- **Activos vectoriales/PNG (`assets/brand/`):** `ve-logo-horizontal-dark-mode.svg`, `ve-logo-horizontal-light-mode.svg`, `ve-isotipo-red.svg` y `ve-isotipo-red.png`.
+- Activos GPU `.argz` en `assets/brand/`: `ve-logo-dark.argz`, `ve-logo-light.argz` y `ve-isotipo-red.argz`.
+- Colores de marca: `brand.red` (`#EF4444`), `brand.obsidian` (`#131210`), `brand.white` (`#FFFFFF`).
 
 ### Tipografía — Allo (SIL OFL 1.1)
 
-- Archivos locales empaquetados en `assets/fonts/`: `AlloVariable.ttf` más estáticos `Allo-Regular.otf`, `Allo-Medium.otf`, `Allo-SemiBold.otf`, `Allo-Bold.otf` y `Allo-Oblique.otf`.
-- Registro nativo en `pkg/ui` (DirectWrite) usando `blood_ui_font` en slots de usuario (`>= 16`):
-  - Slot `16`: `Allo-Regular.otf` (cuerpo y Omnibox).
-  - Slot `17`: `Allo-Medium.otf` (controles, botones y accesos rápidos).
-  - Slot `18`: `Allo-Bold.otf` (marca `Artery` en la pantalla de inicio).
-  - Slot `19`: `Allo-Oblique.otf` (énfasis editorial puntual).
-- Intención de ejes variables (`AlloVariable.ttf`): `ROND 14–22` (precisión editorial con calidez sutil), `wght 400–700`, `opsz` ajustado por tamaño de texto.
+- Slots DirectWrite reservados (`>= 16`):
+  - `16`: `Allo-Regular.otf` (cuerpo, Omnibox, descripciones).
+  - `17`: `Allo-Medium.otf` (controles, botones, pestañas).
+  - `18`: `Allo-Bold.otf` (marca `Artery.` en `52pt` y encabezados).
+  - `19`: `Allo-Oblique.otf` (énfasis puntual).
 
 ### Espaciado y Geometría
 
-- `topbar.height`: `52px` en modo normal (lógicos, escalados por DPI).
-- `topbar.compact_trigger`: `6px` en modo **Compact Auto-Hide** (franja superior sensible que revela la barra al pasar el cursor o enfocar el Omnibox).
-- `sidebar.width`: `0px` colapsada o `240px` desplegada en **Zen vertical sidebar** (`ChromeLayout.sidebar_w`).
-- `command_palette.width`: `560px` centrado, con un máximo de `8` filas visibles simultáneamente y scroll interno.
-- `omnibox.radius`: `10px`, altura `34px`, borde `1px` `border.hairline` (en foco `accent.pulse`).
-- `control.size`: `32px x 32px`, radio `8px`, `gap` horizontal `6px`.
-- `loadbar.height`: `2px` en el borde inferior de la barra superior (`accent.pulse`).
+- `TOP_BAR_H`: `52px` (`LOAD_BAR_H`: `2px`).
+- `SIDEBAR_W`: `240px`.
+- `VIEWPORT_INSET`: `6px` (marco `Squircle` de radio `SHELL_RADIUS: 12px` alrededor del área de contenido en modo normal).
+- `COMPACT_STRIP_H`: `6px` en modo **Compact Auto-Hide** web (sin inset cuando está activo).
+- `OMNIBOX_V3_H`: `36px`, `OMNIBOX_V3_RADIUS`: `11px` (`Squircle`).
+- `START_SEARCH_MAX_W`: `600px`, `START_SEARCH_H`: `50px`, `START_SEARCH_RADIUS`: `14px`.
+- `TAB_ROW_H`: `34px`, indicador carmesí `3px × 14px` cápsula.
+- `PALETTE_MAX_W`: `560px`, `PALETTE_MAX_ROWS`: `8`.
+- `OVERLAY_PANEL_W`: `620px`, `OVERLAY_RADIUS`: `16px`.
 
 ## Componentes
 
-### Barra Superior (Chrome tradicional minimalista)
+### Barra Superior Arc / Zen (`chrome_topbar_v3.blood`)
 
-- Controles a la izquierda: `Atrás` (`<`), `Adelante` (`>`), `Recargar` (`↻`), `Inicio` (`⌂`).
-- Centro expansible: campo **Omnibox** con prefijo visual de punto rojo **Artery Pulse** (indica estado de carga/activo) y envío directo con `Enter`.
-- Microcopy directo y libre de relleno: placeholder `"Buscar o escribir URL"`, error de una sola frase sin jerga.
+- Cluster limpio de iconos a la izquierda: `sidebar`, `back`, `forward`, `reload`, `home`.
+- **Omnibox Squircle elevado** (`36px`) con indicador escudo HTTPS o punto **Artery Pulse**, campo editable y chip clicable `Ctrl+K`.
+- Estrella de marcador a la derecha (se eliminaron los botones redundantes `"Ir"` y `"Min"`).
 
-### Pantalla de Inicio (StartPage)
+### Sidebar Vertical Zen (`chrome_sidebar_view.blood` + `chrome_sidebar_dock.blood`)
 
-- Fondo sólido `surface.sunken` (`#080b0f`).
-- Encabezado editorial `"Artery."` (marca en `Allo-Bold`, punto en `accent.pulse`).
-- Buscador central limpio (`max-width: 580px`, altura `46px`, radio `12px`, `Enter` lanza búsqueda en Google o navegación directa).
-- Fila compacta de 3 accesos rápidos (`Google`, `GitHub`, `Blood Lang`).
+- Control segmentado superior para espacios (`Personal` | `Trabajo`).
+- Botón `+ Nueva pestaña` en `Squircle` con keycap `Ctrl+T`.
+- Sección **FIJADAS** en cuadrícula de **2 columnas** con mosaicos `Squircle`.
+- Pestañas regulares (`34px`) con cápsula carmesí `3px × 14px`, icono de luna en hibernación y botón cerrar discreto.
+- **Dock inferior de una sola fila** (6 iconos: Marcadores, Historial, Importar, Compacto, Novedades, Ajustes + punto carmesí de actualización) y píldora de tema debajo.
 
-### Sidebar Vertical Zen
+### Pantalla de Inicio y Shell (`chrome_startpage_view.blood` + `chrome_shell_view.blood`)
 
-- Ancho fijo de `240px` sobre `surface.base` con separador derecho `1px` `border.hairline`.
-- Agrupa pestañas fijadas, pestañas activas del espacio de trabajo y selector de workspace.
-- Cuando se activa el modo **Compact Auto-Hide**, el chrome superior se repliega a una franja de disparo de `6px` (`ChromeLayout { top_bar_h: 6.0, sidebar_w: 240.0 }`) maximizando el área útil de lectura.
+- Gradiente atmosférico vertical por tema, marca `Artery.` (`52pt`), buscador flotante `Squircle` con sombra profunda (`shadow_blur: 28`, `shadow_dy: 10`), 3 tarjetas rápidas (`Google`, `GitHub`, `Blood Lang`) con insignias de color y píldora inferior `VE` que abre Ajustes.
 
-### Command Palette y Overlays GPU
+### Ajustes y Overlays (`chrome_settings_view.blood`, `chrome_overlays_view.blood`, `chrome_panels_view.blood`, `chrome_changelog_view.blood`)
 
-- La **Command Palette** mide `560px` de ancho, se centra horizontalmente y muestra hasta `8` filas visibles (comandos, pestañas abiertas, marcadores e historial reciente).
-- Todos los overlays GPU (Command Palette, historial, marcadores, ajustes e importador) se dibujan íntegramente en `pkg/ui` sobre `surface.overlay` con borde `1px` `border.hairline`.
-- Por el invariante Z-order (`mode is .Web && overlay is .None`), cualquier overlay visible oculta el HWND de WebView2 para evitar solapamientos nativos y garantizar interacción limpia con teclado y ratón.
+- **Ajustes:** tarjetas visuales de los 3 temas con muestras de color, interruptores cápsula para `Barra lateral`, `Modo compacto`, `Rastreadores` y `Pausar en <host>`, control segmentado `Eco | Balanceado`, tarjeta Victor Engineer (subtítulo dinámico CEF minimal vs WebView2) y tarjeta de actualizaciones GitHub.
+- **Command Palette (`Ctrl+K`):** apertura instantánea (`.Snap`, `0 ms`), icono de comando, keycap `Esc`, máx. `8` filas.
+- **Sugerencias, Historial, Marcadores, Importador y Novedades:** `zen_overlay_card(false)` con `SPRING_PANEL`.
 
-### Ajustes / Acerca de y Novedades (Changelog)
+### Presupuesto y Renderizado
 
-- **Ajustes / Acerca de (`overlay`):** encabezado con `ve-logo-dark.argz` o `ve-logo-light.argz` (`295x84`, según el tema activo) sobre `surface.raised`, versión instalada (`v0.3.1`), atribución a **Victor Engineer**, enlace al repositorio y control de estado del auto-updater (`Buscar`, `Actualizar`, mensaje claro en una sola frase en caso de error).
-- **Novedades (Changelog):** lista vertical con scroll interno alimentada por `artery.releases.parse_changelog_md` sobre `assets/CHANGELOG.md`, agrupando cada release (`## [X.Y.Z] - YYYY-MM-DD`) en secciones directas (`Added`, `Changed`, `Fixed`, `Verified`) sin decoración superflua.
-
-### Interacción y Presupuesto
-
-- Renderizado GPU nativo (`pkg/ui` con Direct3D 12 + DirectWrite), cero árboles DOM en la interfaz del navegador.
-- Estados visuales claros: reposo, hover (`surface.overlay`), pressed (`surface.selected`), focus (`accent.pulse`), disabled (`ink.faint`).
-- El viewport web (Chromium / WebView2) se oculta completamente en `StartPage` y cuando existe un overlay GPU activo, y se muestra estrictamente bajo `y = topbar.height` y `x = sidebar.width` en modo `Web` sin overlay.
+- Renderizado GPU nativo (`pkg/ui`), cero DOM en la UI del navegador.
+- Invariante Z-order: el viewport web se oculta en `StartPage` y con cualquier overlay abierto; cuando `mode is .Web && overlay is .None`, `packages/app` alinea los límites del HWND hijo respetando `VIEWPORT_INSET` (y `0px` en modo compacto).

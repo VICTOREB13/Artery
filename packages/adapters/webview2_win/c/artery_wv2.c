@@ -37,6 +37,7 @@ int32_t artery_wv2_init(uint64_t parent_hwnd_u64,
         return -4;
     }
     g_wv2.parent_hwnd = parent;
+    (void)artery_wv2_host_init(parent);
     g_wv2.shutting_down = 0u;
     g_wv2.generation++;
     g_wv2.env_pending = 1u;
@@ -45,8 +46,10 @@ int32_t artery_wv2_init(uint64_t parent_hwnd_u64,
     hr = artery_wv2_com_start_env(wuser, g_wv2.generation);
     artery_wv2_free_wide(wuser);
     if (FAILED(hr)) {
+        artery_wv2_host_destroy();
         g_wv2.env_pending = 0u;
-        g_wv2.parent_hwnd = NULL;
+        artery_wv2_host_destroy();
+    g_wv2.parent_hwnd = NULL;
         artery_wv2_push_init_failed(hr, "create_env");
         return -5;
     }
@@ -136,6 +139,7 @@ void artery_wv2_shutdown(void) {
         (void)ICoreWebView2Environment_Release(g_wv2.env);
         g_wv2.env = NULL;
     }
+    artery_wv2_host_destroy();
     g_wv2.parent_hwnd = NULL;
     g_wv2.has_active = 0u;
     g_wv2.active_slot = 0u;

@@ -124,6 +124,10 @@ static void apply_icon(HWND hwnd, WPARAM slot, int size, HICON *store) {
 void artery_wv2_style_window_dark(uint64_t hwnd_u64) {
     HWND hwnd = (HWND)(uintptr_t)hwnd_u64;
     if (!hwnd || !IsWindow(hwnd)) { return; }
+    LONG_PTR st = GetWindowLongPtrW(hwnd, GWL_STYLE);
+    if ((st & WS_CLIPCHILDREN) == 0) {
+        (void)SetWindowLongPtrW(hwnd, GWL_STYLE, st | WS_CLIPCHILDREN);
+    }
     HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
     if (dwm) {
         ArteryDwmSetAttrFn set_attr = (ArteryDwmSetAttrFn)(void *)GetProcAddress(

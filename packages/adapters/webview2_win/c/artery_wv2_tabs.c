@@ -74,9 +74,10 @@ void artery_wv2_apply_tab_bounds_visibility(ArteryWv2Tab *tab, uint32_t is_activ
     if (!tab) {
         return;
     }
+    artery_wv2_host_sync();
     uint32_t show = (is_active != 0u && g_wv2.visible != 0u) ? 1u : 0u;
     if (tab->child_hwnd) {
-        (void)MoveWindow(tab->child_hwnd, g_wv2.bounds_x, g_wv2.bounds_y,
+        (void)MoveWindow(tab->child_hwnd, 0, 0,
                          g_wv2.bounds_w, g_wv2.bounds_h, show ? TRUE : FALSE);
         (void)ShowWindow(tab->child_hwnd, show ? SW_SHOWNA : SW_HIDE);
     }
@@ -151,11 +152,12 @@ void artery_wv2_create_tab(uint64_t tab_id) {
         return;
     }
     HINSTANCE hinst = GetModuleHandleW(NULL);
+    HWND win_parent = g_wv2.host_hwnd ? g_wv2.host_hwnd : g_wv2.parent_hwnd;
     HWND child = CreateWindowExW(0, ARTERY_WV2_CLASS_NAME, L"",
                                  WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
-                                 g_wv2.bounds_x, g_wv2.bounds_y,
+                                 0, 0,
                                  g_wv2.bounds_w, g_wv2.bounds_h,
-                                 g_wv2.parent_hwnd, NULL, hinst, NULL);
+                                 win_parent, NULL, hinst, NULL);
     if (!child) {
         DWORD err = GetLastError();
         artery_wv2_push_init_failed(err != 0u ? HRESULT_FROM_WIN32(err) : E_FAIL, "create_hwnd");

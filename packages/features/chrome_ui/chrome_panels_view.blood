@@ -18,8 +18,8 @@ pub fn draw_history_overlay(
         bg: .Some(theme.surface_sunken)
         border: .Some(theme.border_hairline)
         border_w: HAIRLINE_H
-        radius: OMNIBOX_RADIUS
-        corners: .Rounded
+        radius: 10.0
+        corners: .Squircle
         clip_children: true
     })
     let field_style = v.style(ui.Style {
@@ -34,9 +34,11 @@ pub fn draw_history_overlay(
         hover_bg: .Some(theme.accent_blood)
         border: .Some(theme.border_hairline)
         border_w: HAIRLINE_H
-        radius: CONTROL_RADIUS
-        corners: .Rounded
+        radius: 9.0
+        corners: .Squircle
         pad: ui.Insets.xy(10.0, 5.0)
+        pressed_opacity: .Some(0.84)
+        transition: .Curve(SPRING_CONTROL)
         color: .Some(theme.ink_text)
         font: font_medium(12.0)
         text_trim: .Cap
@@ -50,7 +52,7 @@ pub fn draw_history_overlay(
         h: .Hug
         max_h: 460.0
         gap: 10.0
-        pad: ui.Insets.all(14.0)
+        pad: ui.Insets.all(16.0)
         style: card_style
     }) { mut v =>
         overlay_header("Historial", theme, mut v)
@@ -86,8 +88,9 @@ pub fn draw_history_overlay(
                     hover_bg: .Some(theme.surface_selected)
                     border: .Some(theme.border_hairline)
                     border_w: HAIRLINE_H
-                    radius: CONTROL_RADIUS
-                    corners: .Rounded
+                    radius: 9.0
+                    corners: .Squircle
+                    transition: .Curve(SPRING_CONTROL)
                 })
                 let visits = if entry.visit_count == 1u32 { "1 visita" } else { "${entry.visit_count} visitas" }
                 let label = if entry.title.is_empty() { entry.url.clone() } else { entry.title.clone() }
@@ -125,7 +128,8 @@ pub fn draw_bookmarks_overlay(
         color: .Some(theme.ink_faint)
         hover_color: .Some(theme.accent_pulse)
         radius: 6.0
-        corners: .Rounded
+        corners: .Squircle
+        pressed_opacity: .Some(0.80)
         font: font_medium_aligned(13.0, .Center)
         text_align: .Some(.Center)
         text_trim: .Cap
@@ -136,7 +140,7 @@ pub fn draw_bookmarks_overlay(
         h: .Hug
         max_h: 460.0
         gap: 10.0
-        pad: ui.Insets.all(14.0)
+        pad: ui.Insets.all(16.0)
         style: card_style
     }) { mut v =>
         overlay_header("Marcadores", theme, mut v)
@@ -154,8 +158,9 @@ pub fn draw_bookmarks_overlay(
                     hover_bg: .Some(theme.surface_selected)
                     border: .Some(theme.border_hairline)
                     border_w: HAIRLINE_H
-                    radius: CONTROL_RADIUS
-                    corners: .Rounded
+                    radius: 9.0
+                    corners: .Squircle
+                    transition: .Curve(SPRING_CONTROL)
                 })
                 let label = if bm.title.is_empty() { bm.url.clone() } else { bm.title.clone() }
                 v.row_at("bm_row", i, ui.Box {
@@ -192,9 +197,11 @@ pub fn draw_importer_overlay(
     let run_style = v.style(ui.Style {
         bg: .Some(theme.accent_pulse)
         hover_bg: .Some(theme.accent_blood)
-        radius: CONTROL_RADIUS
-        corners: .Rounded
+        radius: 9.0
+        corners: .Squircle
         pad: ui.Insets.xy(12.0, 5.0)
+        pressed_opacity: .Some(0.84)
+        transition: .Curve(SPRING_CONTROL)
         color: .Some(ui.Color.from_rgb(0xffffffu32, 1.0))
         font: font_medium(12.0)
         text_trim: .Cap
@@ -204,7 +211,7 @@ pub fn draw_importer_overlay(
         max_w: OVERLAY_PANEL_W
         h: .Hug
         gap: 10.0
-        pad: ui.Insets.all(14.0)
+        pad: ui.Insets.all(16.0)
         style: card_style
     }) { mut v =>
         overlay_header("Importar datos", theme, mut v)
@@ -221,8 +228,8 @@ pub fn draw_importer_overlay(
                 bg: .Some(theme.surface_raised)
                 border: .Some(theme.border_hairline)
                 border_w: HAIRLINE_H
-                radius: CONTROL_RADIUS
-                corners: .Rounded
+                radius: 9.0
+                corners: .Squircle
             })
             v.row_at("prof_row", i, ui.Box {
                 w: .Fill
