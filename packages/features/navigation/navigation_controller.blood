@@ -1,0 +1,143 @@
+namespace artery.navigation
+
+priv fn reset_to_start_page(mut state: NavState) -> () needs { artery.core.WebEngine } {
+    state.mode = .StartPage
+    state.active_url = ""
+    state.address_input = ""
+    state.start_search_input = ""
+    state.title = "Artery"
+    state.is_loading = false
+    state.error_banner = ""
+    artery.core.WebEngine.set_visible(false)
+}
+
+priv fn navigate_to_href(mut state: NavState, href: str) -> () needs { artery.core.WebEngine } {
+    state.mode = .Web
+    state.active_url = href.clone()
+    state.address_input = href.clone()
+    state.start_search_input = ""
+    state.error_banner = ""
+    state.is_loading = true
+    let bounds = state.layout.viewport_for(state.win_w, state.win_h)
+    artery.core.WebEngine.set_bounds(bounds)
+    artery.core.WebEngine.set_visible(true)
+    match try artery.core.WebEngine.navigate(href) {
+        .Ok(_) => ()
+        .Err(err) => {
+            state.is_loading = false
+            state.error_banner = format_nav_error(err)
+        }
+    }
+}
+
+priv fn open_resolved_target(mut state: NavState, raw: str) -> () needs { artery.core.WebEngine } {
+    match try artery.omnibox.resolve_input(raw, state.provider) {
+        .Err(err) => {
+            state.error_banner = format_nav_error(err)
+        }
+        .Ok(target) => {
+            match target {
+                .StartPage => {
+                    reset_to_start_page(mut state)
+                }
+                .Url { href } | .Search { href, .. } => {
+                    navigate_to_href(mut state, href)
+                }
+            }
+        }
+    }
+}
+
+priv fn apply_engine_event(mut state: NavState, move event: artery.core.EngineEvent) -> () {
+    match move event {
+        .UrlChanged { url } => {
+            state.active_url = url.clone()
+            state.address_input = url
+        }
+        .TitleChanged { title } => {
+            state.title = if title.is_empty() { "Artery" } else { title }
+        }
+        .LoadStarted => {
+            state.is_loading = true
+        }
+        .LoadFinished { ok } => {
+            state.is_loading = false
+            if !ok {
+                state.error_banner = "No se pudo cargar la página."
+            }
+        }
+        .HistoryChanged { can_back, can_forward } => {
+            state.can_back = can_back
+            state.can_forward = can_forward
+        }
+    }
+}
+
+/// Applies one navigation message, invokes engine effects, and syncs chrome state.
+pub fn handle_msg(mut state: NavState, move msg: NavMsg) -> () needs { artery.core.WebEngine, artery.core.BrowserChrome } {
+    match move msg {
+        .EditAddress(text) => {
+            state.address_input = text
+            state.error_banner = ""
+        }
+        .EditStartSearch(text) => {
+            state.start_search_input = text
+            state.error_banner = ""
+        }
+        .SubmitAddress => {
+            let raw = state.address_input.clone()
+            open_resolved_target(mut state, raw)
+        }
+        .SubmitStartSearch(raw) => {
+            open_resolved_target(mut state, raw)
+        }
+        .QuickOpen(raw) => {
+            open_resolved_target(mut state, raw)
+        }
+        .Back => {
+            if state.mode is .Web && state.can_back {
+                artery.core.WebEngine.go_back()
+            }
+        }
+        .Forward => {
+            if state.mode is .Web && state.can_forward {
+                artery.core.WebEngine.go_forward()
+            }
+        }
+        .Reload => {
+            if state.mode is .Web {
+                state.is_loading = true
+                artery.core.WebEngine.reload()
+            }
+        }
+        .GoHome => {
+            reset_to_start_page(mut state)
+        }
+        .ViewportResized { w, h } => {
+            state.win_w = w
+            state.win_h = h
+            let bounds = state.layout.viewport_for(w, h)
+            artery.core.WebEngine.set_bounds(bounds)
+        }
+        .EngineEvents { events } => {
+            for ev in move events {
+                apply_engine_event(mut state, move ev)
+            }
+        }
+    }
+    artery.core.BrowserChrome.sync_state(
+        state.active_url,
+        state.title,
+        state.is_loading,
+        state.can_back,
+        state.can_forward,
+    )
+}
+
+/// Polls queued engine events and dispatches them if any are waiting.
+pub fn drain_engine_events(mut state: NavState) -> () needs { artery.core.WebEngine, artery.core.BrowserChrome } {
+    let evs = artery.core.WebEngine.poll_events()
+    if !evs.is_empty() {
+        handle_msg(mut state, .EngineEvents { events: move evs })
+    }
+}
