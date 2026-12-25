@@ -1,0 +1,27 @@
+Package {
+    name: "artery.webview2_win"
+    caps: []
+    deps: [
+        Dep { name: "artery.core", source: .Path { path: "../../core" } }
+    ]
+    ffi: Ffi {
+        symbols: ["artery_wv2_*"]
+        windows: Link {
+            c_sources: [
+                "c/artery_wv2.c",
+                "c/artery_wv2_com.c",
+                "c/artery_wv2_sys.c",
+            ]
+            include_dirs: ["c/include"]
+            c_flags: [
+                "-std=c23",
+                "-DWIN32_LEAN_AND_MEAN",
+                "-DNOMINMAX",
+                "-DUNICODE",
+                "-D_UNICODE",
+                "-DCOBJMACROS",
+            ]
+            libs: ["kernel32", "user32", "ole32"]
+        }
+    }
+}

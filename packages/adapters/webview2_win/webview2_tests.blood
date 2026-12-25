@@ -1,0 +1,86 @@
+namespace artery.webview2_win
+
+test "decode_engine_event maps url and title with utf8" {
+    let url = decode_engine_event(1, 0, b"https://example.com/\xC3\xA9")
+    assert url == .Some(.UrlChanged { url: "https://example.com/é" })
+
+    let title = decode_engine_event(2, 0, b"Artery \xE2\x80\x94 Home")
+    assert title == .Some(.TitleChanged { title: "Artery — Home" })
+
+    let bad = decode_engine_event(2, 0, b"ok\xFFx")
+    assert bad is .Some(.TitleChanged { .. })
+}
+
+test "decode_engine_event maps load lifecycle and history bitmasks" {
+    assert decode_engine_event(3, 0, b"") == .Some(.LoadStarted)
+    assert decode_engine_event(4, 0, b"") == .Some(.LoadFinished { ok: false })
+    assert decode_engine_event(4, 1, b"") == .Some(.LoadFinished { ok: true })
+    assert decode_engine_event(5, 0, b"") == .Some(.HistoryChanged {
+        can_back: false,
+        can_forward: false,
+    })
+    assert decode_engine_event(5, 1, b"") == .Some(.HistoryChanged {
+        can_back: true,
+        can_forward: false,
+    })
+    assert decode_engine_event(5, 2, b"") == .Some(.HistoryChanged {
+        can_back: false,
+        can_forward: true,
+    })
+    assert decode_engine_event(5, 3, b"") == .Some(.HistoryChanged {
+        can_back: true,
+        can_forward: true,
+    })
+}
+
+test "decode_engine_event ignores control and unknown kinds" {
+    assert decode_engine_event(0, 0, b"") == .None
+    assert decode_engine_event(6, 0x80070002, b"load_dll") == .None
+    assert decode_engine_event(7, 0, b"") == .None
+    assert decode_engine_event(99, 0, b"x") == .None
+}
+
+test "clamp_bound_i32 clamps negatives and nan to zero" {
+    assert clamp_bound_i32(-12.5) == 0
+    assert clamp_bound_i32(0.0) == 0
+    assert clamp_bound_i32(52.9) == 52
+    assert clamp_bound_i32(0.0 / 0.0) == 0
+    assert clamp_bound_i32(10_000_000_000.0) == 2_147_483_647
+}
+
+test "WebEngine.WebView2 navigate empty url fails EmptyInput" {
+    provide { ArteryWv2Raw, WebEngine.WebView2 } {
+        let got: Option<artery.core.NavError> = try {
+            artery.core.WebEngine.navigate("")?
+            .None
+        } catch {
+            e => .Some(e)
+        }
+        assert got == .Some(.EmptyInput)
+    }
+}
+
+test "WebEngine.WebView2 poll_events, set_bounds, and last_hresult uninitialized" {
+    provide { ArteryWv2Raw, WebEngine.WebView2 } {
+        shutdown_engine()
+        let events = artery.core.WebEngine.poll_events()
+        assert events.is_empty()
+        artery.core.WebEngine.set_bounds(artery.core.ViewportRect {
+            x: -10.0,
+            y: 52.0,
+            w: -5.0,
+            h: 668.0,
+        })
+        artery.core.WebEngine.set_visible(false)
+        artery.core.WebEngine.go_back()
+        artery.core.WebEngine.go_forward()
+        artery.core.WebEngine.reload()
+        assert last_hresult() == 0
+
+        assert init_engine(0, "") == -1
+        assert last_hresult() == -2147024809
+        assert artery.core.WebEngine.poll_events().is_empty()
+        shutdown_engine()
+        assert last_hresult() == 0
+    }
+}
