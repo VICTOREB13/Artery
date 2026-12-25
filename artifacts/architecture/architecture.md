@@ -28,20 +28,25 @@ flowchart TB
   Omni --> Core
   UI --> Nav
   UI --> Core
+  Rel["packages/features/releases (caps: [])"] --> Core
+  GH["packages/adapters/github_updates_win (WinHTTP + CNG)"] --> Core
   WV2 --> Core
   WV2 --> Chromium["Edge WebView2 Runtime (Chromium)"]
+  GH --> GHApi["GitHub Releases API (HTTPS)"]
 ```
 
 ## Fronteras y ADRs
 
 | Paquete | Capacidades | Responsabilidad | Contrato de Frontera |
 | :--- | :--- | :--- | :--- |
-| `packages/core` | `caps: []` | Puertos hexagonales y geometría de layout | `service WebEngine`, `service BrowserChrome`, `ChromeLayout`, `NavError`, `EngineEvent` |
+| `packages/core` | `caps: []` | Puertos hexagonales y geometría de layout | `service WebEngine`, `service BrowserChrome`, `service ReleaseGateway`, `ChromeLayout`, `NavError`, `EngineEvent` |
 | `packages/features/omnibox` | `caps: []` | Clasificación URL vs búsqueda y encoding UTF-8 | `resolve_input(raw, provider) -> OmniboxTarget` |
 | `packages/features/navigation` | `caps: []` | Máquina de estados de navegación | `handle_msg(mut state, move msg) needs { WebEngine, BrowserChrome }` |
+| `packages/features/releases` | `caps: []` | Versionado SemVer, parser de `CHANGELOG.md` y máquina de estados de actualización | `handle_msg(mut state, move msg) -> bool needs { ReleaseGateway }` |
 | `packages/features/chrome_ui` | `caps: []` (`ui` con `allow_ffi: true`) | Barra superior, pantalla de inicio y tema editorial | `draw_chrome(state, mut view)` con tokens de diseño y fuente **Allo** |
 | `packages/adapters/webview2_win` | `caps: []`, `ffi` (`artery_wv2_*`) | Único puente C23 + COM hacia WebView2 | `layer WebEngine.WebView2` con cola FIFO `SRWLOCK` |
-| `packages/app` | `caps: [.Env, .Fs, .Stdio]` (`allow_ffi: true` en deps) | Composition root, bucle principal y empaquetado | `artery.exe` + `WebView2Loader.dll` + `assets/fonts/` |
+| `packages/adapters/github_updates_win` | `caps: []`, `ffi` (`artery_gh_*`) | Consulta HTTPS de GitHub Releases, descarga verificada SHA-256 y lanzamiento de updater | `layer ReleaseGateway.GitHub` (WinHTTP/Schannel + CNG `bcrypt.dll`) |
+| `packages/app` | `caps: [.Env, .Fs, .Stdio]` (`allow_ffi: true` en deps) | Composition root, bucle principal y empaquetado | `artery.exe` + `WebView2Loader.dll` + `assets/fonts/` + `assets/brand/` |
 
 - **ADR-01 (Motor Chromium vía WebView2):** Se reutiliza Microsoft Edge WebView2 Runtime (`Chromium`) detrás de `service WebEngine` para obtener navegación web real, TLS auditado y JavaScript moderno sin compilar 100 GB de `chromium/chromium`. Cambiar a CEF en el futuro solo requiere un nuevo adaptador.
 - **ADR-02 (UI nativa GPU en Blood `pkg/ui`):** La barra superior y la pantalla de inicio usan `pkg/ui` (Direct3D 12 + DirectWrite) para mantener la mayor superficie posible en Blood nativo, con ventana hija Win32 `WS_CHILD | WS_CLIPSIBLINGS` para WebView2 bajo `top_bar_h`.
@@ -54,6 +59,7 @@ flowchart TB
   - **`pkg/sql` + `pkg/bsqlite` (elegido):** 100% Blood puro, SQLite 3 + WAL, cero demonio de servidor y capacidad de leer directamente el archivo `History` de Chrome/Edge durante la importación local.
   - **Portabilidad hexagonal:** el dominio solo conoce los puertos `HistoryStore`, `BookmarkStore` y `WorkspaceStore`, mientras que el adaptador habla contra la abstracción `sql.Db`. Migrar o sumar sincronización con un futuro adaptador `sql.pg` o Turso/libSQL no altera ni los slices ni la UI.
 - **ADR-07 (Invariante Z-order de overlays GPU y pool multi-controlador WebView2):** La superficie web hija (HWND Win32) nunca se renderiza por encima de un overlay nativo dibujado por `pkg/ui`. El adaptador respeta el invariante `mode is .Web && overlay is .None` para mostrar WebView2; al abrir cualquier overlay GPU (Command Palette, historial, marcadores, ajustes o importador), el contenedor web se oculta y la UI GPU ocupa todo el viewport. Además, el pool multi-controlador mantiene hasta **16 controladores de pestaña** compartiendo una única `ICoreWebView2Environment`, reduciendo memoria y tiempo de arranque al cambiar de pestaña.
+- **ADR-08 (Distribución vía GitHub Releases, auto-update WinHTTP/Schannel + CNG y texturas `.argz`):** Las actualizaciones de Artery en Windows se consultan y descargan exclusivamente contra HTTPS usando **WinHTTP/Schannel** nativo del sistema operativo y verificación **SHA-256** mediante Windows **CNG (`bcrypt.dll`)** en `packages/adapters/github_updates_win`, evitando `pkg/tls` y `std.crypto`. El reemplazo de binarios bloqueados en Windows se ejecuta de forma atómica fuera de proceso con `scripts/apply-update.ps1` (staging + respaldos `.bak` + rollback automático). La identidad visual **Victor Engineer** se empaqueta en texturas GPU `.argz` (cabecera `ARIG` + `u32 LE` ancho/alto + RGBA8 *straight-alpha* comprimido con GZip) en `assets/brand/`.
 
 ## Hoja de Ruta v0.4.0
 

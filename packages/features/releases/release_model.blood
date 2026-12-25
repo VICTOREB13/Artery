@@ -1,0 +1,73 @@
+namespace artery.releases
+
+/// Current Artery semantic version bundled with this build.
+pub const APP_VERSION: str = "0.3.1"
+
+/// GitHub repository owner for releases and auto-updates.
+pub const GITHUB_OWNER: str = "VICTOREB13"
+
+/// GitHub repository name for releases and auto-updates.
+pub const GITHUB_REPO: str = "Artery"
+
+/// Public repository URL shown in About and release dialogs.
+pub const GITHUB_REPO_URL: str = "https://github.com/VICTOREB13/Artery"
+
+/// Author attribution shown in About and HTTP User-Agent.
+pub const AUTHOR_NAME: str = "Victor Engineer"
+
+/// Parsed `major.minor.patch` semantic version tuple.
+@derive(Copy, Eq, Show)
+pub struct SemVer {
+    pub major: u32
+    pub minor: u32
+    pub patch: u32
+}
+
+/// One titled subsection inside a changelog entry (`Added`, `Changed`, etc.).
+@derive(Eq, Show)
+pub struct ChangelogSection {
+    pub heading: str
+    pub items: Vec<str>
+}
+
+/// One version block parsed from `artifacts/CHANGELOG.md`.
+@derive(Eq, Show)
+pub struct ChangelogEntry {
+    pub version: str
+    pub date: str
+    pub sections: Vec<ChangelogSection>
+}
+
+/// Current lifecycle state of the in-app release updater.
+@derive(Eq, Show)
+pub enum UpdateStatus {
+    Idle
+    Checking
+    UpToDate { current: str }
+    Available(artery.core.ReleaseInfo)
+    Applying { version: str }
+    ReadyToRestart { version: str }
+    Failed { reason: str }
+}
+
+/// Owned UI and domain state for the releases and changelog slice.
+pub struct ReleasesState {
+    pub current_version: str
+    pub status: UpdateStatus
+    pub last_checked_url: str
+    pub changelog_entries: Vec<ChangelogEntry>
+    pub changelog_raw: str
+    pub remote_notes: str
+}
+
+/// Creates a clean initial `ReleasesState` pinned to `APP_VERSION`.
+pub fn ReleasesState.new() -> ReleasesState {
+    ReleasesState {
+        current_version: APP_VERSION,
+        status: .Idle,
+        last_checked_url: "",
+        changelog_entries: [],
+        changelog_raw: "",
+        remote_notes: "",
+    }
+}

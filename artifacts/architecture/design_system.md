@@ -62,6 +62,20 @@ Artery expone tres temas identificados por `ThemeId` en `artery.core`: `Editoria
 | `state.ok` | `#7ccd8e` | Conexión HTTPS / confirmación |
 | `state.warn` | `#e0ae57` | Advertencias no fatales |
 
+### Identidad Visual — Victor Engineer
+
+| Token | Hex sRGB | Uso |
+| :--- | :--- | :--- |
+| `brand.red` | `#EF4444` | Isotipo y acento de marca Victor Engineer |
+| `brand.obsidian` | `#131210` | Superficie oscura institucional para cabecera de marca |
+| `brand.white` | `#FFFFFF` | Logotipo y texto de contraste sobre fondo oscuro o rojo |
+
+- **Activos GPU `.argz` (`assets/brand/`):** cabecera mágica `"ARIG"` + `u32 LE` ancho + `u32 LE` alto + stream **GZip** con píxeles **RGBA8** (*straight-alpha*):
+  - `ve-logo-dark.argz` (`295x84`, `7,980` bytes): logotipo horizontal para temas oscuros (`Editorial Dark` y `Hemo Night`, monograma `#EF4444` + texto `#FFFFFF`).
+  - `ve-logo-light.argz` (`295x84`, `9,294` bytes): logotipo horizontal para tema claro (`Editorial Light`, monograma `#EF4444` + texto `#131210`).
+  - `ve-isotipo-red.argz` (`64x40`, `1,779` bytes): isotipo compacto `#EF4444` para el pie de la pantalla de inicio en los 3 temas.
+- **Activos vectoriales/PNG (`assets/brand/`):** `ve-logo-horizontal-dark-mode.svg`, `ve-logo-horizontal-light-mode.svg`, `ve-isotipo-red.svg` y `ve-isotipo-red.png`.
+
 ### Tipografía — Allo (SIL OFL 1.1)
 
 - Archivos locales empaquetados en `assets/fonts/`: `AlloVariable.ttf` más estáticos `Allo-Regular.otf`, `Allo-Medium.otf`, `Allo-SemiBold.otf`, `Allo-Bold.otf` y `Allo-Oblique.otf`.
@@ -108,6 +122,11 @@ Artery expone tres temas identificados por `ThemeId` en `artery.core`: `Editoria
 - La **Command Palette** mide `560px` de ancho, se centra horizontalmente y muestra hasta `8` filas visibles (comandos, pestañas abiertas, marcadores e historial reciente).
 - Todos los overlays GPU (Command Palette, historial, marcadores, ajustes e importador) se dibujan íntegramente en `pkg/ui` sobre `surface.overlay` con borde `1px` `border.hairline`.
 - Por el invariante Z-order (`mode is .Web && overlay is .None`), cualquier overlay visible oculta el HWND de WebView2 para evitar solapamientos nativos y garantizar interacción limpia con teclado y ratón.
+
+### Ajustes / Acerca de y Novedades (Changelog)
+
+- **Ajustes / Acerca de (`overlay`):** encabezado con `ve-logo-dark.argz` o `ve-logo-light.argz` (`295x84`, según el tema activo) sobre `surface.raised`, versión instalada (`v0.3.1`), atribución a **Victor Engineer**, enlace al repositorio y control de estado del auto-updater (`Buscar`, `Actualizar`, mensaje claro en una sola frase en caso de error).
+- **Novedades (Changelog):** lista vertical con scroll interno alimentada por `artery.releases.parse_changelog_md` sobre `assets/CHANGELOG.md`, agrupando cada release (`## [X.Y.Z] - YYYY-MM-DD`) en secciones directas (`Added`, `Changed`, `Fixed`, `Verified`) sin decoración superflua.
 
 ### Interacción y Presupuesto
 

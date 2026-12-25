@@ -1,0 +1,179 @@
+namespace artery.github_updates_win
+
+const JSON_BUF_CAP: u64 = 262144
+const SUMS_BUF_CAP: u64 = 65536
+const HEX65_CAP: u64 = 65
+
+/// Raw C23 WinHTTP/Schannel + CNG SHA-256 ABI implemented in `c/artery_gh_*.c`.
+pub extern service ArteryGhRaw {
+    fn get_latest(
+        owner: [u8],
+        repo: [u8],
+        token: [u8],
+        mut out_buf: [u8],
+        @ptr mut out_len: [u64],
+        @ptr mut out_status: [i32],
+    ) -> i32 = "artery_gh_get_latest"
+
+    fn download_file(
+        url: [u8],
+        token: [u8],
+        dest_path: [u8],
+        @ptr mut out_status: [i32],
+    ) -> i32 = "artery_gh_download_file"
+
+    fn sha256_file(
+        file_path: [u8],
+        mut out_hex: [u8],
+    ) -> i32 = "artery_gh_sha256_file"
+
+    fn read_text_file(
+        file_path: [u8],
+        mut out_buf: [u8],
+        @ptr mut out_len: [u64],
+    ) -> i32 = "artery_gh_read_text_file"
+
+    fn launch_updater(
+        script_path: [u8],
+        zip_path: [u8],
+        target_dir: [u8],
+        pid: u32,
+    ) -> i32 = "artery_gh_launch_updater"
+
+    fn current_pid() -> u32 = "artery_gh_current_pid"
+}
+
+/// Computes the lowercase hex SHA-256 digest of `file_path` via Windows CNG.
+pub fn sha256_file(file_path: str) -> Option<str> needs { ArteryGhRaw } {
+    let hex_buf: Vec<u8> = Vec.filled<u8>(HEX65_CAP, 0)
+    let rc = ArteryGhRaw.sha256_file(file_path, mut hex_buf.items.slice_mut(0, HEX65_CAP))
+    if rc != 0 {
+        return .None
+    }
+    .Some(std.text.from_utf8_lossy(hex_buf.view_of()[0..64]))
+}
+
+/// Returns the current Win32 process identifier.
+pub fn current_pid() -> u32 needs { ArteryGhRaw } {
+    ArteryGhRaw.current_pid()
+}
+
+priv fn join_win_path(dir: str, name: str) -> str {
+    if dir.ends_with("\\") || dir.ends_with("/") {
+        "$dir$name"
+    } else {
+        "$dir\\$name"
+    }
+}
+
+priv fn infer_version_from_zip(zip_name: str) -> str {
+    if zip_name.starts_with("artery-") && zip_name.ends_with("-win-x64.zip") {
+        let end = zip_name.len() - 12
+        if end > 7 {
+            return zip_name[7..end].clone()
+        }
+    }
+    zip_name.clone()
+}
+
+/// Production `ReleaseGateway` backed by WinHTTP/Schannel and Windows CNG SHA-256.
+pub layer ReleaseGateway.GitHub(
+    owner: str,
+    repo: str,
+    token: str,
+): artery.core.ReleaseGateway needs { ArteryGhRaw } {
+    fn fetch_latest() -> artery.core.ReleaseInfo fails { artery.core.ReleaseError } {
+        let buf: Vec<u8> = Vec.filled<u8>(JSON_BUF_CAP, 0)
+        let out_len: [u64; 1] = [0]
+        let out_status: [i32; 1] = [0]
+        let rc = ArteryGhRaw.get_latest(
+            owner,
+            repo,
+            token,
+            mut buf.items.slice_mut(0, JSON_BUF_CAP),
+            mut out_len,
+            mut out_status,
+        )
+        if rc != 0 {
+            fail .NetworkFailed { detail: "winhttp rc=$rc" }
+        }
+        let status = out_status[0]
+        if status != 200 {
+            fail map_http_status(status)
+        }
+        let n = if out_len[0] <= JSON_BUF_CAP { out_len[0] } else { JSON_BUF_CAP }
+        let json = std.text.from_utf8_lossy(buf.view_of()[0..n])
+        match parse_release_json(json) {
+            .Some(info) => info,
+            .None => fail .ParseFailed { detail: "invalid release JSON" },
+        }
+    }
+
+    fn download_and_verify(
+        zip_url: str,
+        zip_name: str,
+        sums_url: str,
+        dest_dir: str,
+    ) -> artery.core.VerifiedPackage fails { artery.core.ReleaseError } {
+        if zip_url.is_empty() || zip_name.is_empty() || sums_url.is_empty() {
+            fail .AssetMissing
+        }
+        let sums_path = join_win_path(dest_dir, "SHA256SUMS.txt")
+        let zip_path = join_win_path(dest_dir, zip_name)
+        let status: [i32; 1] = [0]
+        let rc_sums = ArteryGhRaw.download_file(sums_url, token, sums_path, mut status)
+        if rc_sums != 0 {
+            fail .NetworkFailed { detail: "sums rc=$rc_sums" }
+        }
+        if status[0] != 200 {
+            fail map_http_status(status[0])
+        }
+        let sums_buf: Vec<u8> = Vec.filled<u8>(SUMS_BUF_CAP, 0)
+        let sums_len: [u64; 1] = [0]
+        let rc_read = ArteryGhRaw.read_text_file(
+            sums_path,
+            mut sums_buf.items.slice_mut(0, SUMS_BUF_CAP),
+            mut sums_len,
+        )
+        if rc_read != 0 {
+            fail .ParseFailed { detail: "read sums rc=$rc_read" }
+        }
+        let n = if sums_len[0] <= SUMS_BUF_CAP { sums_len[0] } else { SUMS_BUF_CAP }
+        let sums_text = std.text.from_utf8_lossy(sums_buf.view_of()[0..n])
+        let expected = match parse_sha256_sums(sums_text, zip_name) {
+            .Some(h) => h,
+            .None => fail .ChecksumMismatch { expected: "missing", actual: "unverified" },
+        }
+        let rc_zip = ArteryGhRaw.download_file(zip_url, token, zip_path, mut status)
+        if rc_zip != 0 {
+            fail .NetworkFailed { detail: "zip rc=$rc_zip" }
+        }
+        if status[0] != 200 {
+            fail map_http_status(status[0])
+        }
+        let actual = match sha256_file(zip_path) {
+            .Some(h) => h,
+            .None => fail .ParseFailed { detail: "cng sha256 failed" },
+        }
+        if expected != actual {
+            fail .ChecksumMismatch { expected, actual }
+        }
+        artery.core.VerifiedPackage {
+            version: infer_version_from_zip(zip_name),
+            zip_path,
+            sha256_hex: actual,
+        }
+    }
+
+    fn schedule_apply(
+        zip_path: str,
+        install_dir: str,
+        updater_script: str,
+    ) -> () fails { artery.core.ReleaseError } {
+        let pid = current_pid()
+        let rc = ArteryGhRaw.launch_updater(updater_script, zip_path, install_dir, pid)
+        if rc != 0 {
+            fail .LaunchFailed { detail: "createprocess rc=$rc" }
+        }
+    }
+}
