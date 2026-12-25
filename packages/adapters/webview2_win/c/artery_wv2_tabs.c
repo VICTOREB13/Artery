@@ -101,7 +101,7 @@ void artery_wv2_flush_tab_pending_url(ArteryWv2Tab *tab) {
     }
 }
 
-static void close_slot(uint32_t slot_idx) {
+void artery_wv2_close_slot(uint32_t slot_idx) {
     ArteryWv2Tab *tab = &g_wv2.tabs[slot_idx];
     if (!tab->used) {
         return;
@@ -135,7 +135,7 @@ static void close_slot(uint32_t slot_idx) {
 
 void artery_wv2_close_all_tabs(void) {
     for (uint32_t i = 0u; i < ARTERY_WV2_MAX_TABS; i++) {
-        close_slot(i);
+        artery_wv2_close_slot(i);
     }
 }
 
@@ -209,7 +209,7 @@ void artery_wv2_select_tab(uint64_t tab_id) {
 void artery_wv2_close_tab(uint64_t tab_id) {
     int32_t idx = find_slot_by_id(tab_id);
     if (idx >= 0) {
-        close_slot((uint32_t)idx);
+        artery_wv2_close_slot((uint32_t)idx);
     }
 }
 

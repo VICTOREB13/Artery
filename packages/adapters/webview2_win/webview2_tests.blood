@@ -99,6 +99,7 @@ test "WebEngine.WebView2 poll_events, tabs, set_bounds, and last_hresult uniniti
         artery.core.WebEngine.select_tab(2u64)
         artery.core.WebEngine.suspend_tab(2u64)
         artery.core.WebEngine.resume_tab(2u64)
+        artery.core.WebEngine.discard_tab(2u64)
         artery.core.WebEngine.close_tab(2u64)
         artery.core.WebEngine.trim_memory()
         artery.core.WebEngine.set_tracker_blocking(false)
@@ -111,5 +112,17 @@ test "WebEngine.WebView2 poll_events, tabs, set_bounds, and last_hresult uniniti
         focus_host(0u64)
         shutdown_engine()
         assert last_hresult() == 0
+    }
+}
+
+test "WebEngine.WebView2 load_blocklist, set_allowlisted_host, and discard_tab safety" {
+    provide { ArteryWv2Raw, WebEngine.WebView2 } {
+        let sample = "# comment\nDoubleClick.NET\ndoubleclick.net\n  ads.example.org.  \r\n\n"
+        assert artery.core.WebEngine.load_blocklist(sample) == 2u32
+        assert artery.core.WebEngine.load_blocklist("") == 0u32
+
+        artery.core.WebEngine.set_allowlisted_host("https://Example.COM:443/path", true)
+        artery.core.WebEngine.set_allowlisted_host("example.com", false)
+        artery.core.WebEngine.discard_tab(404u64)
     }
 }

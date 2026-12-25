@@ -55,7 +55,11 @@ void     artery_wv2_trim_memory(void);
 uint32_t artery_wv2_runtime_mode(void);
 void     artery_wv2_suspend_tab(uint64_t tab_id);
 void     artery_wv2_resume_tab(uint64_t tab_id);
+void     artery_wv2_discard_tab(uint64_t tab_id);
 void     artery_wv2_set_tracker_blocking(uint32_t enabled);
+uint32_t artery_wv2_load_blocklist(const uint8_t *data, uint64_t len);
+void     artery_wv2_set_allowlisted_host(const uint8_t *host_utf8, uint64_t host_len, uint32_t allow);
+uint32_t artery_wv2_blocklist_size(void);
 uint64_t artery_wv2_blocked_count(void);
 void     artery_wv2_shutdown(void);
 
@@ -148,6 +152,7 @@ BOOL          artery_wv2_ensure_class(void);
 void          artery_wv2_apply_tab_bounds_visibility(ArteryWv2Tab *tab, uint32_t is_active);
 void          artery_wv2_flush_tab_pending_url(ArteryWv2Tab *tab);
 ArteryWv2Tab *artery_wv2_active_tab(uint32_t auto_create);
+void          artery_wv2_close_slot(uint32_t slot_idx);
 void          artery_wv2_close_all_tabs(void);
 
 HRESULT       artery_wv2_ensure_loader(void);
@@ -160,6 +165,7 @@ void          artery_wv2_apply_memory_target(ICoreWebView2 *wv, uint32_t low);
 void          artery_wv2_attach_tracker_filter(ArteryWv2Tab *tab, uint32_t slot,
                                                uint32_t tab_gen, uint32_t env_gen);
 void          artery_wv2_detach_tracker_filter(ArteryWv2Tab *tab);
+uint32_t      artery_wv2_is_blocked_uri_w(PCWSTR req_uri, PCWSTR page_uri);
 void          artery_wv2_destroy_icons(void);
 
 #ifdef __cplusplus

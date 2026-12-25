@@ -9,6 +9,10 @@ test "MemoryGuardState.new defaults to Eco, tracker blocking on, SystemEvergreen
     assert state.tabs.is_empty()
     assert state.last_trim_tick == 0u64
     assert state.suspended_count == 0u64
+    assert state.discarded_count == 0u64
+    assert state.max_live_override == 0u64
+    assert state.allowlisted_hosts.is_empty()
+    assert state.blocklist_size == 0u32
     assert state.blocked_count == 0u64
     assert state.runtime_mode == .SystemEvergreen
 }
@@ -116,4 +120,93 @@ test "collect_tabs_to_suspend guards against backward clock ticks" {
     note_tab_active(mut state, 2u64, false, 200u64)
     assert collect_tabs_to_suspend(mut state, 1u64, 50u64).is_empty()
     assert state.suspended_count == 0u64
+}
+
+test "Active -> Suspended -> Discarded lifecycle and wake clears both flags" {
+    let state = MemoryGuardState.new()
+    note_tab_active(mut state, 1u64, false, 0u64)
+    note_tab_active(mut state, 2u64, false, 0u64)
+    assert collect_tabs_to_suspend(mut state, 1u64, ECO_IDLE_TICKS) == [2u64]
+    assert state.suspended_count == 1u64 && state.discarded_count == 0u64
+
+    assert collect_tabs_to_discard(mut state, 1u64, ECO_DISCARD_IDLE_TICKS - 1u64).is_empty()
+    assert collect_tabs_to_discard(mut state, 1u64, ECO_DISCARD_IDLE_TICKS) == [2u64]
+    assert state.suspended_count == 0u64 && state.discarded_count == 1u64
+    assert state.tabs[1].discarded && !state.tabs[1].suspended
+
+    // Already-discarded tab is never re-suspended or re-discarded
+    assert collect_tabs_to_suspend(mut state, 1u64, 999u64).is_empty()
+    assert collect_tabs_to_discard(mut state, 1u64, 999u64).is_empty()
+
+    note_tab_active(mut state, 2u64, false, 1000u64)
+    assert state.suspended_count == 0u64 && state.discarded_count == 0u64
+    assert !state.tabs[1].discarded && !state.tabs[1].suspended
+}
+
+test "collect_tabs_to_discard enforces LRU max_live_tabs and override" {
+    let eco = MemoryGuardState.new()
+    assert effective_max_live_tabs(eco) == ECO_MAX_LIVE_TABS
+    note_tab_active(mut eco, 1u64, false, 10u64)
+    note_tab_active(mut eco, 2u64, false, 20u64)
+    note_tab_active(mut eco, 3u64, false, 30u64)
+    note_tab_active(mut eco, 4u64, false, 40u64)
+    note_tab_active(mut eco, 5u64, false, 50u64)
+    // Active is tab 5; live limit is 3 -> evict LRU tabs 1 and 2
+    let evicted = collect_tabs_to_discard(mut eco, 5u64, 55u64)
+    assert evicted == [1u64, 2u64]
+    assert eco.discarded_count == 2u64
+
+    eco.max_live_override = 2u64
+    assert effective_max_live_tabs(eco) == 2u64
+    assert collect_tabs_to_discard(mut eco, 5u64, 56u64) == [3u64]
+    assert eco.discarded_count == 3u64
+
+    let bal = MemoryGuardState.new()
+    bal.profile = .Balanced
+    assert effective_max_live_tabs(bal) == BALANCED_MAX_LIVE_TABS
+    for id in 1u64..8u64 {
+        note_tab_active(mut bal, id, false, id)
+    }
+    assert collect_tabs_to_discard(mut bal, 7u64, 10u64) == [1u64]
+    assert bal.discarded_count == 1u64
+}
+
+test "collect_tabs_to_discard and discard_all_background protect active and pinned" {
+    let state = MemoryGuardState.new()
+    state.max_live_override = 1u64
+    note_tab_active(mut state, 1u64, true, 0u64)
+    note_tab_active(mut state, 2u64, false, 1u64)
+    note_tab_active(mut state, 3u64, false, 2u64)
+    note_tab_active(mut state, 4u64, true, 3u64)
+    // Idle threshold exceeded, but active (3) and pinned (1, 4) must stay live
+    let out = collect_tabs_to_discard(mut state, 3u64, 1000u64)
+    assert out == [2u64]
+    assert state.discarded_count == 1u64
+
+    note_tab_active(mut state, 5u64, false, 1001u64)
+    note_tab_active(mut state, 6u64, false, 1002u64)
+    let all = discard_all_background(mut state, 6u64)
+    assert all == [3u64, 5u64]
+    assert state.discarded_count == 3u64
+    note_tab_closed(mut state, 5u64)
+    assert state.discarded_count == 2u64
+}
+
+test "toggle_host_allowlist normalizes urls and matches subdomains" {
+    let state = MemoryGuardState.new()
+    assert !is_host_allowlisted(state, "example.com")
+    assert toggle_host_allowlist(mut state, "https://Example.COM:443/path?a=1")
+    assert is_host_allowlisted(state, "example.com")
+    assert is_host_allowlisted(state, "https://sub.example.com/page")
+    assert !is_host_allowlisted(state, "myexample.com")
+    assert !toggle_host_allowlist(mut state, "EXAMPLE.COM")
+    assert !is_host_allowlisted(state, "example.com")
+    assert !toggle_host_allowlist(mut state, "   ")
+}
+
+test "parse_blocklist_count ignores comments, blanks, and whitespace" {
+    let raw = "# header comment\n\n  doubleclick.net  \r\n# mid\n   \t  \nads.example.org\nfoo.bar"
+    assert parse_blocklist_count(raw) == 3u32
+    assert parse_blocklist_count("") == 0u32
+    assert parse_blocklist_count("# only comments\n  \n") == 0u32
 }
