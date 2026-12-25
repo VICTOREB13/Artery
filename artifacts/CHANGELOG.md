@@ -12,7 +12,24 @@ Registro histórico cronológico de hitos y releases de **Artery** (mantenido po
 
 ## [Unreleased]
 
-- Pendiente de merge (PR de Issue #6, rama `feat/issue-6-app`, commit `5797043`): composition root `packages/app` (`artery.app`), parseo CLI (`--url`, `--smoke-test`), métricas físicas DPI (incluyendo franja de error `ERROR_STRIP_H`), carga de fuentes **Allo** y empaquetado local de `dist/artery.exe` + `dist/WebView2Loader.dll` + `dist/assets/fonts/` (no versionado en git).
+- Sin cambios pendientes en `main`; base limpia para iniciar el ciclo **v0.3.0**.
+
+## [0.2.0] - 2026-12-25
+
+### Added
+- **Barra de título oscura, icono procedural y atajos de navegación (`packages/adapters/webview2_win`, `packages/features/chrome_ui`, `packages/app`, PR #17, Issue #13, `95195a7`):**
+  - `artery_wv2_winstyle.c`: carga dinámica de `dwmapi.dll` (`DwmSetWindowAttribute`) para barra de título oscura inmersiva (`#0f1216` fondo, `#dee2e7` texto, `#272a31` borde), iconos procedurales ARGB (32×32 y 16×16) con el pulso **Artery** (`#ff4057`), `artery_wv2_destroy_icons()` en `shutdown`, `artery_wv2_focus_host()` y guarda `hwnd == 0` / `IsWindow`.
+  - Atajos de teclado integrados: `Ctrl+L` (foco en Omnibox vía `focus_host`), `Alt+Left` / `Alt+Right` (Atrás / Adelante), `F5` / `Ctrl+R` (Recargar) y `Alt+Home` (Inicio), con cobertura en `chrome_ui_tests.blood` y `webview2_tests.blood`.
+  - Enlace de `gdi32` en `packages/adapters/webview2_win/package.blood` para la generación de bitmaps GDI de iconos.
+- **Search Bangs en Omnibox (`packages/features/omnibox`, PR #18, Issue #16, `90e08b9`):**
+  - Soporte de atajos `!g`, `!ddg`, `!gh`, `!yt`, `!w`, `!mdn`, `!rs` y `!bl` en `omnibox_bangs.blood` y `omnibox_model.blood`, con coincidencia exacta en minúsculas por frontera de espacio en blanco ASCII, navegación a la URL base cuando no hay término y codificación `percent_encode_query` UTF-8 RFC 3986.
+  - Suite co-localizada `omnibox_bangs_tests.blood` (167 LoC) cubriendo contratos, happy path, falsos positivos y prueba basada en propiedades sobre separadores.
+- **Evaluaciones arquitectónicas (DeepSeek):**
+  - Revisión de propuestas UX de navegadores modernos y definición de estrategia en 3 capas para Google Sign-In/Sync como insumo de diseño para próximos milestones.
+
+### Fixed
+- **Delimitador de loopback en Omnibox (`packages/features/omnibox`, PR #15, Issue #14, `f680e1f`):**
+  - `is_local_host` ahora exige límite exacto o `:` tras `127.0.0.1`, evitando que hosts similares como `127.0.0.1foo` o `127.0.0.10` reciban el esquema `http://`, con tests de regresión en `omnibox_tests.blood`.
 
 ## [0.1.0] - 2026-12-25
 
