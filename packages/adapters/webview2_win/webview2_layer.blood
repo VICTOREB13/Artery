@@ -5,6 +5,7 @@ const EVT_TITLE_CHANGED: u32 = 2
 const EVT_LOAD_STARTED: u32 = 3
 const EVT_LOAD_FINISHED: u32 = 4
 const EVT_HISTORY_CHANGED: u32 = 5
+const EVT_ACCELERATOR: u32 = 8
 
 const POLL_MAX_EVENTS: u64 = 64
 const POLL_TEXT_CAP: u64 = 4096
@@ -26,6 +27,9 @@ pub extern service ArteryWv2Raw {
     fn reload() -> () = "artery_wv2_reload"
     fn set_bounds(x: i32, y: i32, w: i32, h: i32) -> () = "artery_wv2_set_bounds"
     fn set_visible(visible: u32) -> () = "artery_wv2_set_visible"
+    fn create_tab(tab_id: u64) -> () = "artery_wv2_create_tab"
+    fn select_tab(tab_id: u64) -> () = "artery_wv2_select_tab"
+    fn close_tab(tab_id: u64) -> () = "artery_wv2_close_tab"
     fn style_window_dark(hwnd: u64) -> () = "artery_wv2_style_window_dark"
     fn focus_host(hwnd: u64) -> () = "artery_wv2_focus_host"
     fn shutdown() -> () = "artery_wv2_shutdown"
@@ -42,6 +46,10 @@ pub fn decode_engine_event(kind: u32, flag: u32, text: [u8]) -> Option<artery.co
         EVT_HISTORY_CHANGED => .Some(.HistoryChanged {
             can_back: (flag & 1) != 0,
             can_forward: (flag & 2) != 0,
+        }),
+        EVT_ACCELERATOR => .Some(.Accelerator {
+            key: flag & 0xFFFFu32,
+            mods: (flag >> 16u32) & 0xFFFFu32,
         }),
         _ => .None,
     }
@@ -66,7 +74,7 @@ pub fn find_host_hwnd(title: str) -> u64 needs { ArteryWv2Raw } {
     ArteryWv2Raw.find_host_hwnd(title)
 }
 
-/// Initializes the WebView2 controller attached to `parent_hwnd`.
+/// Initializes the shared WebView2 environment attached to `parent_hwnd`.
 pub fn init_engine(parent_hwnd: u64, user_data_dir: str) -> i32 needs { ArteryWv2Raw } {
     ArteryWv2Raw.init(parent_hwnd, user_data_dir)
 }
@@ -86,7 +94,7 @@ pub fn focus_host(hwnd: u64) -> () needs { ArteryWv2Raw } {
     ArteryWv2Raw.focus_host(hwnd)
 }
 
-/// Releases the WebView2 controller, handlers, container HWND, and loader DLL.
+/// Releases all tab controllers, handlers, container HWNDs, environment, and loader DLL.
 pub fn shutdown_engine() -> () needs { ArteryWv2Raw } {
     ArteryWv2Raw.shutdown()
 }
@@ -155,15 +163,15 @@ pub layer WebEngine.WebView2: artery.core.WebEngine needs { ArteryWv2Raw } {
         events
     }
 
-    fn create_tab(_tab_id: u64) -> () {
-        ()
+    fn create_tab(tab_id: u64) -> () {
+        ArteryWv2Raw.create_tab(tab_id)
     }
 
-    fn select_tab(_tab_id: u64) -> () {
-        ()
+    fn select_tab(tab_id: u64) -> () {
+        ArteryWv2Raw.select_tab(tab_id)
     }
 
-    fn close_tab(_tab_id: u64) -> () {
-        ()
+    fn close_tab(tab_id: u64) -> () {
+        ArteryWv2Raw.close_tab(tab_id)
     }
 }
