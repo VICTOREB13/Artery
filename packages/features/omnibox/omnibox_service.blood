@@ -30,6 +30,9 @@ pub fn resolve_input(raw: str, provider: SearchProvider) -> OmniboxTarget fails 
     if ascii_eq_ignore_case(trimmed, "artery://newtab") {
         return .StartPage
     }
+    if parse_bang(trimmed) is .Some(matched) {
+        return resolve_bang(move matched)
+    }
     if starts_with_ignore_ascii_case(trimmed, "http://") || starts_with_ignore_ascii_case(trimmed, "https://") {
         return .Url { href: trimmed }
     }

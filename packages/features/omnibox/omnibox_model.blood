@@ -7,6 +7,33 @@ pub enum SearchProvider {
     DuckDuckGo
 }
 
+/// Explicit `!bang` shortcut that targets a fixed site or its search.
+@derive(Copy, Eq, Show)
+pub enum SearchBang {
+    Google
+    DuckDuckGo
+    GitHub
+    YouTube
+    Wikipedia
+    Mdn
+    Rust
+    Blood
+}
+
+/// Home page and search endpoint for one bang shortcut.
+@derive(Eq, Show)
+pub struct BangSpec {
+    pub home_url: str
+    pub search_base: str
+}
+
+/// A parsed bang token plus the remaining trimmed query text.
+@derive(Eq, Show)
+pub struct BangMatch {
+    pub bang: SearchBang
+    pub rest: str
+}
+
 /// Where an omnibox submission should take the browser.
 @derive(Eq, Show)
 pub enum OmniboxTarget {
