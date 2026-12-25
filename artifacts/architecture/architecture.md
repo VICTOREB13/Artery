@@ -11,7 +11,7 @@ tags: [arquitectura, artery, blood, hexagonal, vsa, webview2]
 
 ## Topología
 
-Artery es un **Monolito Modular** gestionado por `workspace.blood` donde el compilador de Blood aplica límites de capacidad (`caps: []` en dominio) y aislamiento estricto de FFI (`ffi: .Some(...)` únicamente en el adaptador de WebView2).
+Artery es un **Monolito Modular** gestionado por `workspace.blood` donde el compilador de Blood aplica límites de capacidad (`caps: []` en dominio) y aislamiento estricto de FFI (`ffi: Ffi { ... }` únicamente en el adaptador de WebView2).
 
 - **Macro:** Monolito Modular (`packages/core`, `packages/features/*`, `packages/adapters/*`, `packages/app`).
 - **Meso (VSA):** Cada capacidad vive en `packages/features/<slice>/` sin acoplamiento lateral entre slices independientes.
@@ -39,9 +39,9 @@ flowchart TB
 | `packages/core` | `caps: []` | Puertos hexagonales y geometría de layout | `service WebEngine`, `service BrowserChrome`, `ChromeLayout`, `NavError`, `EngineEvent` |
 | `packages/features/omnibox` | `caps: []` | Clasificación URL vs búsqueda y encoding UTF-8 | `resolve_input(raw, provider) -> OmniboxTarget` |
 | `packages/features/navigation` | `caps: []` | Máquina de estados de navegación | `handle_msg(mut state, move msg) needs { WebEngine, BrowserChrome }` |
-| `packages/features/chrome_ui` | `ui` | Barra superior, pantalla de inicio y tema editorial | `draw_chrome(state, mut view)` con tokens de diseño y fuente **Allo** |
-| `packages/adapters/webview2_win` | `ffi` (`artery_wv2_*`) | Único puente C23 + COM hacia WebView2 | `layer WebEngine.WebView2` con cola FIFO `SRWLOCK` |
-| `packages/app` | `allow_ffi: true` | Composition root, bucle principal y empaquetado | `artery.exe` + `WebView2Loader.dll` + `assets/fonts/` |
+| `packages/features/chrome_ui` | `caps: []` (`ui` con `allow_ffi: true`) | Barra superior, pantalla de inicio y tema editorial | `draw_chrome(state, mut view)` con tokens de diseño y fuente **Allo** |
+| `packages/adapters/webview2_win` | `caps: []`, `ffi` (`artery_wv2_*`) | Único puente C23 + COM hacia WebView2 | `layer WebEngine.WebView2` con cola FIFO `SRWLOCK` |
+| `packages/app` | `caps: [.Env, .Fs, .Stdio]` (`allow_ffi: true` en deps) | Composition root, bucle principal y empaquetado | `artery.exe` + `WebView2Loader.dll` + `assets/fonts/` |
 
 - **ADR-01 (Motor Chromium vía WebView2):** Se reutiliza Microsoft Edge WebView2 Runtime (`Chromium`) detrás de `service WebEngine` para obtener navegación web real, TLS auditado y JavaScript moderno sin compilar 100 GB de `chromium/chromium`. Cambiar a CEF en el futuro solo requiere un nuevo adaptador.
 - **ADR-02 (UI nativa GPU en Blood `pkg/ui`):** La barra superior y la pantalla de inicio usan `pkg/ui` (Direct3D 12 + DirectWrite) para mantener la mayor superficie posible en Blood nativo, con ventana hija Win32 `WS_CHILD | WS_CLIPSIBLINGS` para WebView2 bajo `top_bar_h`.

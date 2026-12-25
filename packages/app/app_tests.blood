@@ -1,0 +1,51 @@
+namespace artery.app
+
+// Boundary / Contract
+test "parse_cli_args handles empty, --url, and --smoke-test flags" {
+    let empty_args: Vec<str> = []
+    let empty = parse_cli_args(empty_args.view_of())
+    assert empty.initial_url == ""
+    assert !empty.smoke_mode
+
+    let url_args: Vec<str> = ["--url", "https://blood-lang.org"]
+    let parsed_url = parse_cli_args(url_args.view_of())
+    assert parsed_url.initial_url == "https://blood-lang.org"
+    assert !parsed_url.smoke_mode
+
+    let smoke_args: Vec<str> = ["--smoke-test", "example.com"]
+    let parsed_smoke = parse_cli_args(smoke_args.view_of())
+    assert parsed_smoke.initial_url == "example.com"
+    assert parsed_smoke.smoke_mode
+
+    let eq_args: Vec<str> = ["--smoke-test=https://github.com"]
+    let parsed_eq = parse_cli_args(eq_args.view_of())
+    assert parsed_eq.initial_url == "https://github.com"
+    assert parsed_eq.smoke_mode
+}
+
+// Business Happy Path
+test "resolve_user_data_dir uses LOCALAPPDATA when present and falls back cleanly" {
+    assert resolve_user_data_dir(.Some("C:\\Users\\alice\\AppData\\Local")) == "C:\\Users\\alice\\AppData\\Local\\Artery\\WebView2"
+    assert resolve_user_data_dir(.Some("")) == "./artery-webview2"
+    assert resolve_user_data_dir(.None) == "./artery-webview2"
+}
+
+// Domain Invariants / Edge Cases
+test "compute_physical_metrics scales DPI and error strip height accurately" {
+    let m1 = compute_physical_metrics(1280.0, 820.0, 1.0, false)
+    assert m1.rect.x == 0.0
+    assert m1.rect.y == 52.0
+    assert m1.rect.w == 1280.0
+    assert m1.rect.h == 768.0
+
+    let m2 = compute_physical_metrics(1280.0, 820.0, 1.5, false)
+    assert m2.rect.x == 0.0
+    assert m2.rect.y == 78.0
+    assert m2.rect.w == 1920.0
+    assert m2.rect.h == 1152.0
+
+    let m_err = compute_physical_metrics(1280.0, 820.0, 1.25, true)
+    assert m_err.rect.y == 100.0
+    assert m_err.rect.w == 1600.0
+    assert m_err.rect.h == 925.0
+}

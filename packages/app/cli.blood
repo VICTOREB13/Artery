@@ -1,0 +1,82 @@
+namespace artery.app
+
+/// Parsed startup flags passed on the Artery command line.
+@derive(Eq, Show)
+pub struct CliArgs {
+    pub initial_url: str = ""
+    pub smoke_mode: bool = false
+}
+
+/// Physical-pixel metrics keeping the WebView2 HWND strictly below the GPU chrome.
+@derive(Copy)
+pub struct PhysicalMetrics {
+    pub win_w: f32
+    pub win_h: f32
+    pub top_bar_h: f32
+    pub rect: artery.core.ViewportRect
+}
+
+/// Parses `--url <input>` and `--smoke-test <input>` (also accepting `=` forms).
+pub fn parse_cli_args(args: [str]) -> CliArgs {
+    let out = CliArgs {}
+    let n = args.len()
+    let i: u64 = 0u64
+    while i < n {
+        let arg = args[i]
+        if arg == "--url" && i + 1u64 < n {
+            out.initial_url = args[i + 1u64].clone()
+            out.smoke_mode = false
+            i += 2u64
+        } else if arg == "--smoke-test" && i + 1u64 < n {
+            out.initial_url = args[i + 1u64].clone()
+            out.smoke_mode = true
+            i += 2u64
+        } else if arg.starts_with("--url=") {
+            out.initial_url = arg[6..arg.len()].clone()
+            out.smoke_mode = false
+            i += 1u64
+        } else if arg.starts_with("--smoke-test=") {
+            out.initial_url = arg[13..arg.len()].clone()
+            out.smoke_mode = true
+            i += 1u64
+        } else {
+            i += 1u64
+        }
+    }
+    out
+}
+
+/// Resolves the WebView2 user-data directory under `%LOCALAPPDATA%` with a local fallback.
+pub fn resolve_user_data_dir(local_app_data: Option<str>) -> str {
+    match local_app_data {
+        .Some(base) if !base.is_empty() => "$base\\Artery\\WebView2",
+        _ => "./artery-webview2",
+    }
+}
+
+/// Computes physical client-pixel window size, top bar height, and web viewport rect.
+pub fn compute_physical_metrics(
+    win_w: f32,
+    win_h: f32,
+    scale: f32,
+    has_error_banner: bool,
+) -> PhysicalMetrics {
+    let s = if scale > 0.0 { scale } else { 1.0 }
+    let strip_h = if has_error_banner { artery.chrome_ui.ERROR_STRIP_H } else { 0.0 }
+    let top_logical = artery.chrome_ui.TOP_BAR_H + strip_h
+    let pw = win_w * s
+    let ph = win_h * s
+    let top_px = top_logical * s
+    let layout = artery.core.ChromeLayout { top_bar_h: top_px, sidebar_w: 0.0 }
+    PhysicalMetrics {
+        win_w: pw,
+        win_h: ph,
+        top_bar_h: top_px,
+        rect: layout.viewport_for(pw, ph),
+    }
+}
+
+/// Returns true when two viewport rectangles match exactly.
+pub fn viewport_eq(a: artery.core.ViewportRect, b: artery.core.ViewportRect) -> bool {
+    a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h
+}
