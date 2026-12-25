@@ -10,6 +10,9 @@ pub struct CliArgs {
     pub sidebar_open: bool = true
     pub open_settings: bool = false
     pub open_changelog: bool = false
+    pub memory_profile: artery.core.MemoryProfile = .Eco
+    pub block_trackers: bool = true
+    pub fresh_start: bool = false
 }
 
 /// Physical-pixel metrics keeping the WebView2 HWND clear of GPU chrome.
@@ -71,6 +74,18 @@ pub fn parse_cli_args(args: [str]) -> CliArgs {
             i += 1u64
         } else if arg == "--open-changelog" {
             out.open_changelog = true
+            i += 1u64
+        } else if arg == "--eco" {
+            out.memory_profile = .Eco
+            i += 1u64
+        } else if arg == "--balanced" {
+            out.memory_profile = .Balanced
+            i += 1u64
+        } else if arg == "--no-tracker-block" {
+            out.block_trackers = false
+            i += 1u64
+        } else if arg == "--fresh" {
+            out.fresh_start = true
             i += 1u64
         } else {
             i += 1u64

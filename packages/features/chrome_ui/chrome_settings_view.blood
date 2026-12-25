@@ -41,15 +41,8 @@ priv fn settings_card_style(highlight: bool, theme: ArteryTheme, mut v: ui.View<
     })
 }
 
-priv fn theme_chip_btn(
-    key: str,
-    tid: artery.core.ThemeId,
-    active_id: artery.core.ThemeId,
-    theme: ArteryTheme,
-    mut v: ui.View<ChromeAction>,
-) {
-    let active = tid == active_id
-    let style = v.style(ui.Style {
+priv fn settings_chip_style(active: bool, always_bright: bool, theme: ArteryTheme, mut v: ui.View<ChromeAction>) -> ui.StyleId {
+    v.style(ui.Style {
         bg: .Some(if active { theme.surface_selected } else { theme.surface_base })
         hover_bg: .Some(theme.surface_overlay)
         pressed_bg: .Some(theme.surface_selected)
@@ -58,10 +51,20 @@ priv fn theme_chip_btn(
         radius: CONTROL_RADIUS
         corners: .Rounded
         pad: ui.Insets.xy(10.0, 6.0)
-        color: .Some(if active { theme.ink_text } else { theme.ink_quiet })
+        color: .Some(if active || always_bright { theme.ink_text } else { theme.ink_quiet })
         font: font_medium(12.0)
         text_trim: .Cap
     })
+}
+
+priv fn theme_chip_btn(
+    key: str,
+    tid: artery.core.ThemeId,
+    active_id: artery.core.ThemeId,
+    theme: ArteryTheme,
+    mut v: ui.View<ChromeAction>,
+) {
+    let style = settings_chip_style(tid == active_id, false, theme, mut v)
     v.button_box(key, theme_label(tid), .Fill, .Fixed { pt: 30.0 }, style, .SelectTheme(tid))
 }
 
@@ -169,8 +172,39 @@ priv fn draw_updates_card(releases: artery.releases.ReleasesState, theme: Artery
     }
 }
 
+priv fn draw_perf_section(perf: PerfSnapshot, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
+    let card_style = settings_card_style(false, theme, mut v)
+    let section_style = v.style(ui.Style { color: .Some(theme.ink_faint), font: font_medium(11.0) })
+    let meta_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(12.0) })
+    let btn_style = settings_btn_style(false, theme, mut v)
+    let eco_style = settings_chip_style(perf.profile == .Eco, false, theme, mut v)
+    let bal_style = settings_chip_style(perf.profile == .Balanced, false, theme, mut v)
+    let tracker_style = settings_chip_style(perf.block_trackers, true, theme, mut v)
+    let engine_lbl = if perf.runtime_mode is .Standalone { "Motor: Chromium autocontenido" } else { "Motor: WebView2 del sistema" }
+    let tracker_lbl = if perf.block_trackers { "Rastreadores: Bloqueados" } else { "Rastreadores: Permitidos" }
+    v.col("perf_section", ui.Box {
+        w: .Fill
+        h: .Hug
+        gap: 8.0
+        pad: ui.Insets.all(12.0)
+        style: card_style
+    }) { mut v =>
+        v.text("perf_heading", "RENDIMIENTO", section_style)
+        v.text("perf_runtime", engine_lbl, meta_style)
+        v.row("perf_profile_row", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+            v.button_box("prof_eco", "Eco", .Fill, .Fixed { pt: 30.0 }, eco_style, .SetMemoryProfile(.Eco))
+            v.button_box("prof_balanced", "Balanceado", .Fill, .Fixed { pt: 30.0 }, bal_style, .SetMemoryProfile(.Balanced))
+        }
+        v.button_box("btn_tracker_toggle", tracker_lbl, .Fill, .Fixed { pt: 30.0 }, tracker_style, .ToggleTrackerBlock)
+        v.row("perf_stats_row", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.text("perf_counters", "Suspendidas: ${perf.suspended_tabs} · Bloqueados: ${perf.blocked_requests}", meta_style)
+            v.button_styled("btn_trim_memory", "Liberar RAM", btn_style, .TrimMemory)
+        }
+    }
+}
+
 /// Renders the Settings & About overlay with dual-theme Victor Engineer branding,
-/// theme/layout controls, and GitHub Releases updater status.
+/// theme/layout controls, performance profile controls, and GitHub Releases updater status.
 pub fn draw_settings_overlay(
     frame: ChromeFrame,
     theme: ArteryTheme,
@@ -181,99 +215,15 @@ pub fn draw_settings_overlay(
         w: .Fill
         max_w: OVERLAY_PANEL_W
         h: .Hug
-        max_h: 560.0
-        gap: 12.0
+        max_h: 700.0
+        gap: 10.0
         pad: ui.Insets.all(14.0)
         style: card_style
     }) { mut v =>
         overlay_header("Ajustes", theme, mut v)
         draw_brand_card(frame, theme, mut v)
         draw_appearance_section(frame, theme, mut v)
+        draw_perf_section(frame.perf, theme, mut v)
         draw_updates_card(frame.releases, theme, mut v)
-    }
-}
-
-priv fn draw_available_banner(
-    info: artery.core.ReleaseInfo,
-    theme: ArteryTheme,
-    mut v: ui.View<ChromeAction>,
-) {
-    let banner_style = settings_card_style(true, theme, mut v)
-    let title_style = v.style(ui.Style { color: .Some(theme.accent_pulse), font: font_bold(13.0) })
-    let note_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_regular(12.0) })
-    let primary_style = settings_btn_style(true, theme, mut v)
-    let btn_style = settings_btn_style(false, theme, mut v)
-    let notes = artery.releases.normalize_release_notes(info.body)
-    v.col("available_banner", ui.Box {
-        w: .Fill
-        h: .Hug
-        gap: 6.0
-        pad: ui.Insets.all(12.0)
-        style: banner_style
-    }) { mut v =>
-        v.text("banner_title", "Nueva versión ${info.tag}", title_style)
-        for i in 0..notes.len() {
-            v.text("note_$i", "• ${notes[i]}", note_style)
-        }
-        v.row("banner_actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-            v.button_styled("btn_apply_update", "Actualizar", primary_style, .ApplyUpdate)
-            v.button_styled("btn_view_release", "Ver release", btn_style, .OpenUrl(info.html_url.clone()))
-        }
-    }
-}
-
-/// Renders the dedicated Changelog overlay listing parsed release notes and any pending update.
-pub fn draw_changelog_overlay(
-    releases: artery.releases.ReleasesState,
-    theme: ArteryTheme,
-    mut v: ui.View<ChromeAction>,
-) {
-    let card_style = overlay_card_style(theme, mut v)
-    let entry_style = settings_card_style(false, theme, mut v)
-    let ver_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_bold(13.0) })
-    let sec_style = v.style(ui.Style { color: .Some(theme.accent_blood), font: font_medium(12.0) })
-    let item_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(12.0) })
-    v.col("changelog_overlay", ui.Box {
-        w: .Fill
-        max_w: OVERLAY_PANEL_W
-        h: .Hug
-        max_h: 540.0
-        gap: 10.0
-        pad: ui.Insets.all(14.0)
-        style: card_style
-    }) { mut v =>
-        overlay_header("Novedades", theme, mut v)
-        if available_release_info(releases.status) is .Some(info) {
-            draw_available_banner(info, theme, mut v)
-        }
-        v.scroll("changelog_list", ui.Box { w: .Fill, h: .Hug, max_h: 360.0, gap: 8.0 }) { mut v =>
-            if releases.changelog_entries.is_empty() {
-                overlay_empty("Sin notas cargadas.", theme, mut v)
-            }
-            for i in 0..releases.changelog_entries.len() {
-                let entry = releases.changelog_entries[i]
-                let header = if entry.date.is_empty() {
-                    "v${entry.version}"
-                } else {
-                    "v${entry.version} · ${entry.date}"
-                }
-                v.col_at("cl_entry", i, ui.Box {
-                    w: .Fill
-                    h: .Hug
-                    gap: 4.0
-                    pad: ui.Insets.all(10.0)
-                    style: entry_style
-                }) { mut v =>
-                    v.text("version", header, ver_style)
-                    for s in 0..entry.sections.len() {
-                        let sec = entry.sections[s]
-                        v.text("sec_$s", sec.heading.clone(), sec_style)
-                        for b in 0..sec.items.len() {
-                            v.text("item_${s}_$b", "• ${sec.items[b]}", item_style)
-                        }
-                    }
-                }
-            }
-        }
     }
 }

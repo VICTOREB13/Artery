@@ -1,0 +1,64 @@
+namespace artery.app
+
+/// Marks the currently active tab as active in `MemoryGuardState` and resumes it if attached.
+pub fn note_active_tab_mem(mut state: AppState) needs { artery.core.WebEngine } {
+    if artery.tabs.active_tab(state.tabs) is .Some(tab) {
+        artery.memory_guard.note_tab_active(mut state.mem, tab.id, tab.pinned, state.smoke_ticks)
+        if state.wv2_attached {
+            artery.core.WebEngine.resume_tab(tab.id)
+        }
+    }
+}
+
+/// Removes a closed tab from `MemoryGuardState`.
+pub fn note_closed_tab_mem(mut state: AppState, tab_id: u64) {
+    artery.memory_guard.note_tab_closed(mut state.mem, tab_id)
+}
+
+/// Updates the active memory profile on both `MemoryGuardState` and the WebView2 adapter.
+pub fn apply_memory_profile(mut state: AppState, profile: artery.core.MemoryProfile)
+    needs { artery.webview2_win.ArteryWv2Raw }
+{
+    state.mem.profile = profile
+    artery.webview2_win.set_eco_profile(profile is .Eco)
+}
+
+/// Toggles tracker blocking on both `MemoryGuardState` and the WebView2 engine port.
+pub fn toggle_tracker_blocking(mut state: AppState) needs { artery.core.WebEngine } {
+    let next = !state.mem.block_trackers
+    state.mem.block_trackers = next
+    artery.core.WebEngine.set_tracker_blocking(next)
+}
+
+/// Trims the WebView2/host process working set immediately when requested by the user.
+pub fn run_trim_memory(mut state: AppState) needs { artery.core.WebEngine } {
+    state.mem.last_trim_tick = state.smoke_ticks
+    artery.core.WebEngine.trim_memory()
+}
+
+/// Records the active WebView2 runtime source and logs it in smoke-test mode.
+pub fn sync_runtime_mode(mut state: AppState) needs { artery.core.WebEngine, std.sys.Stdio } {
+    let mode = artery.core.WebEngine.runtime_mode()
+    state.mem.runtime_mode = mode
+    if state.smoke_mode {
+        let lbl = if mode is .Standalone { "standalone" } else { "evergreen" }
+        log_line("[artery] runtime_mode=$lbl")
+    }
+}
+
+/// Suspends idle background tabs, triggers Eco working-set trims, and refreshes counters.
+pub fn tick_memory_guard(mut state: AppState) needs { artery.core.WebEngine } {
+    let to_suspend = artery.memory_guard.collect_tabs_to_suspend(
+        mut state.mem,
+        state.tabs.active_tab_id,
+        state.smoke_ticks,
+    )
+    for id in to_suspend {
+        artery.core.WebEngine.suspend_tab(id)
+    }
+    if artery.memory_guard.should_trim_idle(mut state.mem, state.smoke_ticks, !state.nav.is_loading) {
+        artery.core.WebEngine.trim_memory()
+    }
+    state.mem.blocked_count = artery.core.WebEngine.blocked_requests_count()
+    state.mem.runtime_mode = artery.core.WebEngine.runtime_mode()
+}

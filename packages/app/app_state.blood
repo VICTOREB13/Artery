@@ -37,6 +37,7 @@ pub struct AppState {
     pub bookmarks: artery.bookmarks.BookmarksState
     pub importer: artery.importer.ImporterState
     pub releases: artery.releases.ReleasesState
+    pub mem: artery.memory_guard.MemoryGuardState
     pub brand_logo_dark_id: ui.ImageId = ui.ImageId.none()
     pub brand_logo_light_id: ui.ImageId = ui.ImageId.none()
     pub brand_mark_id: ui.ImageId = ui.ImageId.none()
@@ -52,6 +53,7 @@ pub struct AppState {
     pub db_path: str = "./artery.db"
     pub local_app_data: str = ""
     pub smoke_mode: bool = false
+    pub fresh_start: bool = false
     pub smoke_ticks: u64 = 0u64
     pub smoke_saw_load_start: bool = false
     pub smoke_saw_load_end: bool = false
@@ -76,6 +78,22 @@ pub fn log_line(msg: str) needs { std.sys.Stdio } {
     }
 }
 
+/// Returns true when the app needs WebView2 initialized (lazy startup).
+pub fn needs_web_engine(state: AppState) -> bool {
+    (state.nav.mode is .Web) || !state.initial_url.is_empty() || state.smoke_mode
+}
+
+/// Projects `MemoryGuardState` into the read-only `PerfSnapshot` for Ajustes.
+pub fn build_perf_snapshot(state: AppState) -> artery.chrome_ui.PerfSnapshot {
+    artery.chrome_ui.PerfSnapshot {
+        profile: state.mem.profile
+        runtime_mode: state.mem.runtime_mode
+        block_trackers: state.mem.block_trackers
+        suspended_tabs: state.mem.suspended_count
+        blocked_requests: state.mem.blocked_count
+    }
+}
+
 /// Projects `AppState` into the read-only `ChromeFrame` rendered by `draw_chrome_v3`.
 pub fn build_chrome_frame(state: AppState) -> artery.chrome_ui.ChromeFrame {
     artery.chrome_ui.ChromeFrame {
@@ -89,6 +107,7 @@ pub fn build_chrome_frame(state: AppState) -> artery.chrome_ui.ChromeFrame {
         bookmarks: state.bookmarks.clone()
         importer: state.importer.clone()
         releases: state.releases.clone()
+        perf: build_perf_snapshot(state)
         brand_logo_dark_id: state.brand_logo_dark_id
         brand_logo_light_id: state.brand_logo_light_id
         brand_mark_id: state.brand_mark_id

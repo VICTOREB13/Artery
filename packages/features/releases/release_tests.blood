@@ -120,19 +120,30 @@ test "parse_changelog_md parses Artery Keep-a-Changelog format and skips Unrelea
 }
 
 test "normalize_release_notes trims bullets and blank lines" {
-    let lines = normalize_release_notes("\r\n- **Uno**\r\n* Dos\n   \nTres\n")
+    let lines = normalize_release_notes("\r\n- **Uno**\r\n* `Dos`\n   \nTres\n")
     assert lines.len() == 3
     assert lines[0] == "Uno" && lines[1] == "Dos" && lines[2] == "Tres"
 }
 
+test "parse_changelog_md and normalize_release_notes strip inline backticks" {
+    let md = "## [0.3.2] - 2026-12-25\n### Added\n- Modo `Eco` con `dist/runtime/`\n"
+    let entries = parse_changelog_md(md)
+    assert entries.len() == 1
+    assert entries[0].sections[0].items[0] == "Modo Eco con dist/runtime/"
+
+    let notes = normalize_release_notes("- Usa `artery.exe` con `--eco`")
+    assert notes.len() == 1
+    assert notes[0] == "Usa artery.exe con --eco"
+}
+
 test "CheckNow handles up-to-date and available releases" {
-    let gw = Shared.new_mutex(FakeGatewayState { next_release: .Some(sample_release("v0.3.1")) })
+    let gw = Shared.new_mutex(FakeGatewayState { next_release: .Some(sample_release("v$APP_VERSION")) })
     defer Shared.release_mutex(move gw)
     let state = ReleasesState.new()
     provide { ReleaseGateway.Memory(gw) } {
         assert !handle_msg(mut state, .CheckNow)
     }
-    assert state.status == .UpToDate { current: "0.3.1" }
+    assert state.status == .UpToDate { current: APP_VERSION }
     assert !has_update(state)
 
     gw.with_mutex { s => s.next_release = .Some(sample_release("v0.4.0")) }

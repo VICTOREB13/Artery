@@ -39,7 +39,7 @@ priv fn update_smoke_exit(mut state: AppState, mut cmds: ui.Cmds<AppMsg>) needs 
     }
 }
 
-priv fn shell_app(_s: AppState, mut sh: ui.app.Shell<u64, AppMsg>) {
+priv fn shell_app(s: AppState, mut sh: ui.app.Shell<u64, AppMsg>) {
     sh.window_with(
         MAIN_WIN,
         WINDOW_TITLE,
@@ -50,7 +50,12 @@ priv fn shell_app(_s: AppState, mut sh: ui.app.Shell<u64, AppMsg>) {
     )
     sh.on_change({ info => .Resized(info) })
     sh.on_close(.Close)
-    sh.every("poll", std.time.millis(16), .PollTick)
+    let poll_dur = if s.smoke_mode || s.nav.is_loading || (!s.wv2_attached && needs_web_engine(s)) {
+        std.time.millis(16)
+    } else {
+        std.time.millis(80)
+    }
+    sh.every("poll", poll_dur, .PollTick)
 }
 
 priv fn draw_app(_id: u64, s: AppState, mut v: ui.View<AppMsg>) {
@@ -76,10 +81,13 @@ priv fn on_msg(mut state: AppState, move msg: AppMsg, mut cmds: ui.Cmds<AppMsg>)
         }
         .PollTick => {
             state.smoke_ticks += 1u64
-            if !state.wv2_attached && state.wv2_attach_attempts < MAX_ATTACH_ATTEMPTS {
+            if !state.wv2_attached && state.wv2_attach_attempts < MAX_ATTACH_ATTEMPTS && needs_web_engine(state) {
                 try_attach_webview2(mut state, mut cmds)
             }
-            if state.wv2_attached { observe_and_drain_events(mut state, mut cmds) }
+            if state.wv2_attached {
+                observe_and_drain_events(mut state, mut cmds)
+                tick_memory_guard(mut state)
+            }
             update_smoke_exit(mut state, mut cmds)
         }
         .Close => cmds.quit(),
@@ -143,6 +151,14 @@ pub fn main() -> u8 {
                 } else {
                     .None
                 }
+                let mem = artery.memory_guard.MemoryGuardState.new()
+                mem.profile = cli.memory_profile
+                mem.block_trackers = cli.block_trackers
+                if !cli.smoke_mode {
+                    artery.webview2_win.detach_console()
+                }
+                artery.webview2_win.set_eco_profile(cli.memory_profile is .Eco)
+                artery.core.WebEngine.set_tracker_blocking(cli.block_trackers)
                 let state = AppState {
                     nav: artery.navigation.NavState.new(DEFAULT_WIN_W, DEFAULT_WIN_H)
                     tabs
@@ -153,6 +169,7 @@ pub fn main() -> u8 {
                     bookmarks: artery.bookmarks.BookmarksState.new()
                     importer: artery.importer.ImporterState.new()
                     releases: artery.releases.ReleasesState.new()
+                    mem
                     install_dir
                     updates_dir
                     updater_script
@@ -161,6 +178,7 @@ pub fn main() -> u8 {
                     db_path: db_path.clone()
                     local_app_data: local_app_data.clone()
                     smoke_mode: cli.smoke_mode
+                    fresh_start: cli.fresh_start
                 }
                 let _ = artery.releases.handle_msg(mut state.releases, .SetChangelog { markdown: load_changelog_text() })
                 load_startup_data(mut state)

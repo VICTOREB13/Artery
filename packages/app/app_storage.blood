@@ -78,19 +78,21 @@ pub fn load_startup_data(mut state: AppState)
 {
     let sidebar_open = state.tabs.sidebar_open
     let compact_mode = state.tabs.compact_mode
-    match try artery.core.WorkspaceStore.load_workspaces() {
-        .Ok(ws) if !ws.is_empty() => {
-            let saved_tabs = match try artery.core.WorkspaceStore.load_tabs() {
-                .Ok(ts) => ts
-                .Err(err) => { log_line("[artery] load_tabs_err=$err"); [] }
+    if !state.fresh_start {
+        match try artery.core.WorkspaceStore.load_workspaces() {
+            .Ok(ws) if !ws.is_empty() => {
+                let saved_tabs = match try artery.core.WorkspaceStore.load_tabs() {
+                    .Ok(ts) => ts
+                    .Err(err) => { log_line("[artery] load_tabs_err=$err"); [] }
+                }
+                state.tabs = artery.tabs.from_records(ws, saved_tabs)
+                state.tabs.sidebar_open = sidebar_open
+                state.tabs.compact_mode = compact_mode
+                sync_nav_from_active_tab(mut state)
             }
-            state.tabs = artery.tabs.from_records(ws, saved_tabs)
-            state.tabs.sidebar_open = sidebar_open
-            state.tabs.compact_mode = compact_mode
-            sync_nav_from_active_tab(mut state)
+            .Ok(_) => ()
+            .Err(err) => log_line("[artery] load_ws_err=$err")
         }
-        .Ok(_) => ()
-        .Err(err) => log_line("[artery] load_ws_err=$err")
     }
     artery.history.handle_msg(mut state.history, .Refresh)
     artery.bookmarks.handle_msg(mut state.bookmarks, .Refresh)

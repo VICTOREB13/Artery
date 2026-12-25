@@ -107,7 +107,7 @@ jobs:
           blood test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Path "dist" -Force | Out-Null
-          blood build artery.app.main -o dist/artery.exe
+          blood build artery.app.main --release --opt 2 -o dist/artery.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Stage runtime assets and package zip
