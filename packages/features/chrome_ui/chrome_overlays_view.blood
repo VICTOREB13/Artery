@@ -1,14 +1,7 @@
 namespace artery.chrome_ui
 
 priv fn overlay_card_style(theme: ArteryTheme, mut v: ui.View<ChromeAction>) -> ui.StyleId {
-    v.style(ui.Style {
-        bg: .Some(theme.surface_overlay)
-        border: .Some(theme.border_hairline)
-        border_w: HAIRLINE_H
-        radius: 12.0
-        corners: .Rounded
-        clip_children: true
-    })
+    zen_overlay_card(false, theme, mut v)
 }
 
 priv fn overlay_header(title: str, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
@@ -18,9 +11,11 @@ priv fn overlay_header(title: str, theme: ArteryTheme, mut v: ui.View<ChromeActi
         hover_bg: .Some(theme.surface_selected)
         border: .Some(theme.border_hairline)
         border_w: HAIRLINE_H
-        radius: CONTROL_RADIUS
-        corners: .Rounded
+        radius: 8.0
+        corners: .Squircle
         pad: ui.Insets.xy(10.0, 4.0)
+        pressed_opacity: .Some(0.82)
+        transition: .Curve(SPRING_CONTROL)
         color: .Some(theme.ink_text)
         font: font_medium(12.0)
         text_trim: .Cap
@@ -44,19 +39,21 @@ priv fn kind_badge(kind: artery.omnibox.SuggestionKind) -> str {
     }
 }
 
-/// Renders the centered Command Palette overlay (max 560px wide, max 8 visible rows).
+/// Renders the centered Command Palette overlay (`Ctrl+K`).
+/// Uses `zen_overlay_card(true, ...)` -> `.Snap` (0 ms, zero animation — Raycast rule).
 pub fn draw_palette_overlay(
     palette: artery.command_palette.PaletteState,
     theme: ArteryTheme,
+    icons: ChromeIcons,
     mut v: ui.View<ChromeAction>,
 ) {
-    let card_style = overlay_card_style(theme, mut v)
+    let card_style = zen_overlay_card(true, theme, mut v)
     let input_box_style = v.style(ui.Style {
         bg: .Some(theme.surface_sunken)
         border: .Some(theme.accent_pulse)
         border_w: HAIRLINE_H
-        radius: OMNIBOX_RADIUS
-        corners: .Rounded
+        radius: 11.0
+        corners: .Squircle
         clip_children: true
     })
     let field_style = v.style(ui.Style {
@@ -78,11 +75,13 @@ pub fn draw_palette_overlay(
     }) { mut v =>
         v.row("palette_input_box", ui.Box {
             w: .Fill
-            h: .Fixed { pt: 38.0 }
+            h: .Fixed { pt: 40.0 }
+            gap: 8.0
             align: .Center
             pad: ui.Insets.xy(12.0, 0.0)
             style: input_box_style
         }) { mut v =>
+            draw_icon_or_glyph("cmd_ic", icons.command, "⌘", 14.0, theme.accent_pulse, mut v)
             v.field(
                 "palette_input",
                 "Buscar comando",
@@ -90,6 +89,7 @@ pub fn draw_palette_overlay(
                 ui.FieldSpec { w: .Fill, h: .Fixed { pt: 36.0 }, style: field_style },
                 { move next => .Palette(.QueryChanged { query: move next }) },
             )
+            zen_kbd_chip("kbd_esc", "Esc", theme, mut v)
             v.on_key(.Down, ui.Mods {}, .Palette(.SelectNext))
             v.on_key(.Up, ui.Mods {}, .Palette(.SelectPrev))
             v.on_key(.Enter, ui.Mods {}, .Palette(.Confirm))
@@ -103,18 +103,19 @@ pub fn draw_palette_overlay(
                 let entry = palette.filtered[i]
                 let selected = i == palette.selected
                 let row_style = v.style(ui.Style {
-                    bg: .Some(if selected { theme.surface_selected } else { theme.surface_raised })
+                    bg: .Some(if selected { theme.accent_soft } else { theme.surface_raised })
                     hover_bg: .Some(theme.surface_selected)
                     border: .Some(if selected { theme.accent_pulse } else { theme.border_hairline })
                     border_w: HAIRLINE_H
-                    radius: CONTROL_RADIUS
-                    corners: .Rounded
+                    radius: 9.0
+                    corners: .Squircle
+                    transition: .Snap
                 })
                 let title_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(13.0) })
                 let meta_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(11.0) })
                 v.row_at("pal_row", i, ui.Box {
                     w: .Fill
-                    h: .Fixed { pt: 34.0 }
+                    h: .Fixed { pt: 36.0 }
                     gap: 8.0
                     align: .Center
                     justify: .SpaceBetween
@@ -149,7 +150,7 @@ pub fn draw_suggestions_overlay(
         max_w: OVERLAY_PANEL_W
         h: .Hug
         gap: 8.0
-        pad: ui.Insets.all(14.0)
+        pad: ui.Insets.all(16.0)
         style: card_style
     }) { mut v =>
         overlay_header("Sugerencias", theme, mut v)
@@ -163,8 +164,9 @@ pub fn draw_suggestions_overlay(
                 hover_bg: .Some(theme.surface_selected)
                 border: .Some(theme.border_hairline)
                 border_w: HAIRLINE_H
-                radius: CONTROL_RADIUS
-                corners: .Rounded
+                radius: 9.0
+                corners: .Squircle
+                transition: .Curve(SPRING_CONTROL)
             })
             v.row_at("sug_row", i, ui.Box {
                 w: .Fill

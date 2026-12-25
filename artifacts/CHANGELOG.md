@@ -12,7 +12,25 @@ Registro histórico cronológico de hitos y releases de **Artery** (mantenido po
 
 ## [Unreleased]
 
-- Sin cambios pendientes en `main`; base limpia para iniciar el ciclo **v0.6.0**.
+- Sin cambios pendientes en `main`; base limpia para iniciar el ciclo **v0.7.0**.
+
+## [0.6.0] - 2026-12-25
+
+### Added
+- **Microoptimizaciones nativas de CPU en CEF (Issue #54):**
+  - Loop dirigido por eventos `external_message_pump = 1` + `cef_browser_process_handler_t.on_schedule_message_pump_work` (`artery.cef_win.needs_pump()`), cola diferida de cierre `close_pending_mask` fuera de `on_after_created` (corrigiendo el `0xc0000005` en descarte multi-pestaña), `poll_dur = 100 ms` y `set_idle_wait_ms(100)` en `packages/app/main.blood`.
+  - Ruta rápida `O(1)` sin allocs en `rrh_on_before_load` con caché `page_host`/`host_allowlisted` por pestaña bajo `SRWLOCK tab_lock`, silencio Fase 1 (`set_audio_muted(1)` + `was_hidden(1)`), `--enable-features=IntensiveWakeUpThrottling` y retiro de `--js-flags=--optimize-for-size` para evitar sobrecarga JIT/GC en V8.
+- **Sistema de diseño nativo Arc/Zen en Blood GPU (Issue #55):**
+  - 20 iconos vectoriales Lucide-style en `assets/icons/*.svg` tintados y rasterizados a `32×32` (2× HiDPI) vía `pkg/svg` en `packages/app/app_icons.blood` (sin dependencias web ni `caps` en `chrome_ui`).
+  - `chrome_primitives.blood`, `chrome_icons.blood`, `chrome_sidebar_dock.blood` y `chrome_shell_view.blood` usando `Squircle`, `Capsule`, `ui.Gradient`, `ui.GlassRim`, sombras GPU y `ui.motion.Spring` (`.Snap` 0 ms en `Command Palette`).
+  - Enriquecimiento de los 3 temas (`Editorial Dark`, `Editorial Light`, `Hemo Night`), control segmentado de espacios, mosaicos de fijadas, dock inferior minimalista de 1 fila, toggles cápsula, `Ajustes` con scroll y marco `VIEWPORT_INSET = 6.0` alineado con `compute_physical_metrics_inset`.
+- **Integración, benchmarks 3-vías y fix DWM DirectComposition (Issue #56):**
+  - Contenedores `WS_POPUP` propios (`artery_cef_host.c` y `artery_wv2_host.c`) componiendo el viewport web por encima de la superficie `WS_EX_NOREDIRECTIONBITMAP` de Blood tanto en CEF como en WebView2; `APP_VERSION=0.6.0` y **ADR-12** en `architecture.md`.
+  - `benchmarks/RESULTS.md` (**v0.6.0** vs v0.5.0): **5 pestañas** CEF CPU `5,367 → 4,586 ms` (**`-14.6%`**); **10 pestañas** CEF CPU `4,023 → 3,516 ms` (**`-12.6%`**, **`3.3×` menos que Chrome `11,609 ms`**), RAM Priv **`199.75 MB`** (**`-75.5%` vs Chrome `814.54 MB`**), Read/Write Ops **`-11.9% / -18.8%`**, disco autocontenido **`374.25 MB`** (**`-29.6%` vs Chrome**).
+
+### Verified
+- **W3-reviewer-v060:** **APPROVE** (`119/119` archivos propios `< 300 LoC`, `caps: []` en `core`, los 10 slices y los 3 adaptadores FFI, orden de locks `tab_lock -> g_bl_lock`, 20 SVGs limpios, Command Palette `.Snap` 0 ms).
+- **W2-walker-v060:** **PASS** visual tras el fix `WS_POPUP` (`blood test` `156/156`, `blood lint` `exit 0`, `bun run check:all` `100/100`, `--fresh` con `0` procesos hijos, capturas HiDPI verificadas en `Editorial Dark`, `Editorial Light`, `Hemo Night`, `Ajustes`, y `blood-lang.org` real visible en CEF y WebView2).
 
 ## [0.5.0] - 2026-12-25
 

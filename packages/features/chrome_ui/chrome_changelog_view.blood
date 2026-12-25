@@ -46,7 +46,7 @@ pub fn draw_changelog_overlay(
         h: .Hug
         max_h: 650.0
         gap: 10.0
-        pad: ui.Insets.all(14.0)
+        pad: ui.Insets.all(16.0)
         style: card_style
     }) { mut v =>
         overlay_header("Novedades", theme, mut v)

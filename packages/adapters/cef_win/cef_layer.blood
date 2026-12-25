@@ -15,6 +15,7 @@ pub extern service ArteryCefRaw {
     fn available() -> u32 = "artery_cef_available"
     fn init(parent_hwnd: u64, user_data_utf8: [u8]) -> i32 = "artery_cef_init"
     fn pump() -> () = "artery_cef_pump"
+    fn needs_pump() -> u32 = "artery_cef_needs_pump"
     fn shutdown() -> () = "artery_cef_shutdown"
     fn set_eco_profile(eco: u32) -> () = "artery_cef_set_eco_profile"
     fn trim_memory() -> () = "artery_cef_trim_memory"
@@ -85,12 +86,17 @@ pub fn init_engine(parent_hwnd: u64, user_data_dir: str) -> i32 needs { ArteryCe
     ArteryCefRaw.init(parent_hwnd, user_data_dir)
 }
 
-/// Runs a single non-blocking iteration of the CEF message loop.
+/// Runs a single non-blocking iteration of the CEF message loop when required.
 pub fn pump() -> () needs { ArteryCefRaw } {
     ArteryCefRaw.pump()
 }
 
-/// Closes all tabs, shuts down CEF cleanly, and unloads `libcef.dll`.
+/// Returns true only when CEF requires a manual `pump()` call (fallback loop mode).
+pub fn needs_pump() -> bool needs { ArteryCefRaw } {
+    ArteryCefRaw.needs_pump() != 0u32
+}
+
+/// Closes all tabs and shuts down CEF cleanly (keeping `libcef.dll` mapped).
 pub fn shutdown_engine() -> () needs { ArteryCefRaw } {
     ArteryCefRaw.shutdown()
 }

@@ -49,6 +49,7 @@ test "WebEngine.Cef uninitialized safety and availability probe" {
     provide { ArteryCefRaw, WebEngine.Cef } {
         shutdown_engine()
         let _avail = is_available()
+        assert !needs_pump()
         pump()
         assert artery.core.WebEngine.poll_events().is_empty()
         assert init_engine(0u64, "") == -1

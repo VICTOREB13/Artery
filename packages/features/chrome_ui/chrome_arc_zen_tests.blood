@@ -1,0 +1,73 @@
+namespace artery.chrome_ui
+
+// Topbar v3 Arc/Zen: no redundant Ir/Min, inline Ctrl+K inside omnibox, HTTPS shield
+test "Arc/Zen topbar omits Go/Min boxes and embeds Ctrl+K inside elevated omnibox" {
+    let f = make_frame()
+    f.nav.mode = .Web
+    f.nav.active_url = "https://github.com"
+    f.bookmarks.entries = [
+        artery.core.BookmarkEntry { id: 1u64, url: "https://github.com", title: "GitHub", folder: "Dev", created_ms: 1u64 },
+    ]
+    let h = V3Harness { frame: f }
+    let sh = ui.Window.headless(.Light)
+    let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w.step_with(h.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+
+    let bar = ui.key("chrome").child("main").child("topbar").child("bar")
+    assert w.rect_of(bar.child("sidebar_toggle")) is .Some(_)
+    assert w.rect_of(bar.child("bookmark_star")) is .Some(_)
+    assert w.rect_of(bar.child("omnibox_box").child("sec_badge")) is .Some(_)
+    assert w.rect_of(bar.child("omnibox_box").child("palette_btn")) is .Some(_)
+    assert w.rect_of(bar.child("go")) is .None
+    assert w.rect_of(bar.child("compact_toggle")) is .None
+
+    click_center(mut h, mut w, bar.child("bookmark_star"))
+    click_center(mut h, mut w, bar.child("omnibox_box").child("palette_btn"))
+    assert h.actions.len() == 2u64
+    assert h.actions[0] is .ToggleBookmark
+    assert h.actions[1] is .OpenOverlay(.Palette)
+}
+
+test "framed StartPage shell applies VIEWPORT_INSET and accepts uploaded ChromeIcons" {
+    let slot = ui.ExternalSlot.new(10u32) ?? return
+    let f = make_frame()
+    f.icons.sidebar = ui.ImageId.external(slot)
+    let sh = ui.Window.headless(.Dark)
+    let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w.step_with(f, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+
+    let host = ui.key("chrome").child("main").child("viewport_frame_host")
+    let frame_box = host.child("viewport_frame")
+    assert w.rect_of(host) is .Some(_)
+    assert w.rect_of(frame_box) is .Some(_)
+    if w.rect_of(host) is .Some(hr) && w.rect_of(frame_box) is .Some(fr) {
+        assert fr.x - hr.x == VIEWPORT_INSET
+        assert fr.y - hr.y == VIEWPORT_INSET
+    }
+    let footer = frame_box.child("brand_footer_host").child("brand_footer")
+    assert w.rect_of(footer) is .Some(_)
+}
+
+test "ChromeIcons defaults all slots to none and supports fallback glyph rendering" {
+    let icons = ChromeIcons.none()
+    assert icons.sidebar.is_none()
+    assert icons.arrow_left.is_none()
+    assert icons.arrow_right.is_none()
+    assert icons.rotate_cw.is_none()
+    assert icons.home.is_none()
+    assert icons.star.is_none()
+    assert icons.star_fill.is_none()
+    assert icons.plus.is_none()
+    assert icons.close.is_none()
+    assert icons.search.is_none()
+    assert icons.command.is_none()
+    assert icons.bookmark.is_none()
+    assert icons.history.is_none()
+    assert icons.download.is_none()
+    assert icons.sparkles.is_none()
+    assert icons.settings.is_none()
+    assert icons.palette.is_none()
+    assert icons.shield.is_none()
+    assert icons.moon.is_none()
+    assert icons.panel_top.is_none()
+}

@@ -1,79 +1,6 @@
 namespace artery.chrome_ui
 
 const V3_OMNIBOX_LABEL: str = "Buscar o escribir URL"
-const V3_GO_LABEL: str = "Ir"
-
-priv fn v3_icon_btn(
-    key: str,
-    glyph: str,
-    enabled: bool,
-    accent: bool,
-    move action: ChromeAction,
-    theme: ArteryTheme,
-    mut v: ui.View<ChromeAction>,
-) {
-    let icon_font = font_medium_aligned(14.0, .Center)
-    if enabled {
-        let fg = if accent { theme.accent_pulse } else { theme.ink_quiet }
-        let style = v.style(ui.Style {
-            bg: .Some(ui.Color.clear())
-            hover_bg: .Some(theme.surface_overlay)
-            pressed_bg: .Some(theme.surface_selected)
-            color: .Some(fg)
-            hover_color: .Some(theme.ink_text)
-            pressed_color: .Some(theme.ink_text)
-            radius: CONTROL_RADIUS
-            corners: .Rounded
-            font: icon_font
-            text_align: .Some(.Center)
-            text_trim: .Cap
-        })
-        v.button_box(key, glyph, .Fixed { pt: CONTROL_SIZE }, .Fixed { pt: CONTROL_SIZE }, style, move action)
-    } else {
-        let box_style = v.style(ui.Style { bg: .Some(ui.Color.clear()), radius: CONTROL_RADIUS, corners: .Rounded })
-        let glyph_style = v.style(ui.Style {
-            color: .Some(theme.ink_faint)
-            font: icon_font
-            text_align: .Some(.Center)
-            text_trim: .Cap
-        })
-        v.col(key, ui.Box {
-            w: .Fixed { pt: CONTROL_SIZE }
-            h: .Fixed { pt: CONTROL_SIZE }
-            align: .Center
-            justify: .Center
-            style: box_style
-        }) { mut v =>
-            v.text("glyph", glyph, glyph_style)
-        }
-    }
-}
-
-priv fn v3_pill_btn(
-    key: str,
-    label: str,
-    width: f32,
-    active: bool,
-    move action: ChromeAction,
-    theme: ArteryTheme,
-    mut v: ui.View<ChromeAction>,
-) {
-    let style = v.style(ui.Style {
-        bg: .Some(if active { theme.surface_selected } else { theme.surface_raised })
-        hover_bg: .Some(theme.surface_overlay)
-        pressed_bg: .Some(theme.surface_selected)
-        border: .Some(if active { theme.accent_pulse } else { theme.border_hairline })
-        hover_border: .Some(theme.ink_faint)
-        border_w: HAIRLINE_H
-        radius: CONTROL_RADIUS
-        corners: .Rounded
-        color: .Some(theme.ink_text)
-        font: font_medium_aligned(12.0, .Center)
-        text_align: .Some(.Center)
-        text_trim: .Cap
-    })
-    v.button_box(key, label, .Fixed { pt: width }, .Fixed { pt: CONTROL_SIZE }, style, move action)
-}
 
 priv fn draw_compact_strip(theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
     let strip_style = v.style(ui.Style {
@@ -101,21 +28,27 @@ priv fn draw_compact_strip(theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
 priv fn draw_omnibox_v3(
     state: artery.navigation.NavState,
     theme: ArteryTheme,
+    icons: ChromeIcons,
     mut v: ui.View<ChromeAction>,
 ) {
     let is_https = !state.is_loading && state.active_url.starts_with("https://")
-    let dot_color = if is_https { theme.state_ok } else { theme.accent_pulse }
+    let badge_tint = if is_https { theme.state_ok } else { theme.accent_pulse }
     let box_style = v.style(ui.Style {
         bg: .Some(theme.surface_sunken)
         border: .Some(theme.border_hairline)
-        hover_border: .Some(theme.ink_faint)
+        hover_border: .Some(theme.rim_glow)
         pressed_border: .Some(theme.accent_pulse)
         border_w: HAIRLINE_H
-        radius: OMNIBOX_RADIUS
-        corners: .Rounded
+        radius: OMNIBOX_V3_RADIUS
+        corners: .Squircle
+        glass_rim: .Some(zen_rim(1.0, 0.06, 0.45, 0.03))
+        shadow_blur: 10.0
+        shadow_dy: 2.0
+        shadow_alpha: theme.shadow_alpha * 0.45
+        transition: .Curve(SPRING_CONTROL)
         clip_children: true
     })
-    let dot_style = v.style(ui.Style { bg: .Some(dot_color), corners: .Circle })
+    let dot_style = v.style(ui.Style { bg: .Some(theme.accent_pulse), corners: .Circle })
     let field_style = v.style(ui.Style {
         bg: .Some(ui.Color.clear())
         border_w: 0.0
@@ -124,31 +57,52 @@ priv fn draw_omnibox_v3(
         pad: ui.Insets.xy(2.0, 0.0)
         font: font_regular(13.0)
     })
+    let kbd_wrap_style = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(theme.surface_selected)
+        radius: 6.0
+        corners: .Squircle
+        pressed_opacity: .Some(0.80)
+    })
     v.row("omnibox_box", ui.Box {
         w: .Fill
-        h: .Fixed { pt: OMNIBOX_H }
+        h: .Fixed { pt: OMNIBOX_V3_H }
         gap: 8.0
         align: .Center
         pad: ui.Insets.xy(10.0, 0.0)
         style: box_style
     }) { mut v =>
-        v.rect("pulse_dot", ui.Box {
-            w: .Fixed { pt: PULSE_DOT_SIZE }
-            h: .Fixed { pt: PULSE_DOT_SIZE }
-            style: dot_style
-        })
-        v.decorative()
+        if is_https {
+            draw_icon_or_glyph("sec_badge", icons.shield, "●", 13.0, badge_tint, mut v)
+        } else {
+            v.rect("pulse_dot", ui.Box {
+                w: .Fixed { pt: PULSE_DOT_SIZE }
+                h: .Fixed { pt: PULSE_DOT_SIZE }
+                style: dot_style
+            })
+            v.decorative()
+        }
         v.field(
             "omnibox",
             V3_OMNIBOX_LABEL,
             state.address_input,
             ui.FieldSpec {
                 w: .Fill
-                h: .Fixed { pt: OMNIBOX_H - 2.0 }
+                h: .Fixed { pt: OMNIBOX_V3_H - 2.0 }
                 style: field_style
             },
             { move next => .Nav(.EditAddress(move next)) },
         )
+        v.row("palette_btn", ui.Box {
+            w: .Hug
+            h: .Hug
+            align: .Center
+            pad: ui.Insets.xy(2.0, 2.0)
+            style: kbd_wrap_style
+        }) { mut v =>
+            v.on_click(.OpenOverlay(.Palette))
+            zen_kbd_chip("kbd_k", "Ctrl+K", theme, mut v)
+        }
         v.on_key(.Enter, ui.Mods {}, .Nav(.SubmitAddress))
         v.on_key(.Left, ui.Mods { opt: true }, .Nav(.Back))
         v.on_key(.Right, ui.Mods { opt: true }, .Nav(.Forward))
@@ -156,12 +110,14 @@ priv fn draw_omnibox_v3(
     }
 }
 
-/// Renders the enhanced v0.3.0 top bar, or a 6px hover/click reveal strip in compact Web mode.
+/// Renders the Arc/Zen v0.6.0 top bar with clean vector icon cluster, elevated
+/// squircle omnibox with inline `Ctrl+K` keycap, and bookmark star button.
 pub fn draw_topbar_v3(
     state: artery.navigation.NavState,
     tabs: artery.tabs.TabsState,
     is_saved: bool,
     theme: ArteryTheme,
+    icons: ChromeIcons,
     mut v: ui.View<ChromeAction>,
 ) {
     let is_web = state.mode is .Web
@@ -174,11 +130,14 @@ pub fn draw_topbar_v3(
     let line_h = if state.is_loading { LOAD_BAR_H } else { HAIRLINE_H }
     let line_color = if state.is_loading { theme.accent_pulse } else { theme.border_hairline }
     let line_style = v.style(ui.Style { bg: .Some(line_color) })
+    let star_id = if is_saved { icons.star_fill } else { icons.star }
     let star_glyph = if is_saved { "★" } else { "☆" }
     let strip_style = v.style(ui.Style {
         bg: .Some(theme.surface_raised)
         border: .Some(theme.accent_blood)
         border_w: HAIRLINE_H
+        radius: 8.0
+        corners: .Squircle
     })
     let warn_style = v.style(ui.Style { color: .Some(theme.state_warn), font: font_regular(12.0) })
     v.col("topbar", ui.Box { w: .Fill, h: .Hug, style: shell_style }) { mut v =>
@@ -189,16 +148,13 @@ pub fn draw_topbar_v3(
             align: .Center
             pad: ui.Insets.xy(BAR_PAD_X, 0.0)
         }) { mut v =>
-            v3_icon_btn("sidebar_toggle", "☰", true, tabs.sidebar_open, .Tab(.ToggleSidebar), theme, mut v)
-            v3_icon_btn("back", "<", state.can_back, false, .Nav(.Back), theme, mut v)
-            v3_icon_btn("forward", ">", state.can_forward, false, .Nav(.Forward), theme, mut v)
-            v3_icon_btn("reload", "↻", is_web, false, .Nav(.Reload), theme, mut v)
-            v3_icon_btn("home", "⌂", true, false, .Nav(.GoHome), theme, mut v)
-            draw_omnibox_v3(state, theme, mut v)
-            v3_pill_btn("go", V3_GO_LABEL, GO_BTN_W, false, .Nav(.SubmitAddress), theme, mut v)
-            v3_icon_btn("bookmark_star", star_glyph, true, is_saved, .ToggleBookmark, theme, mut v)
-            v3_pill_btn("palette_btn", "Ctrl+K", 60.0, false, .OpenOverlay(.Palette), theme, mut v)
-            v3_pill_btn("compact_toggle", "Min", 44.0, tabs.compact_mode, .Tab(.ToggleCompact), theme, mut v)
+            zen_icon_btn("sidebar_toggle", icons.sidebar, "☰", 15.0, CONTROL_SIZE, true, tabs.sidebar_open, false, false, .Tab(.ToggleSidebar), theme, mut v)
+            zen_icon_btn("back", icons.arrow_left, "‹", 15.0, CONTROL_SIZE, state.can_back, false, false, false, .Nav(.Back), theme, mut v)
+            zen_icon_btn("forward", icons.arrow_right, "›", 15.0, CONTROL_SIZE, state.can_forward, false, false, false, .Nav(.Forward), theme, mut v)
+            zen_icon_btn("reload", icons.rotate_cw, "↻", 14.0, CONTROL_SIZE, is_web, false, false, false, .Nav(.Reload), theme, mut v)
+            zen_icon_btn("home", icons.home, "⌂", 14.0, CONTROL_SIZE, true, false, false, false, .Nav(.GoHome), theme, mut v)
+            draw_omnibox_v3(state, theme, icons, mut v)
+            zen_icon_btn("bookmark_star", star_id, star_glyph, 15.0, CONTROL_SIZE, true, false, is_saved, false, .ToggleBookmark, theme, mut v)
         }
         if !state.is_loading {
             v.spacer("loadbar_pad", .Fill, .Fixed { pt: LOAD_BAR_H - HAIRLINE_H })

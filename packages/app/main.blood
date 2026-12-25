@@ -52,10 +52,10 @@ priv fn shell_app(s: AppState, mut sh: ui.app.Shell<u64, AppMsg>) {
     sh.on_close(.Close)
     let poll_dur = if s.smoke_mode || s.nav.is_loading || (!s.wv2_attached && needs_web_engine(s)) {
         std.time.millis(16)
-    } else if s.use_cef && s.wv2_attached {
+    } else if s.use_cef && s.wv2_attached && s.cef_needs_pump {
         std.time.millis(32)
     } else {
-        std.time.millis(80)
+        std.time.millis(100)
     }
     sh.every("poll", poll_dur, .PollTick)
 }
@@ -87,7 +87,10 @@ priv fn on_msg(mut state: AppState, move msg: AppMsg, mut cmds: ui.Cmds<AppMsg>)
                 try_attach_webview2(mut state, mut cmds)
             }
             if state.wv2_attached {
-                pump_active_engine(state.use_cef)
+                state.cef_needs_pump = state.use_cef && artery.cef_win.needs_pump()
+                if state.cef_needs_pump {
+                    pump_active_engine(state.use_cef)
+                }
                 observe_and_drain_events(mut state, mut cmds)
                 tick_memory_guard(mut state)
             }
@@ -185,11 +188,13 @@ priv fn run_app(
     let r = ui.app.Runner.open<u64, AppMsg>()
     defer { shutdown_active_engine(state.use_cef); r.close() }
     r.set_quit_policy(.LastWindowClosed)
+    r.set_idle_wait_ms(100u64)
     register_allo_fonts(mut r)
     while r.next(mut state, shell_app, draw_app, { mut s, move m, mut c =>
         on_msg(mut s, move m, mut c)
     }) {
         try_upload_brand_textures(mut r, mut state)
+        try_upload_chrome_icons(mut r, mut state)
         if r.window(MAIN_WIN) is .Some(info) {
             state.last_win_w = info.w
             state.last_win_h = info.h

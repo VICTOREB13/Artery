@@ -114,6 +114,7 @@ typedef struct ArteryWv2State {
     HMODULE                   loader_mod;
     ArteryCreateEnvFn         create_env_fn;
     HWND                      parent_hwnd;
+    HWND                      host_hwnd;
     BOOL                      class_registered;
     ICoreWebView2Environment *env;
     HRESULT                   last_hr;
@@ -167,6 +168,9 @@ void          artery_wv2_attach_tracker_filter(ArteryWv2Tab *tab, uint32_t slot,
 void          artery_wv2_detach_tracker_filter(ArteryWv2Tab *tab);
 uint32_t      artery_wv2_is_blocked_uri_w(PCWSTR req_uri, PCWSTR page_uri);
 void          artery_wv2_destroy_icons(void);
+BOOL          artery_wv2_host_init(HWND parent);
+void          artery_wv2_host_sync(void);
+void          artery_wv2_host_destroy(void);
 
 #ifdef __cplusplus
 }

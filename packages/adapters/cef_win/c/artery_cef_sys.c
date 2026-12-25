@@ -6,7 +6,8 @@
 
 ArteryCefState g_cef = {
     .eco_profile = 1u,
-    .tracker_blocking = 1u,
+    .tracker_blocking = 1,
+    .tab_lock = SRWLOCK_INIT,
     .evt_lock = SRWLOCK_INIT
 };
 
@@ -40,8 +41,7 @@ static cef_string_t cef_str_view_w(const WCHAR *wstr) {
 
 static int file_exists_w(const WCHAR *dir, const WCHAR *name) {
     WCHAR full[MAX_PATH];
-    size_t dlen = wcslen(dir);
-    size_t nlen = wcslen(name);
+    size_t dlen = wcslen(dir), nlen = wcslen(name);
     if (dlen + 1u + nlen + 1u > MAX_PATH) return 0;
     memcpy(full, dir, dlen * sizeof(WCHAR));
     full[dlen] = L'\\';
@@ -83,8 +83,7 @@ uint32_t artery_cef_detect_dir(WCHAR *out_dir, size_t cap) {
             if (try_cef_dir(exe_dir, out_dir, cap)) return 1u;
         }
     }
-    if (try_cef_dir(L"dist\\cef", out_dir, cap)) return 1u;
-    return 0u;
+    return try_cef_dir(L"dist\\cef", out_dir, cap);
 }
 
 uint32_t artery_cef_available(void) {
@@ -160,6 +159,8 @@ static int resolve_cef_fns(HMODULE mod, ArteryCefFns *fn) {
     LOAD_SYM(initialize, "cef_initialize");
     LOAD_SYM(shutdown, "cef_shutdown");
     LOAD_SYM(do_message_loop_work, "cef_do_message_loop_work");
+    LOAD_SYM(post_task, "cef_post_task");
+    LOAD_SYM(currently_on, "cef_currently_on");
     LOAD_SYM(create_browser, "cef_browser_host_create_browser");
     LOAD_SYM(utf8_to_utf16, "cef_string_utf8_to_utf16");
     LOAD_SYM(utf16_to_utf8, "cef_string_utf16_to_utf8");
@@ -183,8 +184,8 @@ int32_t artery_cef_init(uint64_t parent_hwnd_u64,
                         const uint8_t *user_data_utf8, uint64_t user_data_len) {
     HWND parent = (HWND)(uintptr_t)parent_hwnd_u64;
     if (!parent || !IsWindow(parent)) { artery_cef_push_init_failed(-1, "bad_parent"); return -1; }
-    if (g_cef.initialized && g_cef.parent_hwnd == parent) return 0;
-    if (g_cef.initialized) artery_cef_shutdown();
+    if (InterlockedCompareExchange(&g_cef.initialized, 0, 0) && g_cef.parent_hwnd == parent) return 0;
+    if (InterlockedCompareExchange(&g_cef.initialized, 0, 0)) artery_cef_shutdown();
 
     WCHAR cef_dir[MAX_PATH], dll_path[MAX_PATH], sub_path[MAX_PATH], loc_path[MAX_PATH];
     if (!artery_cef_detect_dir(cef_dir, MAX_PATH)) {
@@ -212,12 +213,17 @@ int32_t artery_cef_init(uint64_t parent_hwnd_u64,
     g_cef.libcef_mod = mod;
     g_cef.fn = fn;
     g_cef.parent_hwnd = parent;
-    g_cef.shutting_down = 0u;
+    g_cef.mt_loop = 0u;
+    (void)artery_cef_host_init(parent);
+    InterlockedExchange(&g_cef.shutting_down, 0);
+    InterlockedExchange64(&g_cef.next_pump_ms, 0);
+    InterlockedExchange64(&g_cef.last_pump_ms, (LONGLONG)GetTickCount64());
     artery_cef_init_handlers();
 
     WCHAR *wuser = utf8_to_wide_alloc(user_data_utf8, user_data_len);
     cef_settings_t settings = {
         .size = sizeof(cef_settings_t), .no_sandbox = 1,
+        .external_message_pump = 1,
         .log_severity = LOGSEVERITY_DISABLE, .background_color = 0xFF0E0E10u,
         .browser_subprocess_path = cef_str_view_w(sub_path),
         .resources_dir_path = cef_str_view_w(cef_dir),
@@ -228,18 +234,15 @@ int32_t artery_cef_init(uint64_t parent_hwnd_u64,
     int ok = g_cef.fn.initialize(&main_args, &settings, artery_cef_get_app(), NULL);
     if (wuser) HeapFree(GetProcessHeap(), 0, wuser);
     if (!ok) {
-        FreeLibrary(mod); g_cef.libcef_mod = NULL;
+        artery_cef_host_destroy();
+        FreeLibrary(mod); g_cef.libcef_mod = NULL; g_cef.mt_loop = 0u;
         memset(&g_cef.fn, 0, sizeof(g_cef.fn)); g_cef.parent_hwnd = NULL;
         artery_cef_push_init_failed(-6, "cef_initialize");
         return -6;
     }
-    g_cef.initialized = 1u; g_cef.last_error = 0;
+    InterlockedExchange(&g_cef.initialized, 1); g_cef.last_error = 0;
     artery_cef_push_event(ARTERY_CEF_EVT_READY, 0u, NULL, 0u);
     return 0;
-}
-
-void artery_cef_pump(void) {
-    if (g_cef.initialized && g_cef.fn.do_message_loop_work) g_cef.fn.do_message_loop_work();
 }
 
 static void pump_shutdown_step(void) {
@@ -247,21 +250,29 @@ static void pump_shutdown_step(void) {
     for (int n = 0; n < 64 && PeekMessageW(&msg, NULL, 0u, 0u, PM_REMOVE); n++) {
         if (msg.message != WM_QUIT) { TranslateMessage(&msg); DispatchMessageW(&msg); }
     }
-    if (g_cef.fn.do_message_loop_work) g_cef.fn.do_message_loop_work();
+    artery_cef_drain_deferred_closes();
+    if (!g_cef.mt_loop && g_cef.fn.do_message_loop_work) g_cef.fn.do_message_loop_work();
     Sleep(5);
 }
 
 void artery_cef_shutdown(void) {
-    g_cef.shutting_down = 1u;
-    if (g_cef.initialized) {
+    InterlockedExchange(&g_cef.shutting_down, 1);
+    if (InterlockedCompareExchange(&g_cef.initialized, 0, 0)) {
         artery_cef_close_all_tabs();
         for (int i = 0; i < 300 && artery_cef_any_tab_alive(); i++) pump_shutdown_step();
-        for (int i = 0; i < 10; i++) pump_shutdown_step();
+        for (int i = 0; i < 5; i++) pump_shutdown_step();
         if (g_cef.fn.shutdown) g_cef.fn.shutdown();
     }
-    g_cef.initialized = 0u; g_cef.parent_hwnd = NULL;
+    InterlockedExchange(&g_cef.initialized, 0);
+    InterlockedExchange64(&g_cef.next_pump_ms, 0);
+    InterlockedExchange64(&g_cef.last_pump_ms, 0);
+    g_cef.mt_loop = 0u;
+    artery_cef_host_destroy();
+    g_cef.parent_hwnd = NULL;
+    AcquireSRWLockExclusive(&g_cef.tab_lock);
     g_cef.has_active = 0u; g_cef.active_slot = 0u;
     memset(g_cef.tabs, 0, sizeof(g_cef.tabs));
+    ReleaseSRWLockExclusive(&g_cef.tab_lock);
     // Keep libcef.dll mapped after cef_shutdown: Chromium registers process-lifetime hooks.
     g_cef.libcef_mod = NULL;
     memset(&g_cef.fn, 0, sizeof(g_cef.fn)); g_cef.last_error = 0;

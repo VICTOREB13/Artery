@@ -193,14 +193,15 @@ pub fn resolve_updates_dir(local_app_data: Option<str>) -> str {
     }
 }
 
-/// Computes physical client-pixel window size, chrome offsets, and WebView2 bounds.
-pub fn compute_physical_metrics(
+/// Computes physical client-pixel window size, chrome offsets, and framed viewport bounds.
+pub fn compute_physical_metrics_inset(
     win_w: f32,
     win_h: f32,
     scale: f32,
     top_bar_logical_h: f32,
     sidebar_logical_w: f32,
     has_error_banner: bool,
+    inset_logical: f32,
 ) -> PhysicalMetrics {
     let s = if scale > 0.0 { scale } else { 1.0 }
     let strip_h = if has_error_banner { artery.chrome_ui.ERROR_STRIP_H } else { 0.0 }
@@ -208,14 +209,34 @@ pub fn compute_physical_metrics(
     let ph = win_h * s
     let top_px = (top_bar_logical_h + strip_h) * s
     let sidebar_px = sidebar_logical_w * s
+    let inset_px = inset_logical * s
     let layout = artery.core.ChromeLayout { top_bar_h: top_px, sidebar_w: sidebar_px }
+    let base_rect = layout.viewport_for(pw, ph)
+    let inner_w = if base_rect.w > inset_px * 2.0 { base_rect.w - inset_px * 2.0 } else { 0.0 }
+    let inner_h = if base_rect.h > inset_px * 2.0 { base_rect.h - inset_px * 2.0 } else { 0.0 }
     PhysicalMetrics {
         win_w: pw,
         win_h: ph,
         top_bar_h: top_px,
         sidebar_w: sidebar_px,
-        rect: layout.viewport_for(pw, ph),
+        rect: artery.core.ViewportRect {
+            x: base_rect.x + inset_px
+            y: base_rect.y + inset_px
+            w: inner_w
+            h: inner_h
+        },
     }
+}
+
+priv fn compute_physical_metrics(
+    win_w: f32,
+    win_h: f32,
+    scale: f32,
+    top_bar_logical_h: f32,
+    sidebar_logical_w: f32,
+    has_error_banner: bool,
+) -> PhysicalMetrics {
+    compute_physical_metrics_inset(win_w, win_h, scale, top_bar_logical_h, sidebar_logical_w, has_error_banner, 0.0)
 }
 
 /// Returns true when two viewport rectangles match exactly.
