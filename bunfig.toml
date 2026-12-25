@@ -1,0 +1,6 @@
+[run]
+silent = true
+
+[test]
+pathIgnorePatterns = ["**/documentation/**", "**/_workspace/**"]
+onlyFailures = true

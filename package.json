@@ -1,0 +1,26 @@
+{
+  "name": "plantilla-base-agentes",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun .agents/scripts/run_bun_tool.ts test",
+    "test:audit": "bun .agents/skills/test-craft/scripts/audit_test_suite.ts",
+    "test:artifacts": "bun .agents/scripts/validate_existing_artifacts.ts",
+    "lint:contracts": "bun .agents/scripts/lint_contracts.ts",
+    "score:skills": "bun .agents/scripts/score_skills.ts",
+    "check": "bun check --no-script -p .agents/tsconfig.json",
+    "lint": "bun .agents/scripts/run_bun_tool.ts lint",
+    "fmt": "bun .agents/scripts/run_bun_tool.ts fmt",
+    "fmt:check": "bun .agents/scripts/run_bun_tool.ts fmt:check",
+    "validate": "bun run lint:contracts && bun run test:artifacts && bun run score:skills && bun run test:audit",
+    "check:all": "bun run check && bun run lint && bun run fmt:check && bun run validate && bun run test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0"
+  },
+  "dependencies": {
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
+  }
+}

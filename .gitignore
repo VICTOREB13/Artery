@@ -1,0 +1,70 @@
+# ==========================================
+# Ephemeral Multi-Agent Workspace (Harness VE-CORE)
+# ==========================================
+# Sandbox para intercambio de memoria entre subagentes, contadores y friction logs
+**/_workspace/*
+!**/_workspace/.gitkeep
+.agents/
+# ==========================================
+# Dependencies
+# ==========================================
+node_modules/
+
+# ==========================================
+# Secrets & Local Environment
+# ==========================================
+.env*
+!.env.example
+
+# ==========================================
+# Local Databases (SQLite WAL)
+# ==========================================
+*.db
+*.db-wal
+*.db-shm
+
+# ==========================================
+# Bun / Next / Vite / Test Outputs
+# ==========================================
+dist/
+.next/
+out/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# ==========================================
+# Go
+# ==========================================
+bin/
+vendor/
+
+# ==========================================
+# Rust
+# ==========================================
+target/
+
+# ==========================================
+# Flutter / Dart
+# ==========================================
+.dart_tool/
+build/
+
+# ==========================================
+# Blood / Artery Native Build Artifacts
+# ==========================================
+.blood/
+*.pdb
+*.exe
+*.dll
+Allo-*.zip
+packages/adapters/webview2_win/vendor/
+
+# ==========================================
+# OS & Editor Artifacts
+# ==========================================
+.DS_Store
+Thumbs.db
+*.tmp
+*.log
