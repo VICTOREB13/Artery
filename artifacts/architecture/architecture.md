@@ -48,6 +48,20 @@ flowchart TB
 - **ADR-03 (Reserva para pestañas laterales estilo Zen):** `ChromeLayout` incluye `sidebar_w: f32` (inicialmente `0.0`) para incorporar pestañas verticales en fases posteriores sin romper `viewport_for` ni los adaptadores.
 - **ADR-04 (Living Docs orgánicos y deltas en GitHub):** `artifacts/` conserva únicamente documentación viva; tareas, PRs, Walk en vivo y releases se gestionan en GitHub.
 - **ADR-05 (Política dinámica de versiones):** Los SDKs externos (WebView2, LLVM, Blood) se verifican siempre contra la última versión estable vigente antes de instalarlos o actualizarlos.
+- **ADR-06 (Motor de base de datos local embebido — `pkg/sql` + `pkg/bsqlite` WAL):** La persistencia local de v0.3.0 se implementa sobre `pkg/sql` y `pkg/bsqlite` (SQLite 3 + modo WAL) en Blood puro. Esta elección se impone frente a dos alternativas evaluadas:
+  - **PostgreSQL / `pgrust`:** exige demonio/servidor externo, empaquetado pesado y sobrecarga operativa innecesaria para un navegador de escritorio local-first.
+  - **Turso / libSQL:** atractivo para sincronización edge y réplicas remotas, pero añade dependencias nativas/remotas externas que no se necesitan para el arranque local.
+  - **`pkg/sql` + `pkg/bsqlite` (elegido):** 100% Blood puro, SQLite 3 + WAL, cero demonio de servidor y capacidad de leer directamente el archivo `History` de Chrome/Edge durante la importación local.
+  - **Portabilidad hexagonal:** el dominio solo conoce los puertos `HistoryStore`, `BookmarkStore` y `WorkspaceStore`, mientras que el adaptador habla contra la abstracción `sql.Db`. Migrar o sumar sincronización con un futuro adaptador `sql.pg` o Turso/libSQL no altera ni los slices ni la UI.
+- **ADR-07 (Invariante Z-order de overlays GPU y pool multi-controlador WebView2):** La superficie web hija (HWND Win32) nunca se renderiza por encima de un overlay nativo dibujado por `pkg/ui`. El adaptador respeta el invariante `mode is .Web && overlay is .None` para mostrar WebView2; al abrir cualquier overlay GPU (Command Palette, historial, marcadores, ajustes o importador), el contenedor web se oculta y la UI GPU ocupa todo el viewport. Además, el pool multi-controlador mantiene hasta **16 controladores de pestaña** compartiendo una única `ICoreWebView2Environment`, reduciendo memoria y tiempo de arranque al cambiar de pestaña.
+
+## Hoja de Ruta v0.4.0
+
+- **Split View:** división simultánea de dos pestañas activas dentro del viewport administrado por el pool WebView2.
+- **Bloqueo básico de rastreadores:** filtrado de peticiones con `AddWebResourceRequestedFilter` en el adaptador WebView2.
+- **PiP, Focus Reader y Descargas:** soporte de imagen en imagen, modo de lectura sin distracciones y gestión de descargas vía evento `DownloadStarting`.
+- **Cuenta Google y sincronización Drive:** inicio de sesión OAuth 2.0 + OIDC + PKCE con loopback en el navegador del sistema y sincronización opcional en Drive (`appDataFolder` / `drive.file`) usando WinHTTP/Schannel, almacenamiento de credenciales con DPAPI y cifrado local AES-256-GCM (CNG).
+- **Evaluación de persistencia y auth:** evaluar adaptadores remotos Turso/libSQL sobre `sql.Db` y compatibilidad/reuso con `baronunread/blood-oath`.
 
 ## Referencias
 

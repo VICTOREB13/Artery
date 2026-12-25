@@ -16,6 +16,14 @@ pub struct ChromeLayout {
     pub sidebar_w: f32 = 0.0
 }
 
+/// Identifiers for the three Artery visual themes.
+@derive(Copy, Eq, Show)
+pub enum ThemeId {
+    EditorialDark
+    EditorialLight
+    HemoNight
+}
+
 priv fn clamp_nonneg(v: f32) -> f32 {
     if v > 0.0 { v } else { 0.0 }
 }
@@ -46,6 +54,7 @@ pub enum EngineEvent {
     LoadStarted
     LoadFinished { ok: bool }
     HistoryChanged { can_back: bool, can_forward: bool }
+    Accelerator { key: u32, mods: u32 }
 }
 
 /// Hexagonal port for the Chromium engine adapter.
@@ -57,6 +66,9 @@ pub service WebEngine {
     fn set_bounds(rect: ViewportRect) -> ()
     fn set_visible(visible: bool) -> ()
     fn poll_events() -> Vec<EngineEvent>
+    fn create_tab(tab_id: u64) -> ()
+    fn select_tab(tab_id: u64) -> ()
+    fn close_tab(tab_id: u64) -> ()
 }
 
 /// Hexagonal port for browser chrome state rendering.

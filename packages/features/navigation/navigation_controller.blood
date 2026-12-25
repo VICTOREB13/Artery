@@ -70,6 +70,7 @@ priv fn apply_engine_event(mut state: NavState, move event: artery.core.EngineEv
             state.can_back = can_back
             state.can_forward = can_forward
         }
+        .Accelerator { .. } => ()
     }
 }
 
