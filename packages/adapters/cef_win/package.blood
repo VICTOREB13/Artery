@@ -1,0 +1,27 @@
+Package {
+    name: "artery.cef_win"
+    caps: []
+    deps: [
+        Dep { name: "artery.core", source: .Path { path: "../../core" } }
+    ]
+    ffi: Ffi {
+        symbols: ["artery_cef_*"]
+        windows: Link {
+            c_sources: [
+                "c/artery_cef_sys.c",
+                "c/artery_cef_blocklist.c",
+                "c/artery_cef_handlers.c",
+                "c/artery_cef_tabs.c",
+            ]
+            include_dirs: ["c"]
+            c_flags: [
+                "-std=c23",
+                "-DWIN32_LEAN_AND_MEAN",
+                "-DNOMINMAX",
+                "-DUNICODE",
+                "-D_UNICODE",
+            ]
+            libs: ["kernel32", "user32", "ole32"]
+        }
+    }
+}

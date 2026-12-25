@@ -1,0 +1,180 @@
+namespace artery.cef_win
+
+const EVT_URL_CHANGED: u32 = 1
+const EVT_TITLE_CHANGED: u32 = 2
+const EVT_LOAD_STARTED: u32 = 3
+const EVT_LOAD_FINISHED: u32 = 4
+const EVT_HISTORY_CHANGED: u32 = 5
+const EVT_ACCELERATOR: u32 = 8
+
+const POLL_MAX_EVENTS: u64 = 64
+const POLL_TEXT_CAP: u64 = 4096
+
+/// Raw C23 CEF adapter ABI implemented in `c/artery_cef*.c` (dynamic libcef.dll load).
+pub extern service ArteryCefRaw {
+    fn available() -> u32 = "artery_cef_available"
+    fn init(parent_hwnd: u64, user_data_utf8: [u8]) -> i32 = "artery_cef_init"
+    fn pump() -> () = "artery_cef_pump"
+    fn shutdown() -> () = "artery_cef_shutdown"
+    fn set_eco_profile(eco: u32) -> () = "artery_cef_set_eco_profile"
+    fn trim_memory() -> () = "artery_cef_trim_memory"
+    fn poll_event(
+        @ptr mut kind_out: [u32],
+        @ptr mut flag_out: [u32],
+        mut text_buf: [u8],
+        @ptr mut text_len_out: [u64],
+    ) -> u32 = "artery_cef_poll_event"
+    fn navigate(url_utf8: [u8]) -> i32 = "artery_cef_navigate"
+    fn go_back() -> () = "artery_cef_go_back"
+    fn go_forward() -> () = "artery_cef_go_forward"
+    fn reload() -> () = "artery_cef_reload"
+    fn set_bounds(x: i32, y: i32, w: i32, h: i32) -> () = "artery_cef_set_bounds"
+    fn set_visible(visible: u32) -> () = "artery_cef_set_visible"
+    fn create_tab(tab_id: u64) -> () = "artery_cef_create_tab"
+    fn select_tab(tab_id: u64) -> () = "artery_cef_select_tab"
+    fn close_tab(tab_id: u64) -> () = "artery_cef_close_tab"
+    fn suspend_tab(tab_id: u64) -> () = "artery_cef_suspend_tab"
+    fn resume_tab(tab_id: u64) -> () = "artery_cef_resume_tab"
+    fn discard_tab(tab_id: u64) -> () = "artery_cef_discard_tab"
+    fn set_tracker_blocking(enabled: u32) -> () = "artery_cef_set_tracker_blocking"
+    fn load_blocklist(hosts_nl: [u8]) -> u32 = "artery_cef_load_blocklist"
+    fn set_allowlisted_host(host_utf8: [u8], allow: u32) -> () = "artery_cef_set_allowlisted_host"
+    fn blocked_count() -> u64 = "artery_cef_blocked_count"
+    fn last_error() -> i32 = "artery_cef_last_error"
+}
+
+/// Decodes a single raw adapter event into the domain `EngineEvent`.
+pub fn decode_engine_event(kind: u32, flag: u32, text: [u8]) -> Option<artery.core.EngineEvent> {
+    match kind {
+        EVT_URL_CHANGED => .Some(.UrlChanged { url: std.text.from_utf8_lossy(text) }),
+        EVT_TITLE_CHANGED => .Some(.TitleChanged { title: std.text.from_utf8_lossy(text) }),
+        EVT_LOAD_STARTED => .Some(.LoadStarted),
+        EVT_LOAD_FINISHED => .Some(.LoadFinished { ok: flag != 0 }),
+        EVT_HISTORY_CHANGED => .Some(.HistoryChanged {
+            can_back: (flag & 1) != 0,
+            can_forward: (flag & 2) != 0,
+        }),
+        EVT_ACCELERATOR => .Some(.Accelerator {
+            key: flag & 0xFFFFu32,
+            mods: (flag >> 16u32) & 0xFFFFu32,
+        }),
+        _ => .None,
+    }
+}
+
+priv fn clamp_bound_i32(v: f32) -> i32 {
+    if v > 0.0 { v.to_i32_sat() } else { 0 }
+}
+
+priv fn nav_fail_reason(code: i32, err: i32) -> str {
+    match code {
+        -1 => "empty URL",
+        -2 => "URL encoding or size error",
+        -3 => "CEF engine not ready (err=$err)",
+        _ => "CEF navigation error code=$code err=$err",
+    }
+}
+
+/// Returns true when a staged CEF runtime (`libcef.dll` + `artery_cef_sub.exe`) is found.
+pub fn is_available() -> bool needs { ArteryCefRaw } {
+    ArteryCefRaw.available() != 0u32
+}
+
+/// Initializes the CEF browser process attached to `parent_hwnd`.
+pub fn init_engine(parent_hwnd: u64, user_data_dir: str) -> i32 needs { ArteryCefRaw } {
+    ArteryCefRaw.init(parent_hwnd, user_data_dir)
+}
+
+/// Runs a single non-blocking iteration of the CEF message loop.
+pub fn pump() -> () needs { ArteryCefRaw } {
+    ArteryCefRaw.pump()
+}
+
+/// Closes all tabs, shuts down CEF cleanly, and unloads `libcef.dll`.
+pub fn shutdown_engine() -> () needs { ArteryCefRaw } {
+    ArteryCefRaw.shutdown()
+}
+
+/// Configures Chromium command-line memory profile (true = Eco, false = Balanced).
+pub fn set_eco_profile(eco: bool) -> () needs { ArteryCefRaw } {
+    ArteryCefRaw.set_eco_profile(if eco { 1u32 } else { 0u32 })
+}
+
+/// Returns the last numeric error code reported by the CEF adapter.
+pub fn last_error() -> i32 needs { ArteryCefRaw } {
+    ArteryCefRaw.last_error()
+}
+
+/// Production `WebEngine` layer backed by Spotify CEF Minimal (`libcef.dll`).
+pub layer WebEngine.Cef: artery.core.WebEngine needs { ArteryCefRaw } {
+    fn navigate(url: str) -> () fails { artery.core.NavError } {
+        if url.is_empty() {
+            fail .EmptyInput
+        }
+        let code = ArteryCefRaw.navigate(url)
+        if code != 0 {
+            let err = ArteryCefRaw.last_error()
+            fail .NavigationFailed { reason: nav_fail_reason(code, err) }
+        }
+    }
+
+    fn go_back() -> () { ArteryCefRaw.go_back() }
+    fn go_forward() -> () { ArteryCefRaw.go_forward() }
+    fn reload() -> () { ArteryCefRaw.reload() }
+
+    fn set_bounds(rect: artery.core.ViewportRect) -> () {
+        ArteryCefRaw.set_bounds(
+            clamp_bound_i32(rect.x),
+            clamp_bound_i32(rect.y),
+            clamp_bound_i32(rect.w),
+            clamp_bound_i32(rect.h),
+        )
+    }
+
+    fn set_visible(visible: bool) -> () {
+        ArteryCefRaw.set_visible(if visible { 1u32 } else { 0u32 })
+    }
+
+    fn poll_events() -> Vec<artery.core.EngineEvent> {
+        let events: Vec<artery.core.EngineEvent> = []
+        let kind_out: [u32; 1] = [0]
+        let flag_out: [u32; 1] = [0]
+        let text_len_out: [u64; 1] = [0]
+        let text_buf: Vec<u8> = Vec.filled<u8>(POLL_TEXT_CAP, 0)
+        for _ in 0..POLL_MAX_EVENTS {
+            let has = ArteryCefRaw.poll_event(
+                mut kind_out,
+                mut flag_out,
+                mut text_buf.items.slice_mut(0, POLL_TEXT_CAP),
+                mut text_len_out,
+            )
+            if has == 0 {
+                break
+            }
+            let raw_len = text_len_out[0]
+            let n = if raw_len <= POLL_TEXT_CAP { raw_len } else { POLL_TEXT_CAP }
+            let decoded = decode_engine_event(kind_out[0], flag_out[0], text_buf.view_of()[0..n])
+            if decoded is .Some(evt) {
+                events.push(move evt)
+            }
+        }
+        events
+    }
+
+    fn create_tab(tab_id: u64) -> () { ArteryCefRaw.create_tab(tab_id) }
+    fn select_tab(tab_id: u64) -> () { ArteryCefRaw.select_tab(tab_id) }
+    fn close_tab(tab_id: u64) -> () { ArteryCefRaw.close_tab(tab_id) }
+    fn suspend_tab(tab_id: u64) -> () { ArteryCefRaw.suspend_tab(tab_id) }
+    fn resume_tab(tab_id: u64) -> () { ArteryCefRaw.resume_tab(tab_id) }
+    fn discard_tab(tab_id: u64) -> () { ArteryCefRaw.discard_tab(tab_id) }
+    fn trim_memory() -> () { ArteryCefRaw.trim_memory() }
+    fn set_tracker_blocking(enabled: bool) -> () {
+        ArteryCefRaw.set_tracker_blocking(if enabled { 1u32 } else { 0u32 })
+    }
+    fn load_blocklist(hosts_nl: str) -> u32 { ArteryCefRaw.load_blocklist(hosts_nl) }
+    fn set_allowlisted_host(host: str, allow: bool) -> () {
+        ArteryCefRaw.set_allowlisted_host(host, if allow { 1u32 } else { 0u32 })
+    }
+    fn blocked_requests_count() -> u64 { ArteryCefRaw.blocked_count() }
+    fn runtime_mode() -> artery.core.RuntimeMode { .CefMinimal }
+}
