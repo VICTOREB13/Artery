@@ -1,0 +1,264 @@
+namespace artery.tabs
+
+/// Computes the chrome layout from sidebar and compact toolbar state.
+pub fn current_layout(state: TabsState, is_web_mode: bool) -> artery.core.ChromeLayout {
+    let sidebar_w = if state.sidebar_open { SIDEBAR_W_OPEN } else { 0.0 }
+    let hide_bar = state.compact_mode && is_web_mode && !state.toolbar_revealed
+    let top_bar_h = if hide_bar { TOP_BAR_H_COMPACT } else { TOP_BAR_H_FULL }
+    artery.core.ChromeLayout { top_bar_h, sidebar_w }
+}
+
+/// Returns the active tab if present in state.
+pub fn active_tab(state: TabsState) -> Option<TabItem> {
+    for tab in state.tabs {
+        if tab.id == state.active_tab_id { return .Some(tab.clone()) }
+    }
+    .None
+}
+
+/// Returns tabs in the active workspace with pinned tabs first.
+pub fn active_workspace_tabs(state: TabsState) -> Vec<TabItem> {
+    let out: Vec<TabItem> = []
+    for tab in state.tabs {
+        if tab.workspace_id == state.active_workspace_id && tab.pinned {
+            out.push(tab.clone())
+        }
+    }
+    for tab in state.tabs {
+        if tab.workspace_id == state.active_workspace_id && !tab.pinned {
+            out.push(tab.clone())
+        }
+    }
+    out
+}
+
+priv fn find_tab_workspace(state: TabsState, tab_id: u64) -> Option<u64> {
+    for tab in state.tabs {
+        if tab.id == tab_id { return .Some(tab.workspace_id) }
+    }
+    .None
+}
+
+priv fn count_workspace_tabs(state: TabsState, workspace_id: u64) -> u64 {
+    let count: u64 = 0
+    for tab in state.tabs {
+        if tab.workspace_id == workspace_id { count += 1 }
+    }
+    count
+}
+
+priv fn first_tab_in_workspace(state: TabsState, workspace_id: u64) -> Option<u64> {
+    for tab in state.tabs {
+        if tab.workspace_id == workspace_id { return .Some(tab.id) }
+    }
+    .None
+}
+
+priv fn set_workspace_active_tab(mut state: TabsState, workspace_id: u64, tab_id: u64) {
+    for ws in mut state.workspaces {
+        if ws.id == workspace_id {
+            ws.active_tab_id = tab_id
+            return
+        }
+    }
+}
+
+priv fn select_workspace_by_id(mut state: TabsState, workspace_id: u64) needs { artery.core.WebEngine } {
+    for ws in state.workspaces {
+        if ws.id == workspace_id {
+            let next_tab = ws.active_tab_id
+            state.active_workspace_id = workspace_id
+            state.active_tab_id = next_tab
+            artery.core.WebEngine.select_tab(next_tab)
+            return
+        }
+    }
+}
+
+priv fn handle_new_tab(mut state: TabsState, move url: str, move title: str) needs { artery.core.WebEngine } {
+    let id = state.next_tab_id
+    state.next_tab_id += 1
+    let ws_id = state.active_workspace_id
+    let final_title = if title.is_empty() && url.is_empty() { START_PAGE_TITLE } else { title }
+    state.tabs.push(TabItem { id, workspace_id: ws_id, url, title: final_title, pinned: false })
+    set_workspace_active_tab(mut state, ws_id, id)
+    state.active_tab_id = id
+    artery.core.WebEngine.create_tab(id)
+    artery.core.WebEngine.select_tab(id)
+}
+
+priv fn handle_close_tab(mut state: TabsState, tab_id: u64) needs { artery.core.WebEngine } {
+    let .Some(ws_id) = find_tab_workspace(state, tab_id) else { return }
+    if count_workspace_tabs(state, ws_id) <= 1 {
+        for tab in mut state.tabs {
+            if tab.id == tab_id {
+                tab.url = ""
+                tab.title = START_PAGE_TITLE
+                tab.pinned = false
+                return
+            }
+        }
+        return
+    }
+    let remaining: Vec<TabItem> = []
+    for tab in move std.mem.take(mut state.tabs) {
+        if tab.id != tab_id { remaining.push(tab) }
+    }
+    state.tabs = remaining
+    artery.core.WebEngine.close_tab(tab_id)
+    let .Some(fallback_id) = first_tab_in_workspace(state, ws_id) else { return }
+    let need_ws_update = false
+    for ws in state.workspaces {
+        if ws.id == ws_id && ws.active_tab_id == tab_id { need_ws_update = true }
+    }
+    if need_ws_update {
+        set_workspace_active_tab(mut state, ws_id, fallback_id)
+    }
+    if state.active_workspace_id == ws_id && state.active_tab_id == tab_id {
+        state.active_tab_id = fallback_id
+        artery.core.WebEngine.select_tab(fallback_id)
+    }
+}
+
+priv fn handle_create_workspace(mut state: TabsState, move name: str) needs { artery.core.WebEngine } {
+    let trimmed = name.trim()
+    if trimmed.is_empty() { return }
+    let ws_id = state.next_workspace_id
+    state.next_workspace_id += 1
+    let tab_id = state.next_tab_id
+    state.next_tab_id += 1
+    state.workspaces.push(WorkspaceItem { id: ws_id, name: trimmed, active_tab_id: tab_id })
+    state.tabs.push(TabItem { id: tab_id, workspace_id: ws_id, url: "", title: START_PAGE_TITLE, pinned: false })
+    state.active_workspace_id = ws_id
+    state.active_tab_id = tab_id
+    artery.core.WebEngine.create_tab(tab_id)
+    artery.core.WebEngine.select_tab(tab_id)
+}
+
+/// Applies one Zen tabs or workspace message to `state`.
+pub fn handle_msg(mut state: TabsState, move msg: TabsMsg) -> () needs { artery.core.WebEngine } {
+    match move msg {
+        .NewTab { url, title } => handle_new_tab(mut state, move url, move title)
+        .CloseTab { tab_id } => handle_close_tab(mut state, tab_id)
+        .SelectTab { tab_id } => {
+            let .Some(ws_id) = find_tab_workspace(state, tab_id) else { return }
+            state.active_workspace_id = ws_id
+            state.active_tab_id = tab_id
+            set_workspace_active_tab(mut state, ws_id, tab_id)
+            artery.core.WebEngine.select_tab(tab_id)
+        }
+        .TogglePin { tab_id } => {
+            for tab in mut state.tabs {
+                if tab.id == tab_id {
+                    tab.pinned = !tab.pinned
+                    return
+                }
+            }
+        }
+        .UpdateTabMeta { tab_id, url, title } => {
+            for tab in mut state.tabs {
+                if tab.id == tab_id {
+                    tab.url = url
+                    tab.title = title
+                    return
+                }
+            }
+        }
+        .CreateWorkspace { name } => handle_create_workspace(mut state, move name)
+        .SelectWorkspace { workspace_id } => select_workspace_by_id(mut state, workspace_id)
+        .NextWorkspace => {
+            let len = state.workspaces.len()
+            if len == 0 { return }
+            let next_idx: u64 = 0
+            for i in 0..len {
+                if state.workspaces[i].id == state.active_workspace_id {
+                    next_idx = (i + 1) % len
+                }
+            }
+            let target_ws_id = state.workspaces[next_idx].id
+            select_workspace_by_id(mut state, target_ws_id)
+        }
+        .ToggleSidebar => { state.sidebar_open = !state.sidebar_open }
+        .ToggleCompact => {
+            state.compact_mode = !state.compact_mode
+            if !state.compact_mode { state.toolbar_revealed = false }
+        }
+        .SetToolbarRevealed { revealed } => { state.toolbar_revealed = revealed }
+    }
+}
+
+/// Converts runtime state into persistence records for `WorkspaceStore`.
+pub fn to_records(state: TabsState) -> (Vec<artery.core.WorkspaceRecord>, Vec<artery.core.TabRecord>) {
+    let ws_records: Vec<artery.core.WorkspaceRecord> = []
+    for ws in state.workspaces {
+        ws_records.push(artery.core.WorkspaceRecord {
+            id: ws.id,
+            name: ws.name.clone(),
+            active_tab_id: ws.active_tab_id,
+        })
+    }
+    let tab_records: Vec<artery.core.TabRecord> = []
+    for tab in state.tabs {
+        tab_records.push(artery.core.TabRecord {
+            id: tab.id,
+            workspace_id: tab.workspace_id,
+            url: tab.url.clone(),
+            title: tab.title.clone(),
+            pinned: tab.pinned,
+        })
+    }
+    (ws_records, tab_records)
+}
+
+/// Rebuilds runtime state from persistence records, falling back to defaults when empty.
+pub fn from_records(workspaces: Vec<artery.core.WorkspaceRecord>, tabs: Vec<artery.core.TabRecord>) -> TabsState {
+    if workspaces.is_empty() { return TabsState.new() }
+    let items_ws: Vec<WorkspaceItem> = []
+    let max_ws_id: u64 = 0
+    for ws in workspaces {
+        if ws.id > max_ws_id { max_ws_id = ws.id }
+        items_ws.push(WorkspaceItem { id: ws.id, name: ws.name.clone(), active_tab_id: ws.active_tab_id })
+    }
+    let items_tabs: Vec<TabItem> = []
+    let max_tab_id: u64 = 0
+    for tab in tabs {
+        if tab.id > max_tab_id { max_tab_id = tab.id }
+        items_tabs.push(TabItem {
+            id: tab.id,
+            workspace_id: tab.workspace_id,
+            url: tab.url.clone(),
+            title: tab.title.clone(),
+            pinned: tab.pinned,
+        })
+    }
+    let next_tab_id = max_tab_id + 1
+    let state = TabsState {
+        workspaces: items_ws,
+        tabs: items_tabs,
+        active_workspace_id: 0,
+        active_tab_id: 0,
+        next_tab_id,
+        next_workspace_id: max_ws_id + 1,
+    }
+    for i in 0..state.workspaces.len() {
+        let ws_id = state.workspaces[i].id
+        let wanted = state.workspaces[i].active_tab_id
+        let has_wanted = false
+        for tab in state.tabs {
+            if tab.workspace_id == ws_id && tab.id == wanted { has_wanted = true }
+        }
+        if !has_wanted {
+            if first_tab_in_workspace(state, ws_id) is .Some(tid) {
+                state.workspaces[i].active_tab_id = tid
+            } else {
+                let tid = state.next_tab_id
+                state.next_tab_id += 1
+                state.tabs.push(TabItem { id: tid, workspace_id: ws_id, url: "", title: START_PAGE_TITLE, pinned: false })
+                state.workspaces[i].active_tab_id = tid
+            }
+        }
+    }
+    state.active_workspace_id = state.workspaces[0].id
+    state.active_tab_id = state.workspaces[0].active_tab_id
+    state
+}

@@ -1,0 +1,154 @@
+namespace artery.tabs
+
+priv struct FakeEngineState {
+    created: Vec<u64> = []
+    selected: Vec<u64> = []
+    closed: Vec<u64> = []
+}
+
+priv layer WebEngine.Memory(eng: view Shared<Mutex<FakeEngineState>>): artery.core.WebEngine {
+    fn navigate(_url: str) -> () fails { artery.core.NavError } { () }
+    fn go_back() -> () { () }
+    fn go_forward() -> () { () }
+    fn reload() -> () { () }
+    fn set_bounds(_rect: artery.core.ViewportRect) -> () { () }
+    fn set_visible(_visible: bool) -> () { () }
+    fn poll_events() -> Vec<artery.core.EngineEvent> { [] }
+    fn create_tab(tab_id: u64) -> () { eng.with_mutex { e => e.created.push(tab_id) } }
+    fn select_tab(tab_id: u64) -> () { eng.with_mutex { e => e.selected.push(tab_id) } }
+    fn close_tab(tab_id: u64) -> () { eng.with_mutex { e => e.closed.push(tab_id) } }
+}
+
+// Boundary / Contract
+
+test "TabsState.new seeds Personal and Trabajo workspaces with StartPage tabs" {
+    let state = TabsState.new()
+    assert state.workspaces.len() == 2
+    assert state.workspaces[0] == WorkspaceItem { id: 1, name: "Personal", active_tab_id: 1 }
+    assert state.workspaces[1] == WorkspaceItem { id: 2, name: "Trabajo", active_tab_id: 2 }
+    assert state.tabs.len() == 2
+    assert state.active_workspace_id == 1 && state.active_tab_id == 1
+    assert state.sidebar_open && !state.compact_mode && !state.toolbar_revealed
+    let layout = current_layout(state, false)
+    assert layout.sidebar_w == SIDEBAR_W_OPEN && layout.top_bar_h == TOP_BAR_H_FULL
+}
+
+test "current_layout handles sidebar toggle and compact toolbar rules" {
+    let eng = Shared.new_mutex(FakeEngineState {})
+    defer Shared.release_mutex(move eng)
+    let state = TabsState.new()
+    provide { WebEngine.Memory(eng) } {
+        handle_msg(mut state, .ToggleSidebar)
+        let l1 = current_layout(state, true)
+        assert l1.sidebar_w == 0.0 && l1.top_bar_h == TOP_BAR_H_FULL
+
+        handle_msg(mut state, .ToggleCompact)
+        let l_web_hidden = current_layout(state, true)
+        assert l_web_hidden.top_bar_h == TOP_BAR_H_COMPACT
+        let l_start_page = current_layout(state, false)
+        assert l_start_page.top_bar_h == TOP_BAR_H_FULL
+
+        handle_msg(mut state, .SetToolbarRevealed { revealed: true })
+        let l_web_revealed = current_layout(state, true)
+        assert l_web_revealed.top_bar_h == TOP_BAR_H_FULL
+
+        handle_msg(mut state, .ToggleCompact)
+        assert !state.compact_mode && !state.toolbar_revealed
+    }
+}
+
+// Business Happy Path
+
+test "NewTab, SelectTab, UpdateTabMeta and TogglePin order pinned tabs first" {
+    let eng = Shared.new_mutex(FakeEngineState {})
+    defer Shared.release_mutex(move eng)
+    let state = TabsState.new()
+    provide { WebEngine.Memory(eng) } {
+        handle_msg(mut state, .NewTab { url: "https://a.example", title: "A" })
+        handle_msg(mut state, .NewTab { url: "https://b.example", title: "B" })
+        handle_msg(mut state, .TogglePin { tab_id: 4 })
+        handle_msg(mut state, .UpdateTabMeta { tab_id: 3, url: "https://a2.example", title: "A2" })
+        handle_msg(mut state, .SelectTab { tab_id: 3 })
+    }
+    assert state.active_tab_id == 3
+    let ordered = active_workspace_tabs(state)
+    assert ordered.len() == 3
+    assert ordered[0].id == 4 && ordered[0].pinned
+    assert ordered[1].id == 1 && !ordered[1].pinned
+    assert ordered[2].id == 3 && ordered[2].title == "A2" && ordered[2].url == "https://a2.example"
+    let .Some(cur) = active_tab(state) else { assert false; return }
+    assert cur.id == 3
+    eng.with_mutex { e =>
+        assert e.created == [3, 4]
+        assert e.selected == [3, 4, 3]
+    }
+}
+
+test "CreateWorkspace, SelectWorkspace and NextWorkspace switch and wrap" {
+    let eng = Shared.new_mutex(FakeEngineState {})
+    defer Shared.release_mutex(move eng)
+    let state = TabsState.new()
+    provide { WebEngine.Memory(eng) } {
+        handle_msg(mut state, .CreateWorkspace { name: "   " })
+        assert state.workspaces.len() == 2
+        handle_msg(mut state, .CreateWorkspace { name: "  Diseño  " })
+        assert state.workspaces.len() == 3
+        assert state.workspaces[2].name == "Diseño"
+        assert state.active_workspace_id == 3 && state.active_tab_id == 3
+        handle_msg(mut state, .NextWorkspace)
+        assert state.active_workspace_id == 1 && state.active_tab_id == 1
+        handle_msg(mut state, .NextWorkspace)
+        assert state.active_workspace_id == 2 && state.active_tab_id == 2
+        handle_msg(mut state, .SelectWorkspace { workspace_id: 3 })
+        assert state.active_workspace_id == 3 && state.active_tab_id == 3
+    }
+    eng.with_mutex { e =>
+        assert e.created == [3]
+        assert e.selected == [3, 1, 2, 3]
+    }
+}
+
+// Domain Invariants / Edge Cases
+
+test "CloseTab switches focus and resets last tab in workspace to StartPage" {
+    let eng = Shared.new_mutex(FakeEngineState {})
+    defer Shared.release_mutex(move eng)
+    let state = TabsState.new()
+    provide { WebEngine.Memory(eng) } {
+        handle_msg(mut state, .NewTab { url: "https://blood-lang.org", title: "Blood" })
+        handle_msg(mut state, .CloseTab { tab_id: 3 })
+        assert state.active_tab_id == 1
+        assert active_workspace_tabs(state).len() == 1
+
+        handle_msg(mut state, .UpdateTabMeta { tab_id: 1, url: "https://example.com", title: "Example" })
+        handle_msg(mut state, .TogglePin { tab_id: 1 })
+        handle_msg(mut state, .CloseTab { tab_id: 1 })
+    }
+    let ws1_tabs = active_workspace_tabs(state)
+    assert ws1_tabs.len() == 1
+    assert ws1_tabs[0] == TabItem { id: 1, workspace_id: 1, url: "", title: START_PAGE_TITLE, pinned: false }
+    eng.with_mutex { e =>
+        assert e.closed == [3]
+        assert e.selected == [3, 1]
+    }
+}
+
+test "to_records and from_records roundtrip preserves workspaces and tabs" {
+    let eng = Shared.new_mutex(FakeEngineState {})
+    defer Shared.release_mutex(move eng)
+    let state = TabsState.new()
+    provide { WebEngine.Memory(eng) } {
+        handle_msg(mut state, .NewTab { url: "https://blood-lang.org", title: "Blood" })
+        handle_msg(mut state, .TogglePin { tab_id: 3 })
+        handle_msg(mut state, .CreateWorkspace { name: "Lectura" })
+    }
+    let pair = to_records(state)
+    let rebuilt = from_records(pair.0, pair.1)
+    assert rebuilt.workspaces == state.workspaces
+    assert rebuilt.tabs == state.tabs
+    assert rebuilt.next_workspace_id == 4 && rebuilt.next_tab_id == 5
+    assert rebuilt.active_workspace_id == 1 && rebuilt.active_tab_id == 3
+
+    let fallback = from_records([], [])
+    assert fallback.workspaces.len() == 2 && fallback.tabs.len() == 2
+}
