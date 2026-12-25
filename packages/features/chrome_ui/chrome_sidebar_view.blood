@@ -1,0 +1,224 @@
+namespace artery.chrome_ui
+
+priv fn sidebar_section_label(label: str, key: str, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
+    let style = v.style(ui.Style {
+        color: .Some(theme.ink_faint)
+        font: font_medium(11.0)
+    })
+    v.text(key, label, style)
+}
+
+priv fn draw_workspace_row(
+    tabs: artery.tabs.TabsState,
+    theme: ArteryTheme,
+    mut v: ui.View<ChromeAction>,
+) {
+    v.col("workspaces_box", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+        sidebar_section_label("ESPACIOS", "ws_heading", theme, mut v)
+        v.row("ws_list", ui.Box { w: .Fill, h: .Hug, gap: 6.0, align: .Center }) { mut v =>
+            for ws in tabs.workspaces {
+                let is_active = ws.id == tabs.active_workspace_id
+                let pill_style = v.style(ui.Style {
+                    bg: .Some(if is_active { theme.surface_selected } else { theme.surface_raised })
+                    hover_bg: .Some(theme.surface_overlay)
+                    pressed_bg: .Some(theme.surface_selected)
+                    border: .Some(if is_active { theme.accent_pulse } else { theme.border_hairline })
+                    border_w: HAIRLINE_H
+                    radius: CONTROL_RADIUS
+                    corners: .Rounded
+                    pad: ui.Insets.xy(10.0, 5.0)
+                    color: .Some(if is_active { theme.ink_text } else { theme.ink_quiet })
+                    font: font_medium(12.0)
+                    text_trim: .Cap
+                })
+                let ws_key = "ws_${ws.id}"
+                v.button_styled(ws_key, ws.name.clone(), pill_style, .Tab(.SelectWorkspace { workspace_id: ws.id }))
+            }
+        }
+    }
+}
+
+priv fn tab_display_title(tab: artery.tabs.TabItem) -> str {
+    if !tab.title.is_empty() { return tab.title.clone() }
+    if !tab.url.is_empty() { return tab.url.clone() }
+    artery.tabs.START_PAGE_TITLE
+}
+
+priv fn draw_tab_row(
+    tab: artery.tabs.TabItem,
+    is_active: bool,
+    theme: ArteryTheme,
+    mut v: ui.View<ChromeAction>,
+) {
+    let row_bg = if is_active { theme.surface_selected } else { ui.Color.clear() }
+    let row_border = if is_active { theme.border_hairline } else { ui.Color.clear() }
+    let row_style = v.style(ui.Style {
+        bg: .Some(row_bg)
+        hover_bg: .Some(theme.surface_overlay)
+        pressed_bg: .Some(theme.surface_selected)
+        border: .Some(row_border)
+        border_w: if is_active { HAIRLINE_H } else { 0.0 }
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        clip_children: true
+    })
+    let dot_style = v.style(ui.Style {
+        bg: .Some(if is_active { theme.accent_pulse } else if tab.pinned { theme.accent_blood } else { theme.ink_faint })
+        corners: .Circle
+    })
+    let title_style = v.style(ui.Style {
+        color: .Some(if is_active { theme.ink_text } else { theme.ink_quiet })
+        font: if is_active { font_medium(12.0) } else { font_regular(12.0) }
+    })
+    let close_style = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(theme.surface_raised)
+        color: .Some(theme.ink_faint)
+        hover_color: .Some(theme.accent_pulse)
+        radius: 6.0
+        corners: .Rounded
+        font: font_medium_aligned(13.0, .Center)
+        text_align: .Some(.Center)
+        text_trim: .Cap
+    })
+    v.row_at("tab", tab.id, ui.Box {
+        w: .Fill
+        h: .Fixed { pt: 32.0 }
+        gap: 8.0
+        align: .Center
+        pad: ui.Insets.xy(8.0, 0.0)
+        style: row_style
+    }) { mut v =>
+        v.rect("dot", ui.Box {
+            w: .Fixed { pt: PULSE_DOT_SIZE }
+            h: .Fixed { pt: PULSE_DOT_SIZE }
+            style: dot_style
+        })
+        v.decorative()
+        v.row("select", ui.Box { w: .Fill, h: .Fill, align: .Center }) { mut v =>
+            v.on_click(.Tab(.SelectTab { tab_id: tab.id }))
+            v.text("title", tab_display_title(tab), title_style)
+        }
+        v.button_box(
+            "close",
+            "×",
+            .Fixed { pt: 22.0 },
+            .Fixed { pt: 22.0 },
+            close_style,
+            .Tab(.CloseTab { tab_id: tab.id }),
+        )
+    }
+}
+
+priv fn quick_action_btn(
+    key: str,
+    label: str,
+    move action: ChromeAction,
+    theme: ArteryTheme,
+    mut v: ui.View<ChromeAction>,
+) {
+    let style = v.style(ui.Style {
+        bg: .Some(theme.surface_raised)
+        hover_bg: .Some(theme.surface_overlay)
+        pressed_bg: .Some(theme.surface_selected)
+        border: .Some(theme.border_hairline)
+        hover_border: .Some(theme.ink_faint)
+        border_w: HAIRLINE_H
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        pad: ui.Insets.xy(10.0, 6.0)
+        color: .Some(theme.ink_text)
+        font: font_medium(12.0)
+        text_trim: .Cap
+    })
+    v.button_box(key, label, .Fill, .Fixed { pt: 30.0 }, style, move action)
+}
+
+priv fn draw_sidebar_footer(
+    tabs: artery.tabs.TabsState,
+    theme: ArteryTheme,
+    theme_name: str,
+    mut v: ui.View<ChromeAction>,
+) {
+    let compact_label = if tabs.compact_mode { "Expandir barra" } else { "Compacto" }
+    let sep_style = v.style(ui.Style { bg: .Some(theme.border_hairline) })
+    v.rect("footer_sep", ui.Box { w: .Fill, h: .Fixed { pt: HAIRLINE_H }, style: sep_style })
+    v.decorative()
+    v.col("quick_actions", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+        v.row("row_lib", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+            quick_action_btn("btn_bookmarks", "Marcadores", .OpenOverlay(.Bookmarks), theme, mut v)
+            quick_action_btn("btn_history", "Historial", .OpenOverlay(.History), theme, mut v)
+        }
+        v.row("row_tools", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+            quick_action_btn("btn_import", "Importar", .OpenOverlay(.Importer), theme, mut v)
+            quick_action_btn("btn_compact", compact_label, .Tab(.ToggleCompact), theme, mut v)
+        }
+        quick_action_btn("btn_theme", "Tema: $theme_name", .CycleTheme, theme, mut v)
+    }
+}
+
+/// Renders the 240px Zen vertical sidebar with workspaces, tabs, and quick actions.
+pub fn draw_sidebar(
+    tabs: artery.tabs.TabsState,
+    theme: ArteryTheme,
+    theme_name: str,
+    mut v: ui.View<ChromeAction>,
+) {
+    let shell_style = v.style(ui.Style { bg: .Some(theme.surface_base) })
+    let sep_style = v.style(ui.Style { bg: .Some(theme.border_hairline) })
+    let new_tab_style = v.style(ui.Style {
+        bg: .Some(theme.surface_raised)
+        hover_bg: .Some(theme.surface_overlay)
+        pressed_bg: .Some(theme.surface_selected)
+        border: .Some(theme.border_hairline)
+        hover_border: .Some(theme.accent_pulse)
+        border_w: HAIRLINE_H
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        color: .Some(theme.ink_text)
+        font: font_medium(12.0)
+        text_trim: .Cap
+    })
+    let ordered = artery.tabs.active_workspace_tabs(tabs)
+    let has_pinned = false
+    for t in ordered {
+        if t.pinned { has_pinned = true }
+    }
+    v.row("sidebar", ui.Box { w: .Fixed { pt: SIDEBAR_W }, h: .Fill, style: shell_style }) { mut v =>
+        v.col("sidebar_inner", ui.Box {
+            w: .Fill
+            h: .Fill
+            gap: 12.0
+            pad: ui.Insets.xy(10.0, 12.0)
+        }) { mut v =>
+            draw_workspace_row(tabs, theme, mut v)
+            v.button_box(
+                "new_tab",
+                "+ Nueva pestaña",
+                .Fill,
+                .Fixed { pt: 32.0 },
+                new_tab_style,
+                .Tab(.NewTab { url: "", title: "" }),
+            )
+            v.scroll("tabs_scroll", ui.Box { w: .Fill, h: .Fill, gap: 4.0 }) { mut v =>
+                if has_pinned {
+                    sidebar_section_label("FIJADAS", "pinned_heading", theme, mut v)
+                    for tab in ordered {
+                        if tab.pinned {
+                            draw_tab_row(tab, tab.id == tabs.active_tab_id, theme, mut v)
+                        }
+                    }
+                }
+                sidebar_section_label("PESTAÑAS", "tabs_heading", theme, mut v)
+                for tab in ordered {
+                    if !tab.pinned {
+                        draw_tab_row(tab, tab.id == tabs.active_tab_id, theme, mut v)
+                    }
+                }
+            }
+            draw_sidebar_footer(tabs, theme, theme_name, mut v)
+        }
+        v.rect("sidebar_border", ui.Box { w: .Fixed { pt: HAIRLINE_H }, h: .Fill, style: sep_style })
+        v.decorative()
+    }
+}

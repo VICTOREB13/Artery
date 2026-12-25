@@ -33,24 +33,15 @@ priv fn draw_quick_pill(
     v.button_styled(key, label, pill_style, .QuickOpen(href.clone()))
 }
 
-/// Renders the Artery editorial start page below the top bar.
-pub fn draw_startpage(state: artery.navigation.NavState, mut v: ui.View<artery.navigation.NavMsg>) {
-    let theme = ArteryTheme.editorial()
-    let bg_style = v.style(ui.Style {
-        bg: .Some(theme.surface_sunken)
-    })
-    let brand_style = v.style(ui.Style {
-        color: .Some(theme.ink_text)
-        font: font_bold(48.0)
-    })
-    let dot_accent_style = v.style(ui.Style {
-        color: .Some(theme.accent_pulse)
-        font: font_bold(48.0)
-    })
-    let subtitle_style = v.style(ui.Style {
-        color: .Some(theme.ink_quiet)
-        font: font_regular(14.0)
-    })
+priv fn draw_startpage_themed(
+    state: artery.navigation.NavState,
+    theme: ArteryTheme,
+    mut v: ui.View<artery.navigation.NavMsg>,
+) {
+    let bg_style = v.style(ui.Style { bg: .Some(theme.surface_sunken) })
+    let brand_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_bold(48.0) })
+    let dot_accent_style = v.style(ui.Style { color: .Some(theme.accent_pulse), font: font_bold(48.0) })
+    let subtitle_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(14.0) })
     let search_box_style = v.style(ui.Style {
         bg: .Some(theme.surface_base)
         border: .Some(theme.border_hairline)
@@ -61,10 +52,7 @@ pub fn draw_startpage(state: artery.navigation.NavState, mut v: ui.View<artery.n
         corners: .Rounded
         clip_children: true
     })
-    let search_dot_style = v.style(ui.Style {
-        bg: .Some(theme.accent_pulse)
-        corners: .Circle
-    })
+    let search_dot_style = v.style(ui.Style { bg: .Some(theme.accent_pulse), corners: .Circle })
     let search_field_style = v.style(ui.Style {
         bg: .Some(ui.Color.clear())
         border_w: 0.0
@@ -83,12 +71,7 @@ pub fn draw_startpage(state: artery.navigation.NavState, mut v: ui.View<artery.n
         pad: ui.Insets.xy(24.0, 48.0)
         style: bg_style
     }) { mut v =>
-        v.row("brand_row", ui.Box {
-            w: .Hug
-            h: .Hug
-            gap: 0.0
-            align: .Baseline
-        }) { mut v =>
+        v.row("brand_row", ui.Box { w: .Hug, h: .Hug, gap: 0.0, align: .Baseline }) { mut v =>
             v.text("brand_name", BRAND_NAME, brand_style)
             v.text("brand_dot", BRAND_DOT, dot_accent_style)
         }
@@ -121,17 +104,17 @@ pub fn draw_startpage(state: artery.navigation.NavState, mut v: ui.View<artery.n
             )
             v.on_key(.Enter, ui.Mods {}, .SubmitStartSearch(state.start_search_input.clone()))
         }
-        v.row("quick_links", ui.Box {
-            w: .Hug
-            h: .Hug
-            gap: 10.0
-            align: .Center
-        }) { mut v =>
+        v.row("quick_links", ui.Box { w: .Hug, h: .Hug, gap: 10.0, align: .Center }) { mut v =>
             draw_quick_pill("quick_google", "Google", QUICK_GOOGLE_URL, theme, mut v)
             draw_quick_pill("quick_github", "GitHub", QUICK_GITHUB_URL, theme, mut v)
             draw_quick_pill("quick_blood", "Blood Lang", QUICK_BLOOD_URL, theme, mut v)
         }
     }
+}
+
+/// Renders the Artery editorial start page below the top bar.
+pub fn draw_startpage(state: artery.navigation.NavState, mut v: ui.View<artery.navigation.NavMsg>) {
+    draw_startpage_themed(state, ArteryTheme.editorial(), mut v)
 }
 
 priv fn bind_nav_shortcuts(mut v: ui.View<artery.navigation.NavMsg>) {
@@ -143,7 +126,7 @@ priv fn bind_nav_shortcuts(mut v: ui.View<artery.navigation.NavMsg>) {
     v.key(.Home, ui.Mods { opt: true }, .GoHome)
 }
 
-/// Top-level chrome entrypoint rendering the top bar and, in StartPage mode, the start page.
+/// Top-level v0.2.0 chrome entrypoint kept compatible with `artery.app`.
 pub fn draw_chrome(state: artery.navigation.NavState, mut v: ui.View<artery.navigation.NavMsg>) {
     let theme = ArteryTheme.editorial()
     let root_bg = if state.mode is .StartPage { theme.surface_sunken } else { theme.surface_base }
@@ -152,7 +135,69 @@ pub fn draw_chrome(state: artery.navigation.NavState, mut v: ui.View<artery.navi
         bind_nav_shortcuts(mut v)
         draw_topbar(state, mut v)
         if state.mode is .StartPage {
-            draw_startpage(state, mut v)
+            draw_startpage_themed(state, theme, mut v)
+        }
+    }
+}
+
+priv fn bind_v3_shortcuts(overlay: ChromeOverlay, mut v: ui.View<ChromeAction>) {
+    v.key(.Char { ch: 'k' }, ui.Mods { cmd: true }, .OpenOverlay(.Palette))
+    v.key(.Char { ch: 'b' }, ui.Mods { cmd: true }, .Tab(.ToggleSidebar))
+    v.key(.Char { ch: 't' }, ui.Mods { cmd: true }, .Tab(.NewTab { url: "", title: "" }))
+    v.key(.Char { ch: 'h' }, ui.Mods { cmd: true }, .OpenOverlay(.History))
+    if !(overlay is .None) {
+        v.key(.Escape, ui.Mods {}, .CloseOverlay)
+    }
+}
+
+/// Renders the complete v0.3.0 GPU chrome: Zen sidebar, top bar / compact strip,
+/// themed StartPage, and active GPU overlay when WebView2 is hidden.
+pub fn draw_chrome_v3(frame: ChromeFrame, mut v: ui.View<ChromeAction>) {
+    let theme = ArteryTheme.for_id(frame.theme_id)
+    let name = theme_label(frame.theme_id)
+    let is_saved = is_url_bookmarked(frame.bookmarks, frame.nav.active_url)
+    let root_bg = if frame.nav.mode is .StartPage || !(frame.overlay is .None) {
+        theme.surface_sunken
+    } else {
+        theme.surface_base
+    }
+    let root_style = v.style(ui.Style { bg: .Some(root_bg) })
+    let backdrop_style = v.style(ui.Style { bg: .Some(theme.surface_sunken) })
+    v.row("chrome", ui.Box { w: .Fill, h: .Fill, style: root_style }) { mut v =>
+        bind_v3_shortcuts(frame.overlay, mut v)
+        if frame.tabs.sidebar_open {
+            draw_sidebar(frame.tabs, theme, name, mut v)
+        }
+        v.col("main", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            draw_topbar_v3(frame.nav, frame.tabs, is_saved, theme, mut v)
+            match frame.overlay {
+                .None => {
+                    if frame.nav.mode is .StartPage {
+                        v.scope("start", { move m => .Nav(move m) }) { mut sv =>
+                            draw_startpage_themed(frame.nav, theme, mut sv)
+                        }
+                    }
+                }
+                _ => {
+                    v.col("overlay_host", ui.Box {
+                        w: .Fill
+                        h: .Fill
+                        align: .Center
+                        justify: .Start
+                        pad: ui.Insets.xy(24.0, 28.0)
+                        style: backdrop_style
+                    }) { mut v =>
+                        match frame.overlay {
+                            .Palette => draw_palette_overlay(frame.palette, theme, mut v)
+                            .Suggestions => draw_suggestions_overlay(frame.suggestions.view_of(), theme, mut v)
+                            .History => draw_history_overlay(frame.history, theme, mut v)
+                            .Bookmarks => draw_bookmarks_overlay(frame.bookmarks, theme, mut v)
+                            .Importer => draw_importer_overlay(frame.importer, theme, mut v)
+                            .None => ()
+                        }
+                    }
+                }
+            }
         }
     }
 }

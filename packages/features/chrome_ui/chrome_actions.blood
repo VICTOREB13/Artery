@@ -1,0 +1,50 @@
+namespace artery.chrome_ui
+
+// Active GPU overlay rendered when WebView2 is hidden (ADR-07).
+@derive(Copy, Eq, Show)
+pub enum ChromeOverlay {
+    None
+    Palette
+    Suggestions
+    History
+    Bookmarks
+    Importer
+}
+
+// Unified message emitted by the v0.3.0 GPU chrome components.
+pub enum ChromeAction {
+    Nav(artery.navigation.NavMsg)
+    Tab(artery.tabs.TabsMsg)
+    Palette(artery.command_palette.PaletteMsg)
+    OpenOverlay(ChromeOverlay)
+    CloseOverlay
+    ToggleBookmark
+    RemoveBookmark(str)
+    SearchHistory(str)
+    ClearHistory
+    RunImport(str)
+    CycleTheme
+    OpenUrl(str)
+}
+
+/// Aggregated snapshot rendered by `draw_chrome_v3`.
+pub struct ChromeFrame {
+    pub nav: artery.navigation.NavState
+    pub tabs: artery.tabs.TabsState
+    pub theme_id: artery.core.ThemeId = .EditorialDark
+    pub overlay: ChromeOverlay = .None
+    pub palette: artery.command_palette.PaletteState
+    pub suggestions: Vec<artery.omnibox.OmniboxSuggestion> = []
+    pub history: artery.history.HistoryState
+    pub bookmarks: artery.bookmarks.BookmarksState
+    pub importer: artery.importer.ImporterState
+}
+
+/// Returns true when `url` is non-empty and already saved in `bookmarks`.
+pub fn is_url_bookmarked(bookmarks: artery.bookmarks.BookmarksState, url: str) -> bool {
+    if url.is_empty() { return false }
+    for entry in bookmarks.entries {
+        if entry.url == url { return true }
+    }
+    false
+}
