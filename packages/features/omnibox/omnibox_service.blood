@@ -1,0 +1,151 @@
+namespace artery.omnibox
+
+const HEX_DIGITS: str = "0123456789ABCDEF"
+
+/// RFC 3986 percent-encoding for query values: spaces become '+', unreserved
+/// ASCII bytes pass through, and every other UTF-8 byte becomes uppercase %XX.
+pub fn percent_encode_query(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len() * 3)
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b == ' ' {
+            out.push_byte('+')
+        } else if is_unreserved_byte(b) {
+            out.push_byte(b)
+        } else {
+            out.push_byte('%')
+            out.push_byte(HEX_DIGITS.byte((b >> 4).to_u64()))
+            out.push_byte(HEX_DIGITS.byte((b & 15).to_u64()))
+        }
+    }
+    out.to_str() ?? ""
+}
+
+/// Classifies raw omnibox text as the start page, a URL, or a web search.
+pub fn resolve_input(raw: str, provider: SearchProvider) -> OmniboxTarget fails { artery.core.NavError } {
+    let trimmed = raw.trim()
+    if trimmed.is_empty() {
+        fail artery.core.NavError.EmptyInput
+    }
+    if ascii_eq_ignore_case(trimmed, "artery://newtab") {
+        return .StartPage
+    }
+    if starts_with_ignore_ascii_case(trimmed, "http://") || starts_with_ignore_ascii_case(trimmed, "https://") {
+        return .Url { href: trimmed }
+    }
+    if !contains_ascii_whitespace(trimmed) {
+        let end = host_end(trimmed)
+        if end > 0 {
+            if is_local_host(trimmed, end) {
+                return .Url { href: std.text.concat("http://", trimmed) }
+            }
+            if is_domain_host(trimmed, end) {
+                return .Url { href: std.text.concat("https://", trimmed) }
+            }
+        }
+    }
+    let base = provider.search_base()
+    let encoded = percent_encode_query(trimmed)
+    .Search { query: trimmed, href: std.text.concat(base, encoded) }
+}
+
+priv fn is_unreserved_byte(b: u8) -> bool {
+    (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '-' || b == '.' || b == '_' || b == '~'
+}
+
+priv fn is_ascii_whitespace_byte(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 11 || b == 12
+}
+
+priv fn ascii_lower(b: u8) -> u8 {
+    if b >= 'A' && b <= 'Z' { b + 32 } else { b }
+}
+
+priv fn ascii_eq_ignore_case(a: str, b: str) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        if ascii_lower(a.byte(i)) != ascii_lower(b.byte(i)) { return false }
+    }
+    true
+}
+
+priv fn starts_with_ignore_ascii_case(s: str, prefix: str) -> bool {
+    if s.len() < prefix.len() { return false }
+    for i in 0..prefix.len() {
+        if ascii_lower(s.byte(i)) != ascii_lower(prefix.byte(i)) { return false }
+    }
+    true
+}
+
+priv fn starts_with_ignore_ascii_end(s: str, end: u64, prefix: str) -> bool {
+    if end < prefix.len() { return false }
+    for i in 0..prefix.len() {
+        if ascii_lower(s.byte(i)) != ascii_lower(prefix.byte(i)) { return false }
+    }
+    true
+}
+
+priv fn contains_ascii_whitespace(s: str) -> bool {
+    for i in 0..s.len() {
+        if is_ascii_whitespace_byte(s.byte(i)) { return true }
+    }
+    false
+}
+
+priv fn host_end(s: str) -> u64 {
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b == '/' || b == '?' || b == '#' { return i }
+    }
+    s.len()
+}
+
+priv fn is_local_host(s: str, end: u64) -> bool {
+    if end == 9 && starts_with_ignore_ascii_end(s, end, "localhost") {
+        return true
+    }
+    if starts_with_ignore_ascii_end(s, end, "localhost:") {
+        return true
+    }
+    starts_with_ignore_ascii_end(s, end, "127.0.0.1")
+}
+
+priv fn is_valid_host_label(s: str, from: u64, to: u64) -> bool {
+    if from >= to { return false }
+    for i in from..to {
+        let b = s.byte(i)
+        let ok = (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '-'
+        if !ok { return false }
+    }
+    true
+}
+
+priv fn is_domain_host(s: str, end: u64) -> bool {
+    let host_end = end
+    for i in 0..end {
+        if s.byte(i) == ':' {
+            if i == 0 || i + 1 >= end { return false }
+            for j in (i + 1)..end {
+                let p = s.byte(j)
+                if p < '0' || p > '9' { return false }
+            }
+            host_end = i
+            break
+        }
+    }
+    let labels: u64 = 1
+    let label_start: u64 = 0
+    for i in 0..host_end {
+        let b = s.byte(i)
+        if b == '.' {
+            if !is_valid_host_label(s, label_start, i) { return false }
+            labels += 1
+            label_start = i + 1
+        } else {
+            let ok = (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '-'
+            if !ok { return false }
+        }
+    }
+    if !is_valid_host_label(s, label_start, host_end) { return false }
+    labels >= 2
+}

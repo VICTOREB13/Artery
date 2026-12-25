@@ -1,0 +1,152 @@
+namespace artery.omnibox
+
+// Boundary / Contract
+
+test "empty input fails with EmptyInput" {
+    let google_failed = match try resolve_input("", .Google) {
+        .Err(artery.core.NavError.EmptyInput) => true,
+        _ => false,
+    }
+    assert google_failed
+    let ddg_failed = match try resolve_input("", .DuckDuckGo) {
+        .Err(artery.core.NavError.EmptyInput) => true,
+        _ => false,
+    }
+    assert ddg_failed
+}
+
+test "whitespace-only input fails with EmptyInput" {
+    let failed = match try resolve_input("   \t\n ", .Google) {
+        .Err(artery.core.NavError.EmptyInput) => true,
+        _ => false,
+    }
+    assert failed
+}
+
+test "artery newtab resolves to StartPage case-insensitively" {
+    assert resolve_input("artery://newtab", .Google)? == OmniboxTarget.StartPage
+    assert resolve_input("ARTERY://NEWTAB", .Google)? == OmniboxTarget.StartPage
+    assert resolve_input("  Artery://NewTab  ", .DuckDuckGo)? == OmniboxTarget.StartPage
+}
+
+// Business Happy Path
+
+test "explicit http and https URLs pass through unchanged" {
+    assert resolve_input("https://blood-lang.org", .Google)? == OmniboxTarget.Url { href: "https://blood-lang.org" }
+    assert resolve_input("http://example.com/a?b=1", .Google)? == OmniboxTarget.Url { href: "http://example.com/a?b=1" }
+    assert resolve_input("HTTPS://Example.com/Path", .Google)? == OmniboxTarget.Url { href: "HTTPS://Example.com/Path" }
+    assert resolve_input("  https://blood-lang.org  ", .Google)? == OmniboxTarget.Url { href: "https://blood-lang.org" }
+}
+
+test "bare domains get an https scheme" {
+    assert resolve_input("blood-lang.org", .Google)? == OmniboxTarget.Url { href: "https://blood-lang.org" }
+    assert resolve_input("github.com/anomalyco/blood", .Google)? == OmniboxTarget.Url { href: "https://github.com/anomalyco/blood" }
+    assert resolve_input("blood-lang.org?tab=docs", .Google)? == OmniboxTarget.Url { href: "https://blood-lang.org?tab=docs" }
+    assert resolve_input("example.com:8080/app", .Google)? == OmniboxTarget.Url { href: "https://example.com:8080/app" }
+}
+
+test "localhost and loopback get an http scheme" {
+    assert resolve_input("localhost:3000", .Google)? == OmniboxTarget.Url { href: "http://localhost:3000" }
+    assert resolve_input("localhost", .Google)? == OmniboxTarget.Url { href: "http://localhost" }
+    assert resolve_input("localhost:3000/api?x=1", .DuckDuckGo)? == OmniboxTarget.Url { href: "http://localhost:3000/api?x=1" }
+    assert resolve_input("127.0.0.1:8080", .Google)? == OmniboxTarget.Url { href: "http://127.0.0.1:8080" }
+}
+
+test "plain words search with Google" {
+    let target = resolve_input("blood programming language", .Google)?
+    let expected = OmniboxTarget.Search {
+        query: "blood programming language",
+        href: "https://www.google.com/search?q=blood+programming+language",
+    }
+    assert target == expected
+}
+
+test "plain words search with DuckDuckGo" {
+    let target = resolve_input("blood programming language", .DuckDuckGo)?
+    let expected = OmniboxTarget.Search {
+        query: "blood programming language",
+        href: "https://duckduckgo.com/?q=blood+programming+language",
+    }
+    assert target == expected
+    assert SearchProvider.search_base(.Google) == "https://www.google.com/search?q="
+    assert SearchProvider.search_base(.DuckDuckGo) == "https://duckduckgo.com/?q="
+}
+
+// Domain Invariants / Edge Cases
+
+test "utf8 accents are percent-encoded byte by byte" {
+    let google = resolve_input("búsqueda rápida", .Google)?
+    let expected_google = OmniboxTarget.Search {
+        query: "búsqueda rápida",
+        href: "https://www.google.com/search?q=b%C3%BAsqueda+r%C3%A1pida",
+    }
+    assert google == expected_google
+    let ddg = resolve_input("búsqueda rápida", .DuckDuckGo)?
+    let expected_ddg = OmniboxTarget.Search {
+        query: "búsqueda rápida",
+        href: "https://duckduckgo.com/?q=b%C3%BAsqueda+r%C3%A1pida",
+    }
+    assert ddg == expected_ddg
+}
+
+test "reserved query characters are percent-encoded" {
+    let target = resolve_input("c++ & rust=fast? #1 %100", .Google)?
+    let expected = OmniboxTarget.Search {
+        query: "c++ & rust=fast? #1 %100",
+        href: "https://www.google.com/search?q=c%2B%2B+%26+rust%3Dfast%3F+%231+%25100",
+    }
+    assert target == expected
+}
+
+test "trailing dot and malformed hosts are searches" {
+    assert resolve_input("foo.", .Google)? == OmniboxTarget.Search {
+        query: "foo.",
+        href: "https://www.google.com/search?q=foo.",
+    }
+    assert resolve_input(".foo", .Google)? == OmniboxTarget.Search {
+        query: ".foo",
+        href: "https://www.google.com/search?q=.foo",
+    }
+    assert resolve_input("a..b", .Google)? == OmniboxTarget.Search {
+        query: "a..b",
+        href: "https://www.google.com/search?q=a..b",
+    }
+}
+
+test "embedded whitespace forces a search with a trimmed query" {
+    assert resolve_input("  foo.bar baz  ", .Google)? == OmniboxTarget.Search {
+        query: "foo.bar baz",
+        href: "https://www.google.com/search?q=foo.bar+baz",
+    }
+    assert resolve_input("  blood-lang.org extra  ", .Google)? == OmniboxTarget.Search {
+        query: "blood-lang.org extra",
+        href: "https://www.google.com/search?q=blood-lang.org+extra",
+    }
+}
+
+test "artery scheme is only recognized as the exact newtab target" {
+    assert resolve_input("artery://newtab/", .Google)? == OmniboxTarget.Search {
+        query: "artery://newtab/",
+        href: "https://www.google.com/search?q=artery%3A%2F%2Fnewtab%2F",
+    }
+}
+
+test "percent_encode_query keeps unreserved bytes and maps spaces to plus" {
+    assert percent_encode_query("") == ""
+    assert percent_encode_query("AZaz09-._~") == "AZaz09-._~"
+    assert percent_encode_query("a b c") == "a+b+c"
+    assert percent_encode_query("&=#%?+/:") == "%26%3D%23%25%3F%2B%2F%3A"
+    assert percent_encode_query("é") == "%C3%A9"
+}
+
+test "percent_encode_query never emits raw query separators" (seed: u64, mut random: std.Tape) {
+    for i in 0..3 {
+        let sample = if i == 0 { random.ascii(64) } else { random.utf8(64) }
+        let encoded = percent_encode_query(sample)
+        assert !(encoded.contains(" "))
+        assert !(encoded.contains("&"))
+        assert !(encoded.contains("="))
+        assert !(encoded.contains("#"))
+        assert !(encoded.contains("?"))
+    }
+}
