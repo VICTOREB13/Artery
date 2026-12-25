@@ -1,0 +1,81 @@
+namespace artery.omnibox
+
+/// Resolves the home page and search endpoint for one search bang.
+pub fn SearchBang.spec(bang: SearchBang) -> BangSpec {
+    match bang {
+        .Google => BangSpec {
+            home_url: "https://www.google.com",
+            search_base: "https://www.google.com/search?q=",
+        },
+        .DuckDuckGo => BangSpec {
+            home_url: "https://duckduckgo.com",
+            search_base: "https://duckduckgo.com/?q=",
+        },
+        .GitHub => BangSpec {
+            home_url: "https://github.com",
+            search_base: "https://github.com/search?q=",
+        },
+        .YouTube => BangSpec {
+            home_url: "https://www.youtube.com",
+            search_base: "https://www.youtube.com/results?search_query=",
+        },
+        .Wikipedia => BangSpec {
+            home_url: "https://es.wikipedia.org",
+            search_base: "https://es.wikipedia.org/w/index.php?search=",
+        },
+        .Mdn => BangSpec {
+            home_url: "https://developer.mozilla.org",
+            search_base: "https://developer.mozilla.org/en-US/search?q=",
+        },
+        .Rust => BangSpec {
+            home_url: "https://doc.rust-lang.org/std/",
+            search_base: "https://doc.rust-lang.org/std/index.html?search=",
+        },
+        .Blood => BangSpec {
+            home_url: "https://blood-lang.org",
+            search_base: "https://duckduckgo.com/?q=site%3Ablood-lang.org+",
+        },
+    }
+}
+
+/// Parses a trimmed omnibox input that starts with an exact lowercase bang
+/// token followed by ASCII whitespace or the end of the text.
+pub fn parse_bang(trimmed: str) -> Option<BangMatch> {
+    if trimmed.is_empty() {
+        return .None
+    }
+    let token_end = bang_token_end(trimmed)
+    let selected: Option<SearchBang> = match trimmed[0..token_end] {
+        "!g" => .Some(.Google),
+        "!ddg" => .Some(.DuckDuckGo),
+        "!gh" => .Some(.GitHub),
+        "!yt" => .Some(.YouTube),
+        "!w" => .Some(.Wikipedia),
+        "!mdn" => .Some(.Mdn),
+        "!rs" => .Some(.Rust),
+        "!bl" => .Some(.Blood),
+        _ => .None,
+    }
+    let .Some(bang) = selected else { return .None }
+    let rest = trimmed[token_end..].trim()
+    .Some(BangMatch { bang, rest })
+}
+
+/// Turns a parsed bang match into its home URL or encoded site search.
+pub fn resolve_bang(move matched: BangMatch) -> OmniboxTarget {
+    let spec = matched.bang.spec()
+    if matched.rest.is_empty() {
+        return .Url { href: spec.home_url }
+    }
+    let encoded = percent_encode_query(matched.rest)
+    .Search { query: matched.rest, href: std.text.concat(spec.search_base, encoded) }
+}
+
+priv fn bang_token_end(s: str) -> u64 {
+    for i in 0..s.len() {
+        if is_ascii_whitespace_byte(s.byte(i)) {
+            return i
+        }
+    }
+    s.len()
+}

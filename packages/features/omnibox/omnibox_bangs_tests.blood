@@ -1,0 +1,167 @@
+namespace artery.omnibox
+
+// Boundary / Contract
+
+test "every bang alone resolves to its home URL" {
+    assert resolve_input("!g", .Google)? == OmniboxTarget.Url { href: "https://www.google.com" }
+    assert resolve_input("!ddg", .Google)? == OmniboxTarget.Url { href: "https://duckduckgo.com" }
+    assert resolve_input("!gh", .Google)? == OmniboxTarget.Url { href: "https://github.com" }
+    assert resolve_input("!yt", .Google)? == OmniboxTarget.Url { href: "https://www.youtube.com" }
+    assert resolve_input("!w", .Google)? == OmniboxTarget.Url { href: "https://es.wikipedia.org" }
+    assert resolve_input("!mdn", .Google)? == OmniboxTarget.Url { href: "https://developer.mozilla.org" }
+    assert resolve_input("!rs", .Google)? == OmniboxTarget.Url { href: "https://doc.rust-lang.org/std/" }
+    assert resolve_input("!bl", .Google)? == OmniboxTarget.Url { href: "https://blood-lang.org" }
+    assert resolve_input("  !gh  ", .DuckDuckGo)? == OmniboxTarget.Url { href: "https://github.com" }
+}
+
+test "parse_bang matches exact lowercase tokens at a boundary" {
+    let whole = parse_bang("!rs")
+    assert whole is .Some(m) && m.bang == .Rust && m.rest.is_empty()
+    let split = parse_bang("!rs vec len")
+    assert split is .Some(m) && m.bang == .Rust && m.rest == "vec len"
+    assert parse_bang("!ghost foo") is .None
+    assert parse_bang("!github foo") is .None
+    assert parse_bang("!GH foo") is .None
+    assert parse_bang(" !gh foo") is .None
+}
+
+// Business Happy Path
+
+test "every bang with a query searches its site" {
+    assert resolve_input("!g blood lang", .DuckDuckGo)? == OmniboxTarget.Search {
+        query: "blood lang",
+        href: "https://www.google.com/search?q=blood+lang",
+    }
+    assert resolve_input("!ddg blood lang", .Google)? == OmniboxTarget.Search {
+        query: "blood lang",
+        href: "https://duckduckgo.com/?q=blood+lang",
+    }
+    assert resolve_input("!gh anomalyco blood", .Google)? == OmniboxTarget.Search {
+        query: "anomalyco blood",
+        href: "https://github.com/search?q=anomalyco+blood",
+    }
+    assert resolve_input("!yt blood tutorial", .Google)? == OmniboxTarget.Search {
+        query: "blood tutorial",
+        href: "https://www.youtube.com/results?search_query=blood+tutorial",
+    }
+    assert resolve_input("!w lenguaje blood", .Google)? == OmniboxTarget.Search {
+        query: "lenguaje blood",
+        href: "https://es.wikipedia.org/w/index.php?search=lenguaje+blood",
+    }
+    assert resolve_input("!mdn array map", .Google)? == OmniboxTarget.Search {
+        query: "array map",
+        href: "https://developer.mozilla.org/en-US/search?q=array+map",
+    }
+    assert resolve_input("!rs vec", .Google)? == OmniboxTarget.Search {
+        query: "vec",
+        href: "https://doc.rust-lang.org/std/index.html?search=vec",
+    }
+    assert resolve_input("!bl sintaxis", .Google)? == OmniboxTarget.Search {
+        query: "sintaxis",
+        href: "https://duckduckgo.com/?q=site%3Ablood-lang.org+sintaxis",
+    }
+}
+
+test "bang queries are trimmed after the token" {
+    assert resolve_input("  !gh   anomalyco blood  ", .Google)? == OmniboxTarget.Search {
+        query: "anomalyco blood",
+        href: "https://github.com/search?q=anomalyco+blood",
+    }
+    assert resolve_input("!w\tlenguaje blood", .Google)? == OmniboxTarget.Search {
+        query: "lenguaje blood",
+        href: "https://es.wikipedia.org/w/index.php?search=lenguaje+blood",
+    }
+}
+
+test "SearchBang.spec returns the exact home and search URLs" {
+    assert SearchBang.spec(.Google) == BangSpec {
+        home_url: "https://www.google.com",
+        search_base: "https://www.google.com/search?q=",
+    }
+    assert SearchBang.spec(.Blood) == BangSpec {
+        home_url: "https://blood-lang.org",
+        search_base: "https://duckduckgo.com/?q=site%3Ablood-lang.org+",
+    }
+}
+
+// Domain Invariants / Edge Cases
+
+test "bang lookalikes fall through to normal resolution" {
+    assert resolve_input("!ghost foo", .Google)? == OmniboxTarget.Search {
+        query: "!ghost foo",
+        href: "https://www.google.com/search?q=%21ghost+foo",
+    }
+    assert resolve_input("!github foo", .Google)? == OmniboxTarget.Search {
+        query: "!github foo",
+        href: "https://www.google.com/search?q=%21github+foo",
+    }
+    assert resolve_input("!GH foo", .Google)? == OmniboxTarget.Search {
+        query: "!GH foo",
+        href: "https://www.google.com/search?q=%21GH+foo",
+    }
+    assert resolve_input("!gfoo", .Google)? == OmniboxTarget.Search {
+        query: "!gfoo",
+        href: "https://www.google.com/search?q=%21gfoo",
+    }
+    assert resolve_input("!g/x", .Google)? == OmniboxTarget.Search {
+        query: "!g/x",
+        href: "https://www.google.com/search?q=%21g%2Fx",
+    }
+    assert resolve_input("!g,foo", .Google)? == OmniboxTarget.Search {
+        query: "!g,foo",
+        href: "https://www.google.com/search?q=%21g%2Cfoo",
+    }
+}
+
+test "bangs keep newtab, URLs and domains intact" {
+    assert resolve_input("artery://newtab", .Google)? == OmniboxTarget.StartPage
+    assert resolve_input("  Artery://NewTab  ", .DuckDuckGo)? == OmniboxTarget.StartPage
+    assert resolve_input("https://blood-lang.org/docs", .Google)? == OmniboxTarget.Url {
+        href: "https://blood-lang.org/docs",
+    }
+    assert resolve_input("https://example.com/!g?q=!gh", .Google)? == OmniboxTarget.Url {
+        href: "https://example.com/!g?q=!gh",
+    }
+    assert resolve_input("blood-lang.org", .Google)? == OmniboxTarget.Url { href: "https://blood-lang.org" }
+    assert resolve_input("!yt https://blood-lang.org", .Google)? == OmniboxTarget.Search {
+        query: "https://blood-lang.org",
+        href: "https://www.youtube.com/results?search_query=https%3A%2F%2Fblood-lang.org",
+    }
+}
+
+test "bang queries encode UTF-8 accents and reserved characters" {
+    assert resolve_input("!yt música & c++", .Google)? == OmniboxTarget.Search {
+        query: "música & c++",
+        href: "https://www.youtube.com/results?search_query=m%C3%BAsica+%26+c%2B%2B",
+    }
+    assert resolve_input("!gh a/b?c=d&e", .DuckDuckGo)? == OmniboxTarget.Search {
+        query: "a/b?c=d&e",
+        href: "https://github.com/search?q=a%2Fb%3Fc%3Dd%26e",
+    }
+    assert resolve_input("!bl búsqueda", .Google)? == OmniboxTarget.Search {
+        query: "búsqueda",
+        href: "https://duckduckgo.com/?q=site%3Ablood-lang.org+b%C3%BAsqueda",
+    }
+}
+
+test "bang search hrefs encode generated text without raw separators" (seed: u64, mut random: std.Tape) {
+    for i in 0..3 {
+        let sample = if i == 0 { random.ascii(48) } else { random.utf8(48) }
+        let rest = sample.trim()
+        let target = resolve_input(std.text.concat("!w ", rest), .Google)?
+        if rest.is_empty() {
+            assert target == OmniboxTarget.Url { href: "https://es.wikipedia.org" }
+        } else {
+            let href = match target {
+                .Search { href, .. } => href,
+                _ => "",
+            }
+            assert !href.is_empty()
+            let expected = std.text.concat("https://es.wikipedia.org/w/index.php?search=", percent_encode_query(rest))
+            assert href == expected
+            assert !(href.contains(" "))
+            assert !(href.contains("&"))
+            assert !(href.contains("#"))
+        }
+    }
+}
