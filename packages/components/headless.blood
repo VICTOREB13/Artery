@@ -1,0 +1,196 @@
+namespace artery.components
+
+pub const HOLD_DESTRUCTIVE_MS: u64 = 900u64
+
+@derive(Copy, Eq, Show)
+pub struct MotionPolicy {
+    pub reduced_motion: bool = false
+    pub tempo: f32 = 1.0
+}
+
+pub fn MotionPolicy.default() -> MotionPolicy {
+    MotionPolicy { reduced_motion: false, tempo: 1.0 }
+}
+
+pub fn MotionPolicy.reduced() -> MotionPolicy {
+    MotionPolicy { reduced_motion: true, tempo: 1.0 }
+}
+
+pub fn MotionPolicy.allows_spatial(p: MotionPolicy) -> bool {
+    !p.reduced_motion
+}
+
+priv fn clamp_tempo(tempo: f32) -> f32 {
+    if !(tempo == tempo) || tempo < 0.5 {
+        0.5
+    } else if tempo > 2.0 {
+        2.0
+    } else {
+        tempo
+    }
+}
+
+pub fn MotionPolicy.scale_spring(p: MotionPolicy, s: ui.motion.Spring) -> ui.motion.Spring {
+    if p.reduced_motion {
+        return ui.motion.Spring { duration: 0.01, bounce: 0.0 }
+    }
+    let t = clamp_tempo(p.tempo)
+    ui.motion.Spring { duration: s.duration * t, bounce: s.bounce }
+}
+
+pub fn MotionPolicy.scale_token(p: MotionPolicy, tok: ui.motion.Token) -> ui.motion.Token {
+    ui.motion.Token {
+        enter: p.scale_spring(tok.enter)
+        exit: p.scale_spring(tok.exit)
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum ClosingPhase {
+    Closed
+    Open
+    Closing { remaining_ticks: u64 }
+}
+
+@derive(Copy, Eq, Show)
+pub struct ClosingState {
+    pub phase: ClosingPhase = .Closed
+}
+
+pub fn ClosingState.open(mut s: ClosingState) {
+    s.phase = .Open
+}
+
+pub fn ClosingState.begin_close(mut s: ClosingState, ticks: u64) {
+    if s.phase is .Open {
+        if ticks == 0u64 {
+            s.phase = .Closed
+        } else {
+            s.phase = .Closing { remaining_ticks: ticks }
+        }
+    }
+}
+
+pub fn ClosingState.tick(mut s: ClosingState) {
+    match s.phase {
+        .Closing { remaining_ticks } => {
+            if remaining_ticks <= 1u64 {
+                s.phase = .Closed
+            } else {
+                s.phase = .Closing { remaining_ticks: remaining_ticks - 1u64 }
+            }
+        }
+        _ => ()
+    }
+}
+
+pub fn ClosingState.is_mounted(s: ClosingState) -> bool {
+    !(s.phase is .Closed)
+}
+
+pub fn ClosingState.is_focusable(s: ClosingState) -> bool {
+    s.phase is .Open
+}
+
+pub fn ClosingState.is_exiting(s: ClosingState) -> bool {
+    s.phase is .Closing { .. }
+}
+
+@derive(Copy, Eq, Show)
+pub struct RovingFocus {
+    pub index: u64 = 0u64
+    pub count: u64 = 0u64
+    pub rtl: bool = false
+}
+
+pub fn RovingFocus.clamp(mut r: RovingFocus) {
+    if r.count == 0u64 {
+        r.index = 0u64
+    } else if r.index >= r.count {
+        r.index = r.count - 1u64
+    }
+}
+
+pub fn RovingFocus.next(mut r: RovingFocus) {
+    if r.count == 0u64 { r.index = 0u64; return }
+    r.index = if r.index + 1u64 >= r.count { 0u64 } else { r.index + 1u64 }
+}
+
+pub fn RovingFocus.prev(mut r: RovingFocus) {
+    if r.count == 0u64 { r.index = 0u64; return }
+    r.index = if r.index == 0u64 { r.count - 1u64 } else { r.index - 1u64 }
+}
+
+pub fn RovingFocus.home(mut r: RovingFocus) {
+    r.index = 0u64
+}
+
+pub fn RovingFocus.end(mut r: RovingFocus) {
+    r.index = if r.count == 0u64 { 0u64 } else { r.count - 1u64 }
+}
+
+pub fn RovingFocus.step_horizontal(mut r: RovingFocus, right: bool) {
+    let forward = if r.rtl { !right } else { right }
+    if forward { r.next() } else { r.prev() }
+}
+
+@derive(Copy, Eq, Show)
+pub enum ChangeReason {
+    Pointer
+    Keyboard
+    Programmatic
+}
+
+@derive(Copy, Eq, Show)
+pub struct SelectionState {
+    pub selected: u64 = 0u64
+    pub last_reason: ChangeReason = .Programmatic
+}
+
+pub fn SelectionState.select(
+    mut s: SelectionState,
+    idx: u64,
+    count: u64,
+    reason: ChangeReason,
+) -> bool {
+    if count == 0u64 || idx >= count { return false }
+    let changed = s.selected != idx
+    s.selected = idx
+    s.last_reason = reason
+    changed
+}
+
+@derive(Copy, Eq, Show)
+pub struct HoldConfirm {
+    pub holding: bool = false
+    pub elapsed_ms: u64 = 0u64
+    pub target_ms: u64 = HOLD_DESTRUCTIVE_MS
+}
+
+pub fn HoldConfirm.start(mut h: HoldConfirm) {
+    h.holding = true
+    h.elapsed_ms = 0u64
+}
+
+pub fn HoldConfirm.cancel(mut h: HoldConfirm) {
+    h.holding = false
+    h.elapsed_ms = 0u64
+}
+
+pub fn HoldConfirm.advance(mut h: HoldConfirm, dt_ms: u64) -> bool {
+    if !h.holding { return false }
+    let next = h.elapsed_ms + dt_ms
+    if next >= h.target_ms && h.target_ms > 0u64 {
+        h.holding = false
+        h.elapsed_ms = 0u64
+        return true
+    }
+    h.elapsed_ms = next
+    false
+}
+
+pub fn HoldConfirm.progress(h: HoldConfirm) -> f32 {
+    if !h.holding || h.target_ms == 0u64 { return 0.0 }
+    let ratio = h.elapsed_ms.to_f32() / h.target_ms.to_f32()
+    if ratio > 1.0 { 1.0 } else { ratio }
+}

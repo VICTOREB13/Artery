@@ -25,43 +25,31 @@ Artery expone tres temas identificados por `ThemeId` en `artery.core`: `Editoria
 | `surface.raised` | `#151515` | `#ebe7de` | `#1a122e` | Tarjetas rápidas, fijadas y botones secundarios |
 | `surface.overlay` | `#1d1d1d` | `#e0dbd0` | `#24193f` | Hover, keycaps y overlays GPU |
 | `surface.selected` | `#242424` | `#d4cec2` | `#302252` | Pestaña activa o control pulsado |
-| `border.hairline` | `#242424` | `#cbc4b6` | `#3c2b54` | Contorno de `1px` en reposo |
-| `border.strong` | `#383838` | `#a89f8e` | `#5a4278` | Contorno enfocado o activo |
+| `border.hairline` | `rgba(255,255,255,0.12)` | `#c5c0b6` | `rgba(255,255,255,0.14)` | Contorno sutil de `1px` en reposo |
+| `border.strong` | `rgba(255,255,255,0.38)` | `#7c766b` | `rgba(255,255,255,0.40)` | Contorno enfocado/activo (`≥ 3.0:1`) |
+| `focus.ring` | `#ff2542` | `#c81830` | `#ff5484` | Anillo de foco por teclado (`≥ 3.0:1`) |
 
 #### Tintas y Acentos (sRGB)
 
 | Token | Editorial Dark | Editorial Light | Hemo Night | Uso |
 | :--- | :--- | :--- | :--- | :--- |
 | `ink.text` | `#e3e1dd` | `#171614` | `#f7eef4` | Texto principal y encabezados |
-| `ink.quiet` | `#9c9994` | `#4d4a44` | `#c8b4cf` | Placeholders, subtítulos e iconos en reposo |
-| `ink.faint` | `#6c6964` | `#6e6960` | `#8f7aa0` | Índices, keycaps y metadatos |
-| `accent.pulse` | `#ff2542` | `#c81e36` | `#ff4f8b` | Sellos activos, barra de carga y foco |
-| `accent.blood` | `#d91b35` | `#a3172b` | `#e03373` | Estado hover/pressed del acento |
+| `ink.quiet` | `#9b9891` | `#4b4943` | `#d6bdd0` | Placeholders, subtítulos e iconos (`≥ 4.5:1`) |
+| `ink.faint` | `#8a8780` | `#5c5850` | `#a78cb2` | Índices, keycaps y metadatos (`≥ 4.5:1`) |
+| `accent.pulse` | `#ff2542` | `#c81830` | `#ff5484` | Sellos activos, barra de carga y foco |
+| `accent.blood` | `#ff4057` | `#a61327` | `#ff7ba0` | Estado hover/pressed del acento |
 | `accent.soft` | `pulse` 16% | `pulse` 12% | `pulse` 20% | Relleno suave de estados activos |
 | `state.ok` | `#6bd18a` | `#1e6e39` | `#7be0b0` | HTTPS y categoría `VELOCIDAD` |
 | `state.warn` | `#e0ae57` | `#7e4f04` | `#ffe6a3` | Advertencias no fatales |
 
-### Primitivas y Física (`packages/components/`)
+### Primitivas en 3 Capas y Física (`packages/components/`)
 
-Paquete puro `artery.components` (`caps: []`, genérico `<Msg>`):
+Paquete puro *Extract-Ready* `artery.components` (`caps: []`, cero símbolos de navegador, genérico `<Msg>`):
 
-- **Motion Tokens (`motion.blood`):**
-  - `SPRING_SNAP`: cambios instantáneos y micro-revelados (hover `×`).
-  - `SPRING_PILL` / `TOKEN_PILL`: deslizamiento de píldoras e indicador de pestaña activa (`v.shared`).
-  - `SPRING_SIDEBAR` / `TOKEN_SIDEBAR`: expansión/contracción del sidebar (`240px`).
-  - `SPRING_BOUNCE_S` (`bounce: 0.48`) / `TOKEN_BOUNCE`: rebote táctil en tarjetas de tema, `Eco | Balanceado`, fijadas, estrella y sello inclinable.
-  - **Regla Raycast (`Ctrl+K`):** la **Command Palette** abre con `.Snap` (`0 ms`).
-- **Efectos continuos (`fx.blood`):**
-  - `pulse_dot`: punto vivo con `ui.canvas.Drift.Breathe`.
-  - `loading_beam`: haz deslizante continuo `2px` (`ui.canvas.Drift.Slide`).
-  - `star_burst_fx`: anillo expansivo y 6 chispas radiales al marcar favoritos.
-  - `toast_banner`: aviso flotante no bloqueante (`overlay: true, blocks_input: false`).
-- **Controles (`badge.blood`, `button.blood`, `controls.blood`, `surface.blood`, `media.blood`):**
-  - `stamp_badge` (`[ACTIVO]`, `CHROMIUM · BLOOD`, categorías de `Novedades`).
-  - `sliding_segment_item` (`ws_plate`, `perf_plate`, `cl_filter_plate`).
-  - `toggle_row` sobre `ui.kit.switch_sized` con transición de opacidad y resorte de perilla.
-  - `overlay_card` plano con `1px` hairline, `fade_exit` y `enter_dy: 10.0`.
-  - `favicon_or_monogram` y `icon_or_glyph` con fallback tipográfico limpio.
+- **Capa 1 (`headless.blood`):** `MotionPolicy` (`reduced_motion`, `tempo` `[0.5, 2.0]`), `ClosingState` (desmontaje diferido, no enfocable al cerrar), `RovingFocus` (LTR/RTL), `SelectionState` (`ChangeReason`) y `HoldConfirm` (`900ms` para acciones destructivas).
+- **Tokens, radios `R` y WCAG (`tokens.blood`, `contrast.blood`):** `DesignTheme` (`dark`, `light`, `hemo`), `RadiusScale.from_base(R)` (`0.6R..2.6R`) + `RadiusScale.editorial()`, bordes oscuros translúcidos, `focus_ring` y tests automáticos WCAG 2.2 AA (`≥ 4.5:1` texto/acento, `≥ 3.0:1` bordes fuertes/foco).
+- **Motion Tokens (`motion.blood`):** `SCALE_PRESS` (`0.97`), `SCALE_CHOICE` (`0.985`) solo al presionar (prohibida la escala en *hover* per `B4`), tokens por frecuencia (`SPRING_PRESS`, `SPRING_POP`, `SPRING_SELECTION`, `SPRING_HIGHLIGHT`, `SPRING_DIALOG`, `SPRING_TOAST`, `SPRING_THUMB`, `SPRING_SIDEBAR`, `SPRING_DISMISS`), y `SPRING_BOUNCE_S` reservado a micro-acentos.
+- **Efectos y controles (`fx.blood`, `badge.blood`, `button.blood`, `controls.blood`, `surface.blood`, `media.blood`):** `pulse_dot`, `loading_beam` (permanece visible en tono suave bajo `reduced_motion`), `star_burst_fx`, `toast_banner` (fade en sitio bajo `reduced_motion`), `overlay_card`, `sliding_segment_item`, `toggle_row`, `media_or_monogram` y `optical_stroke_width(size_pt)` (`2.25` en `≤16px`, `2.0` en `≤24px`, `1.5` en `>24px`).
 
 ### Iconos, Favicons y Marca
 

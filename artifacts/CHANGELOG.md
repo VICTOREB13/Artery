@@ -12,7 +12,20 @@ Registro histórico cronológico de hitos y releases de **Artery** (mantenido po
 
 ## [Unreleased]
 
-- Sin cambios pendientes en `main`; base limpia para iniciar el ciclo **v0.8.0**.
+- Base limpia tras `v0.8.0` para continuar con **v0.9.0**.
+
+## [0.8.0] - 2026-12-26
+
+### Changed
+- **Repositorio limpio y `Blood CI` nativo:** `.agents/`, `AGENTS.md` y el scaffolding Bun heredado (`src/`, `package.json`, `bun.lock`, `bunfig.toml`) quedan fuera del repositorio público; `.github/workflows/harness-ci.yml` valida `blood pkg fetch`, `check`, `lint`, `test`, gate `< 300 LoC` y gate de frontera *Extract-Ready* en `packages/components/`.
+- **Sistema de componentes *Extract-Ready* en 3 capas (`packages/components/`):**
+  - Capa 1 (`headless.blood`): `MotionPolicy` (`reduced_motion`, `tempo`), `ClosingState`, `RovingFocus` (LTR/RTL), `SelectionState` y `HoldConfirm` (`900ms`).
+  - Capa 2 (`tokens.blood`, `contrast.blood`, `motion.blood`, `fx.blood`, `media.blood`, `badge`, `button`, `controls`, `surface`): `DesignTheme` genérico sin símbolos de navegador, `RadiusScale.from_base(R)`, bordes oscuros translúcidos, `focus_ring`, tokens de movimiento por frecuencia y `scale_press` (`0.97` / `0.985`).
+  - Capa 3 (`chrome_ui`): constantes de geometría del navegador y favicons devueltos a `chrome_theme.blood` / `chrome_icons.blood`; eliminada la escala en *hover* en tarjetas rápidas, fijadas, sello, dock y tarjetas de tema activas (`Regla B4`).
+- **Accesibilidad y óptica:** lectura nativa de `SPI_GETCLIENTAREAANIMATION` en Windows (`artery_wv2_prefers_reduced_motion` + flag CLI `--reduced-motion`) y compensación óptica `stroke-width="2.25"` al rasterizar iconos `14–16px` (`app_icons.blood`).
+
+### Verified
+- Tests WCAG 2.2 AA (`≥ 4.5:1` texto/acento, `≥ 3.0:1` borde fuerte/foco) en los 3 temas, tests de Capa 1 *headless*, `RadiusScale` y `optical_stroke_width`.
 
 ## [0.7.0] - 2026-12-25
 

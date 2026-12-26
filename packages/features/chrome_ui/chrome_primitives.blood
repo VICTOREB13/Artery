@@ -14,7 +14,6 @@ pub const TOKEN_PANEL: ui.motion.Token = artery.components.TOKEN_PANEL
 pub const TOKEN_SIDEBAR: ui.motion.Token = artery.components.TOKEN_SIDEBAR
 pub const TOKEN_PILL: ui.motion.Token = artery.components.TOKEN_PILL
 
-/// Crisp Blood Press ink-stamp badge delegated to `artery.components.stamp_badge`.
 pub fn bp_stamp_badge(
     key: str,
     label: str,
@@ -25,17 +24,32 @@ pub fn bp_stamp_badge(
     artery.components.stamp_badge(key, label, accent, to_component_theme(theme), mut v)
 }
 
-/// Subtle optical rim preset for elevated cards and omniboxes.
 pub fn zen_rim(width: f32, glow: f32, sheen: f32, wash: f32) -> ui.GlassRim {
     artery.components.zen_rim(width, glow, sheen, wash)
 }
 
-/// Miniature keycap chip (e.g. `Ctrl+K`, `Ctrl+T`, `Esc`).
 pub fn zen_kbd_chip(key: str, label: str, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
     artery.components.kbd_chip(key, label, to_component_theme(theme), mut v)
 }
 
-/// Tactile icon button with hover/press feedback and optional update dot.
+pub fn zen_icon_btn_with(
+    key: str,
+    icon_id: ui.ImageId,
+    glyph: str,
+    size_pt: f32,
+    box_pt: f32,
+    enabled: bool,
+    active: bool,
+    accent: bool,
+    badge_dot: bool,
+    move action: ChromeAction,
+    theme: ArteryTheme,
+    policy: artery.components.MotionPolicy,
+    mut v: ui.View<ChromeAction>,
+) {
+    artery.components.icon_btn(key, icon_id, glyph, size_pt, box_pt, enabled, active, accent, badge_dot, move action, to_component_theme(theme), policy, mut v)
+}
+
 pub fn zen_icon_btn(
     key: str,
     icon_id: ui.ImageId,
@@ -50,10 +64,9 @@ pub fn zen_icon_btn(
     theme: ArteryTheme,
     mut v: ui.View<ChromeAction>,
 ) {
-    artery.components.icon_btn(key, icon_id, glyph, size_pt, box_pt, enabled, active, accent, badge_dot, move action, to_component_theme(theme), mut v)
+    zen_icon_btn_with(key, icon_id, glyph, size_pt, box_pt, enabled, active, accent, badge_dot, move action, theme, artery.components.MotionPolicy.default(), mut v)
 }
 
-/// Elevated active segment inside a sunken segmented control track.
 pub fn zen_segmented_chip(
     key: str,
     label: str,
@@ -62,19 +75,39 @@ pub fn zen_segmented_chip(
     theme: ArteryTheme,
     mut v: ui.View<ChromeAction>,
 ) {
-    artery.components.segmented_chip(key, label, active, move action, to_component_theme(theme), mut v)
+    artery.components.segmented_chip(key, label, active, move action, to_component_theme(theme), artery.components.MotionPolicy.default(), mut v)
 }
 
-/// Elevated overlay card style. Pass `instant: true` for Command Palette (`Ctrl+K`).
+pub fn zen_overlay_card_with(
+    instant: bool,
+    theme: ArteryTheme,
+    policy: artery.components.MotionPolicy,
+    mut v: ui.View<ChromeAction>,
+) -> ui.StyleId {
+    artery.components.overlay_card(instant, to_component_theme(theme), policy, mut v)
+}
+
 pub fn zen_overlay_card(
     instant: bool,
     theme: ArteryTheme,
     mut v: ui.View<ChromeAction>,
 ) -> ui.StyleId {
-    artery.components.overlay_card(instant, to_component_theme(theme), mut v)
+    zen_overlay_card_with(instant, theme, artery.components.MotionPolicy.default(), mut v)
 }
 
-/// Horizontal preference row with label, description, and toggle switch.
+pub fn zen_toggle_row_with(
+    key: str,
+    label: str,
+    desc: str,
+    checked: bool,
+    move action: ChromeAction,
+    theme: ArteryTheme,
+    policy: artery.components.MotionPolicy,
+    mut v: ui.View<ChromeAction>,
+) {
+    artery.components.toggle_row(key, label, desc, checked, move action, to_component_theme(theme), policy, mut v)
+}
+
 pub fn zen_toggle_row(
     key: str,
     label: str,
@@ -84,10 +117,9 @@ pub fn zen_toggle_row(
     theme: ArteryTheme,
     mut v: ui.View<ChromeAction>,
 ) {
-    artery.components.toggle_row(key, label, desc, checked, move action, to_component_theme(theme), mut v)
+    zen_toggle_row_with(key, label, desc, checked, move action, theme, artery.components.MotionPolicy.default(), mut v)
 }
 
-/// Shared sunken track style for segmented controls.
 pub fn zen_segment_track(theme: ArteryTheme, mut v: ui.View<ChromeAction>) -> ui.StyleId {
     artery.components.segment_track(to_component_theme(theme), mut v)
 }

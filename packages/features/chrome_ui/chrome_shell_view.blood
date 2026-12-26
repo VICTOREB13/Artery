@@ -81,7 +81,9 @@ pub fn draw_chrome_v3(frame: ChromeFrame, mut v: ui.View<ChromeAction>) {
     } else {
         ui.Insets.all(VIEWPORT_INSET)
     }
-    let sb_t = v.spring("sidebar_open", if frame.tabs.sidebar_open { 1.0 } else { 0.0 }, TOKEN_SIDEBAR)
+    let sb_t = if frame.motion.allows_spatial() {
+        v.spring("sidebar_open", if frame.tabs.sidebar_open { 1.0 } else { 0.0 }, frame.motion.scale_token(TOKEN_SIDEBAR))
+    } else if frame.tabs.sidebar_open { 1.0 } else { 0.0 }
     let sb_w = SIDEBAR_W * sb_t
     let sb_style = v.style(ui.Style {
         bg: .Some(theme.surface_base)
@@ -93,18 +95,18 @@ pub fn draw_chrome_v3(frame: ChromeFrame, mut v: ui.View<ChromeAction>) {
         bind_v3_shortcuts(frame.overlay, mut v)
         if sb_w > 1.0 {
             v.row("sidebar", ui.Box { w: .Fixed { pt: sb_w }, h: .Fill, style: sb_style }) { mut v =>
-                draw_sidebar_inner(frame.tabs, theme, name, update_ready, frame.icons, frame.favicons, frame.artery_mark_id, mut v)
+                draw_sidebar_inner_with(frame.tabs, theme, name, update_ready, frame.icons, frame.favicons, frame.artery_mark_id, frame.motion, mut v)
             }
         }
         v.col("main", ui.Box { w: .Fill, h: .Fill, style: shell_style }) { mut v =>
-            draw_topbar_v4(frame.nav, frame.tabs, is_saved, theme, frame.icons, frame.reload_nonce, frame.home_bouncing, frame.star_burst_on, mut v)
+            draw_topbar_v4_with(frame.nav, frame.tabs, is_saved, theme, frame.icons, frame.reload_nonce, frame.home_bouncing, frame.star_burst_on, frame.motion, mut v)
             match frame.overlay {
                 .None => {
                     if frame.nav.mode is .StartPage {
                         v.col("viewport_frame_host", ui.Box { w: .Fill, h: .Fill, pad: inset_pad }) { mut v =>
                             v.col("viewport_frame", ui.Box { w: .Fill, h: .Fill, style: frame_style }) { mut v =>
                                 v.scope("start", { move m => .Nav(move m) }) { mut sv =>
-                                    draw_startpage_v4(frame.nav, theme, frame.favicons, frame.artery_mark_id, mut sv)
+                                    draw_startpage_v4_with(frame.nav, theme, frame.favicons, frame.artery_mark_id, frame.motion, mut sv)
                                 }
                                 draw_brand_footer(frame, theme, mut v)
                             }
@@ -127,7 +129,7 @@ pub fn draw_chrome_v3(frame: ChromeFrame, mut v: ui.View<ChromeAction>) {
                             .Bookmarks => draw_bookmarks_overlay(frame.bookmarks, theme, mut v)
                             .Importer => draw_importer_overlay(frame.importer, theme, mut v)
                             .Settings => draw_settings_overlay(frame, theme, mut v)
-                            .Changelog => draw_changelog_v4(frame.releases, frame.changelog_filter, theme, mut v)
+                            .Changelog => draw_changelog_v4_with(frame.releases, frame.changelog_filter, theme, frame.motion, mut v)
                             .None => ()
                         }
                     }
@@ -137,7 +139,7 @@ pub fn draw_chrome_v3(frame: ChromeFrame, mut v: ui.View<ChromeAction>) {
         if !frame.toast_text.is_empty() {
             v.col("toast_layer", ui.Box { w: .Fill, h: .Fill, align: .End, justify: .End, pad: ui.Insets.all(18.0), style: toast_layer_style }) { mut v =>
                 v.decorative()
-                artery.components.toast_banner("toast", frame.toast_text.clone(), to_component_theme(theme), mut v)
+                artery.components.toast_banner("toast", frame.toast_text.clone(), to_component_theme(theme), frame.motion, mut v)
             }
         }
     }

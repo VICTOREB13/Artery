@@ -16,6 +16,7 @@ pub struct CliArgs {
     pub multi_tab_urls: Vec<str> = []
     pub max_live_tabs: u64 = 0u64
     pub engine_choice: artery.core.EngineChoice = .Auto
+    pub reduced_motion: bool = false
 }
 
 /// Physical-pixel metrics keeping the WebView2 HWND clear of GPU chrome.
@@ -127,6 +128,9 @@ pub fn parse_cli_args(args: [str]) -> CliArgs {
             i += 1u64
         } else if arg == "--fresh" {
             out.fresh_start = true
+            i += 1u64
+        } else if arg == "--reduced-motion" {
+            out.reduced_motion = true
             i += 1u64
         } else if arg == "--multi-tab" && i + 1u64 < n {
             out.multi_tab_urls = parse_csv_urls(args[i + 1u64])

@@ -16,9 +16,18 @@ priv struct EditorialRelease {
 priv fn curated_releases() -> Vec<EditorialRelease> {
     [
         EditorialRelease {
-            version: "v0.7.0"
+            version: "v0.8.0"
             date: "Hoy"
             is_current: true
+            notes: [
+                EditorialNote { category: "DISEÑO", accent: true, text: "Kit packages/components en 3 capas con bordes oscuros translúcidos, escala solo al presionar y grosor óptico de iconos." }
+                EditorialNote { category: "ESTABILIDAD", accent: false, text: "Contraste WCAG 2.2 AA verificado en los 3 temas y soporte nativo de movimiento reducido en Windows." }
+            ]
+        }
+        EditorialRelease {
+            version: "v0.7.0"
+            date: "2026-12-25"
+            is_current: false
             notes: [
                 EditorialNote { category: "DISEÑO", accent: true, text: "Interfaz Blood Press obsidiana con 2 fijadas grandes, favicons reales y animaciones con resorte." }
                 EditorialNote { category: "VELOCIDAD", accent: false, text: "Scroll fluido en páginas web y retorno instantáneo al cerrar una pestaña." }
@@ -129,14 +138,15 @@ priv fn draw_cat_badge(key: str, category: str, theme: ArteryTheme, mut v: ui.Vi
     }
 }
 
-/// Renders the Blood Press editorial broadsheet Novedades timeline with interactive category filters.
-pub fn draw_changelog_v4(
+/// Renders the editorial broadsheet Novedades timeline with interactive category filters.
+pub fn draw_changelog_v4_with(
     releases: artery.releases.ReleasesState,
     filter: ChangelogFilter,
     theme: ArteryTheme,
+    policy: artery.components.MotionPolicy,
     mut v: ui.View<ChromeAction>,
 ) {
-    let card_style = overlay_card_style(theme, mut v)
+    let card_style = bp_overlay_card_with(false, theme, policy, mut v)
     let ver_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_bold(16.0) })
     let date_style = v.style(ui.Style { color: .Some(theme.ink_faint), font: font_regular(11.5) })
     let item_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(12.5) })
@@ -150,10 +160,10 @@ pub fn draw_changelog_v4(
             draw_available_banner(info, theme, mut v)
         }
         v.row("cl_filters", ui.Box { w: .Fill, h: .Hug, gap: 3.0, pad: ui.Insets.all(3.0), style: track_style }) { mut v =>
-            artery.components.sliding_segment_item("cl_f_all", "Todas", "cl_filter_plate", 26.0, filter == .All, ChromeAction.SetChangelogFilter(.All), comp_theme, mut v)
-            artery.components.sliding_segment_item("cl_f_spd", "Velocidad", "cl_filter_plate", 26.0, filter == .Speed, ChromeAction.SetChangelogFilter(.Speed), comp_theme, mut v)
-            artery.components.sliding_segment_item("cl_f_dsn", "Diseño", "cl_filter_plate", 26.0, filter == .Design, ChromeAction.SetChangelogFilter(.Design), comp_theme, mut v)
-            artery.components.sliding_segment_item("cl_f_stb", "Estabilidad", "cl_filter_plate", 26.0, filter == .Stability, ChromeAction.SetChangelogFilter(.Stability), comp_theme, mut v)
+            artery.components.sliding_segment_item("cl_f_all", "Todas", "cl_filter_plate", 26.0, filter == .All, ChromeAction.SetChangelogFilter(.All), comp_theme, policy, mut v)
+            artery.components.sliding_segment_item("cl_f_spd", "Velocidad", "cl_filter_plate", 26.0, filter == .Speed, ChromeAction.SetChangelogFilter(.Speed), comp_theme, policy, mut v)
+            artery.components.sliding_segment_item("cl_f_dsn", "Diseño", "cl_filter_plate", 26.0, filter == .Design, ChromeAction.SetChangelogFilter(.Design), comp_theme, policy, mut v)
+            artery.components.sliding_segment_item("cl_f_stb", "Estabilidad", "cl_filter_plate", 26.0, filter == .Stability, ChromeAction.SetChangelogFilter(.Stability), comp_theme, policy, mut v)
         }
         artery.components.hairline("top_rule", false, comp_theme, mut v)
         v.scroll("changelog_list", ui.Box { w: .Fill, h: .Hug, max_h: 480.0, gap: 0.0 }) { mut v =>
@@ -186,6 +196,15 @@ pub fn draw_changelog_v4(
         }
         v.text("changelog_hint", "Desliza para ver versiones anteriores.", hint_style)
     }
+}
+
+pub fn draw_changelog_v4(
+    releases: artery.releases.ReleasesState,
+    filter: ChangelogFilter,
+    theme: ArteryTheme,
+    mut v: ui.View<ChromeAction>,
+) {
+    draw_changelog_v4_with(releases, filter, theme, artery.components.MotionPolicy.default(), mut v)
 }
 
 /// Compatibility wrapper calling `draw_changelog_v4` with `.All`.

@@ -103,11 +103,11 @@ test "Blood Press tokens, spring tokens, ChromeFavicons, and badge/monogram prim
     assert favicon_for_url("https://example.org", favs) == favs.globe
 
     assert TOKEN_BOUNCE.enter == SPRING_BOUNCE_S
-    assert TOKEN_BOUNCE.exit == SPRING_CONTROL
+    assert TOKEN_BOUNCE.exit == artery.components.SPRING_DISMISS
     assert TOKEN_SPIN.enter == SPRING_SPIN_S
     assert TOKEN_SPIN.exit == SPRING_SPIN_S
     assert TOKEN_PANEL.enter == SPRING_PANEL
-    assert TOKEN_PANEL.exit == SPRING_CONTROL
+    assert TOKEN_PANEL.exit == artery.components.SPRING_DISMISS
 
     let f = make_frame()
     assert f.favicons.globe.is_none()

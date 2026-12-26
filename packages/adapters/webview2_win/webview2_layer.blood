@@ -32,6 +32,7 @@ pub extern service ArteryWv2Raw {
     fn close_tab(tab_id: u64) -> () = "artery_wv2_close_tab"
     fn style_window_dark(hwnd: u64) -> () = "artery_wv2_style_window_dark"
     fn focus_host(hwnd: u64) -> () = "artery_wv2_focus_host"
+    fn prefers_reduced_motion() -> u32 = "artery_wv2_prefers_reduced_motion"
     fn set_eco_profile(eco: u32) -> () = "artery_wv2_set_eco_profile"
     fn detach_console() -> () = "artery_wv2_detach_console"
     fn trim_memory() -> () = "artery_wv2_trim_memory"
@@ -103,6 +104,11 @@ pub fn style_window_dark(hwnd: u64) -> () needs { ArteryWv2Raw } {
 /// Requests Win32 keyboard focus for the host window handle `hwnd`.
 pub fn focus_host(hwnd: u64) -> () needs { ArteryWv2Raw } {
     ArteryWv2Raw.focus_host(hwnd)
+}
+
+/// Returns true when Windows client-area animations are disabled by the user.
+pub fn prefers_reduced_motion() -> bool needs { ArteryWv2Raw } {
+    ArteryWv2Raw.prefers_reduced_motion() != 0u32
 }
 
 /// Configures the WebView2 environment memory profile (1 = Eco, 0 = Balanced).

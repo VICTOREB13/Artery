@@ -19,10 +19,9 @@ priv fn draw_quick_card(
     badge_hex: u32,
     href: str,
     theme: ArteryTheme,
+    policy: artery.components.MotionPolicy,
     mut v: ui.View<artery.navigation.NavMsg>,
 ) {
-    let hov = v.hover_within(v.scope_id().child(key))
-    let sc = v.spring("qk_$key", if hov { 1.035 } else { 1.0 }, artery.components.TOKEN_BOUNCE)
     let card_style = v.style(ui.Style {
         bg: .Some(theme.surface_raised)
         hover_bg: .Some(theme.surface_overlay)
@@ -32,8 +31,8 @@ priv fn draw_quick_card(
         border_w: HAIRLINE_H
         radius: CONTROL_RADIUS
         corners: .Rounded
-        scale: sc
         pressed_opacity: .Some(0.84)
+        transition: .Curve(policy.scale_spring(artery.components.SPRING_HIGHLIGHT))
     })
     let label_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(13.0) })
     let hint_style = v.style(ui.Style { color: .Some(theme.ink_faint), font: font_regular(10.5) })
@@ -48,7 +47,7 @@ priv fn draw_quick_card(
         style: card_style
     }) { mut v =>
         v.on_click(.QuickOpen(href.clone()))
-        artery.components.favicon_or_monogram("badge", fav_id, monogram, 20.0, mono_bg, mono_fg, mut v)
+        artery.components.media_or_monogram("badge", fav_id, monogram, 20.0, mono_bg, mono_fg, mut v)
         v.decorative()
         v.col("meta", ui.Box { w: .Fill, h: .Hug, gap: 1.0 }) { mut v =>
             v.text("label", label, label_style)
@@ -57,13 +56,14 @@ priv fn draw_quick_card(
     }
 }
 
-/// Renders the signature Blood Press StartPage with optional brand mark, tilting ink stamp,
-/// crimson IR submit button, and hover-bouncing SVG favicon quick cards.
-pub fn draw_startpage_v4(
+/// Renders the editorial StartPage with brand mark, ink stamp, centered IR button,
+/// and hover-tinted SVG favicon quick cards (no hover scale per Rule B4).
+pub fn draw_startpage_v4_with(
     state: artery.navigation.NavState,
     theme: ArteryTheme,
     favicons: ChromeFavicons,
     artery_mark_id: ui.ImageId,
+    policy: artery.components.MotionPolicy,
     mut v: ui.View<artery.navigation.NavMsg>,
 ) {
     let bg_style = v.style(ui.Style { bg: .Some(theme.surface_sunken) })
@@ -103,10 +103,6 @@ pub fn draw_startpage_v4(
         text_trim: .Cap
     })
     let comp_theme = to_component_theme(theme)
-    let stamp_hov = v.hover_within(v.scope_id().child("brand_stamp"))
-    let stamp_sc = v.spring("stamp_sc", if stamp_hov { 1.05 } else { 1.0 }, artery.components.TOKEN_BOUNCE)
-    let stamp_rot = v.spring("stamp_rot", if stamp_hov { -1.5 } else { 0.0 }, artery.components.TOKEN_BOUNCE)
-    let stamp_wrap = v.style(ui.Style { scale: stamp_sc, rotation: stamp_rot, anchor_x: 0.5, anchor_y: 0.5 })
 
     v.col("startpage", ui.Box {
         w: .Fill
@@ -126,7 +122,7 @@ pub fn draw_startpage_v4(
                 v.text("brand_dot", BRAND_DOT, dot_accent_style)
             }
         }
-        v.row("brand_stamp", ui.Box { w: .Hug, h: .Hug, style: stamp_wrap }) { mut v =>
+        v.row("brand_stamp", ui.Box { w: .Hug, h: .Hug }) { mut v =>
             artery.components.stamp_badge("badge", BRAND_STAMP, true, comp_theme, mut v)
         }
         v.text("brand_subtitle", START_SUBTITLE, subtitle_style)
@@ -139,7 +135,7 @@ pub fn draw_startpage_v4(
             pad: ui.Insets.xy(10.0, 0.0)
             style: search_box_style
         }) { mut v =>
-            artery.components.pulse_dot("search_dot", false, theme.accent_pulse, mut v)
+            artery.components.pulse_dot("search_dot", false, theme.accent_pulse, policy, mut v)
             v.field(
                 "start_search",
                 START_SEARCH_LABEL,
@@ -155,11 +151,21 @@ pub fn draw_startpage_v4(
             v.button_box("start_go", "IR", .Fixed { pt: 44.0 }, .Fixed { pt: 30.0 }, go_style, .SubmitStartSearch(state.start_search_input.clone()))
         }
         v.row("quick_links", ui.Box { w: .Hug, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
-            draw_quick_card("quick_google", "Google", "google.com", favicons.google, "G", 0x4285f4u32, QUICK_GOOGLE_URL, theme, mut v)
-            draw_quick_card("quick_github", "GitHub", "github.com", favicons.github, "GH", 0x24292fu32, QUICK_GITHUB_URL, theme, mut v)
-            draw_quick_card("quick_blood", "Blood Lang", "blood-lang.org", favicons.blood_lang, "B", 0xff2542u32, QUICK_BLOOD_URL, theme, mut v)
+            draw_quick_card("quick_google", "Google", "google.com", favicons.google, "G", 0x4285f4u32, QUICK_GOOGLE_URL, theme, policy, mut v)
+            draw_quick_card("quick_github", "GitHub", "github.com", favicons.github, "GH", 0x24292fu32, QUICK_GITHUB_URL, theme, policy, mut v)
+            draw_quick_card("quick_blood", "Blood Lang", "blood-lang.org", favicons.blood_lang, "B", 0xff2542u32, QUICK_BLOOD_URL, theme, policy, mut v)
         }
     }
+}
+
+pub fn draw_startpage_v4(
+    state: artery.navigation.NavState,
+    theme: ArteryTheme,
+    favicons: ChromeFavicons,
+    artery_mark_id: ui.ImageId,
+    mut v: ui.View<artery.navigation.NavMsg>,
+) {
+    draw_startpage_v4_with(state, theme, favicons, artery_mark_id, artery.components.MotionPolicy.default(), mut v)
 }
 
 priv fn draw_startpage_themed(

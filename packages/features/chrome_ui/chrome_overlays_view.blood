@@ -1,17 +1,11 @@
 namespace artery.chrome_ui
 
+priv fn bp_overlay_card_with(instant: bool, theme: ArteryTheme, policy: artery.components.MotionPolicy, mut v: ui.View<ChromeAction>) -> ui.StyleId {
+    artery.components.overlay_card(instant, to_component_theme(theme), policy, mut v)
+}
+
 priv fn bp_overlay_card(instant: bool, theme: ArteryTheme, mut v: ui.View<ChromeAction>) -> ui.StyleId {
-    v.style(ui.Style {
-        bg: .Some(theme.surface_base)
-        border: .Some(theme.border_strong)
-        border_w: HAIRLINE_H
-        radius: OVERLAY_RADIUS
-        corners: .Rounded
-        fade_enter: !instant
-        enter_dy: if instant { 0.0 } else { 8.0 }
-        transition: if instant { .Snap } else { .Curve(SPRING_PANEL) }
-        clip_children: true
-    })
+    bp_overlay_card_with(instant, theme, artery.components.MotionPolicy.default(), mut v)
 }
 
 priv fn overlay_card_style(theme: ArteryTheme, mut v: ui.View<ChromeAction>) -> ui.StyleId {

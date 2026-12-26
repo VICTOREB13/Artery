@@ -1,40 +1,55 @@
 namespace artery.components
 
-// Blood Press GPU spring motion tokens.
-pub const SPRING_SNAP: ui.motion.Spring = ui.motion.Spring { duration: 0.11, bounce: 0.0 }
-pub const SPRING_CONTROL: ui.motion.Spring = ui.motion.Spring { duration: 0.16, bounce: 0.18 }
-pub const SPRING_PANEL: ui.motion.Spring = ui.motion.Spring { duration: 0.22, bounce: 0.10 }
-pub const SPRING_PILL: ui.motion.Spring = ui.motion.Spring { duration: 0.24, bounce: 0.22 }
-pub const SPRING_SIDEBAR: ui.motion.Spring = ui.motion.Spring { duration: 0.26, bounce: 0.06 }
-pub const SPRING_BOUNCE_S: ui.motion.Spring = ui.motion.Spring { duration: 0.30, bounce: 0.48 }
-pub const SPRING_SPIN_S: ui.motion.Spring = ui.motion.Spring { duration: 0.46, bounce: 0.16 }
+pub const SCALE_PRESS: f32 = 0.97
+pub const SCALE_CHOICE: f32 = 0.985
 
-pub const TOKEN_BOUNCE: ui.motion.Token = ui.motion.Token {
-    enter: SPRING_BOUNCE_S
-    exit: SPRING_CONTROL
+// Frequency-gated GPU spring tokens (Rule B1-B3).
+pub const SPRING_PRESS: ui.motion.Spring = ui.motion.Spring { duration: 0.12, bounce: 0.12 }
+pub const SPRING_POP: ui.motion.Spring = ui.motion.Spring { duration: 0.18, bounce: 0.10 }
+pub const SPRING_SELECTION: ui.motion.Spring = ui.motion.Spring { duration: 0.19, bounce: 0.04 }
+pub const SPRING_HIGHLIGHT: ui.motion.Spring = ui.motion.Spring { duration: 0.15, bounce: 0.0 }
+pub const SPRING_DIALOG: ui.motion.Spring = ui.motion.Spring { duration: 0.30, bounce: 0.0 }
+pub const SPRING_TOAST: ui.motion.Spring = ui.motion.Spring { duration: 0.18, bounce: 0.10 }
+pub const SPRING_THUMB: ui.motion.Spring = ui.motion.Spring { duration: 0.20, bounce: 0.10 }
+pub const SPRING_SIDEBAR: ui.motion.Spring = ui.motion.Spring { duration: 0.26, bounce: 0.0 }
+pub const SPRING_DISMISS: ui.motion.Spring = ui.motion.Spring { duration: 0.14, bounce: 0.0 }
+
+// Compatibility aliases mapped onto the frequency-gated catalog.
+pub const SPRING_SNAP: ui.motion.Spring = SPRING_PRESS
+pub const SPRING_CONTROL: ui.motion.Spring = SPRING_HIGHLIGHT
+pub const SPRING_PANEL: ui.motion.Spring = SPRING_DIALOG
+pub const SPRING_PILL: ui.motion.Spring = SPRING_SELECTION
+
+// Rare/micro accents only (never frequent buttons or cards).
+pub const SPRING_BOUNCE_S: ui.motion.Spring = ui.motion.Spring { duration: 0.24, bounce: 0.28 }
+pub const SPRING_SPIN_S: ui.motion.Spring = ui.motion.Spring { duration: 0.44, bounce: 0.12 }
+
+pub const TOKEN_BOUNCE: ui.motion.Token = ui.motion.Token { enter: SPRING_BOUNCE_S, exit: SPRING_DISMISS }
+pub const TOKEN_SPIN: ui.motion.Token = ui.motion.Token { enter: SPRING_SPIN_S, exit: SPRING_SPIN_S }
+pub const TOKEN_PANEL: ui.motion.Token = ui.motion.Token { enter: SPRING_DIALOG, exit: SPRING_DISMISS }
+pub const TOKEN_SIDEBAR: ui.motion.Token = ui.motion.Token { enter: SPRING_SIDEBAR, exit: SPRING_DISMISS }
+pub const TOKEN_PILL: ui.motion.Token = ui.motion.Token { enter: SPRING_SELECTION, exit: SPRING_HIGHLIGHT }
+
+/// Press-only scale helper (Rule B4): never scales on hover, returns 1.0 under reduced motion.
+pub fn scale_press(pressed: bool, is_card: bool, policy: MotionPolicy) -> f32 {
+    if !policy.allows_spatial() || !pressed { return 1.0 }
+    if is_card { SCALE_CHOICE } else { SCALE_PRESS }
 }
 
-pub const TOKEN_SPIN: ui.motion.Token = ui.motion.Token {
-    enter: SPRING_SPIN_S
-    exit: SPRING_SPIN_S
+/// Spatial zoom helper respecting `MotionPolicy`.
+pub fn zoom_scale_with<Msg>(
+    key: str,
+    active: bool,
+    active_scale: f32,
+    rest_scale: f32,
+    policy: MotionPolicy,
+    mut v: ui.View<Msg>,
+) -> f32 {
+    if !policy.allows_spatial() { return rest_scale }
+    v.spring(key, if active { active_scale } else { rest_scale }, policy.scale_token(TOKEN_BOUNCE))
 }
 
-pub const TOKEN_PANEL: ui.motion.Token = ui.motion.Token {
-    enter: SPRING_PANEL
-    exit: SPRING_CONTROL
-}
-
-pub const TOKEN_SIDEBAR: ui.motion.Token = ui.motion.Token {
-    enter: SPRING_SIDEBAR
-    exit: SPRING_CONTROL
-}
-
-pub const TOKEN_PILL: ui.motion.Token = ui.motion.Token {
-    enter: SPRING_PILL
-    exit: SPRING_PILL
-}
-
-/// Returns a spring-driven zoom scale between `rest_scale` and `active_scale`.
+/// Convenience zoom helper with default `MotionPolicy`.
 pub fn zoom_scale<Msg>(
     key: str,
     active: bool,
@@ -42,10 +57,21 @@ pub fn zoom_scale<Msg>(
     rest_scale: f32,
     mut v: ui.View<Msg>,
 ) -> f32 {
-    v.spring(key, if active { active_scale } else { rest_scale }, TOKEN_BOUNCE)
+    zoom_scale_with(key, active, active_scale, rest_scale, MotionPolicy.default(), mut v)
 }
 
-/// Returns a spring-driven clockwise rotation in degrees modulo 1000 full turns.
+/// Clockwise rotation helper in degrees respecting `MotionPolicy`.
+pub fn spin_angle_with<Msg>(
+    key: str,
+    turns: u64,
+    policy: MotionPolicy,
+    mut v: ui.View<Msg>,
+) -> f32 {
+    if !policy.allows_spatial() { return 0.0 }
+    v.spring(key, (turns % 1000u64).to_f32() * 360.0, policy.scale_token(TOKEN_SPIN))
+}
+
+/// Convenience rotation helper with default `MotionPolicy`.
 pub fn spin_angle<Msg>(key: str, turns: u64, mut v: ui.View<Msg>) -> f32 {
-    v.spring(key, (turns % 1000u64).to_f32() * 360.0, TOKEN_SPIN)
+    spin_angle_with(key, turns, MotionPolicy.default(), mut v)
 }
