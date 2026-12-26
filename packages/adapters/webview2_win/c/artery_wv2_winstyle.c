@@ -173,9 +173,9 @@ void artery_wv2_style_window_dark(uint64_t hwnd_u64) {
             dwm, "DwmSetWindowAttribute");
         if (set_attr) {
             BOOL dark = TRUE;
-            COLORREF border = 0x00312A27u;  /* #272a31 BGR */
-            COLORREF caption = 0x0016120Fu; /* #0f1216 BGR */
-            COLORREF text = 0x00E7E2DEu;    /* #dee2e7 BGR */
+            COLORREF border = 0x00252323u;  /* #232325 BGR */
+            COLORREF caption = 0x000D0C0Cu; /* #0c0c0d BGR */
+            COLORREF text = 0x00DDE1E3u;    /* #e3e1dd BGR */
             (void)set_attr(hwnd, ARTERY_DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
             (void)set_attr(hwnd, ARTERY_DWMWA_BORDER_COLOR, &border, sizeof(border));
             (void)set_attr(hwnd, ARTERY_DWMWA_CAPTION_COLOR, &caption, sizeof(caption));

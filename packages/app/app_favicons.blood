@@ -8,6 +8,7 @@ const ARTERY_MARK_RASTER_PX: u64 = 64u64
 pub struct FaviconSet {
     pub google: ui.ImageId = ui.ImageId.none()
     pub github: ui.ImageId = ui.ImageId.none()
+    pub github_light: ui.ImageId = ui.ImageId.none()
     pub blood_lang: ui.ImageId = ui.ImageId.none()
     pub globe: ui.ImageId = ui.ImageId.none()
 }
@@ -58,11 +59,41 @@ priv fn upload_one_favicon(
     }
 }
 
+priv fn render_github_dark_svg() -> Option<DecodedImage> needs { std.sys.Fs } {
+    let path = resolve_asset_path("favicons/github.svg")
+    let raw_opt: Option<str> = try std.sys.Fs.read_text(path)
+    let raw = match raw_opt { .Some(s) => s, .None => return .None }
+    let needle = "#e6edf3"
+    let nlen = needle.len()
+    let rlen = raw.len()
+    let out = std.bytes.Bytes.with_capacity(rlen)
+    let i: u64 = 0u64
+    while i < rlen {
+        if i + nlen <= rlen && raw[i..i + nlen] == needle {
+            out.push_str("#111111")
+            i += nlen
+        } else {
+            out.push_byte(raw.byte(i))
+            i += 1u64
+        }
+    }
+    let tinted = out.into_str_lossy()
+    let bytes = std.bytes.of_str(tinted)
+    let surf = match try svg.render(bytes.view_of(), FAVICON_RASTER_PX, FAVICON_RASTER_PX) { .Ok(s) => s, .Err(_) => return .None }
+    if surf.width == 0u64 || surf.height == 0u64 || !has_visible_pixel(surf.pixels.view_of()) { return .None }
+    .Some(DecodedImage { w: surf.width, h: surf.height, rgba: surf.pixels })
+}
+
 /// Rasterizes and uploads the StartPage quick-link and fallback globe favicons.
 pub fn upload_favicon_set(mut sh: ui.Window) -> FaviconSet needs { ui.WindowHost, std.sys.Fs } {
+    let gh_light = match render_github_dark_svg() {
+        .Some(img) => sh.upload_image(img.rgba.view_of(), img.w, img.h)
+        .None => ui.ImageId.none()
+    }
     FaviconSet {
         google: upload_one_favicon(mut sh, "google")
         github: upload_one_favicon(mut sh, "github")
+        github_light: gh_light
         blood_lang: upload_one_favicon(mut sh, "blood-lang")
         globe: upload_one_favicon(mut sh, "globe")
     }
@@ -72,11 +103,18 @@ pub fn upload_favicon_set(mut sh: ui.Window) -> FaviconSet needs { ui.WindowHost
 pub fn try_upload_favicons_and_mark(
     mut r: ui.app.Runner<u64, AppMsg>,
     mut state: AppState,
-) needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } {
+) needs { ui.WindowHost, artery.webview2_win.ArteryWv2Raw, std.sys.Fs, std.sys.Stdio } {
     if state.favicons_uploaded { return }
     let ix = match r.find_slot(MAIN_WIN) {
         .Some(v) => v
         .None => return
+    }
+    if state.host_hwnd == 0u64 {
+        let hwnd = artery.webview2_win.find_host_hwnd(WINDOW_TITLE)
+        if hwnd != 0u64 {
+            state.host_hwnd = hwnd
+            artery.webview2_win.style_window_dark(hwnd)
+        }
     }
     let mark_img = render_artery_mark_svg()
     let leased = r.take_slot(ix)

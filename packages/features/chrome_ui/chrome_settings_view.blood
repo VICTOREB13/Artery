@@ -54,7 +54,7 @@ priv fn bp_perf_segment_chip(
     theme: ArteryTheme,
     mut v: ui.View<ChromeAction>,
 ) {
-    let target_sc = if active { 1.03 } else { 0.98 }
+    let target_sc = if active { 1.02 } else { 1.0 }
     let sc = v.spring(spring_key, target_sc, TOKEN_BOUNCE)
     let style = v.style(ui.Style {
         bg: .Some(if active { theme.accent_pulse } else { ui.Color.clear() })
@@ -82,7 +82,7 @@ priv fn theme_swatch_card(
 ) {
     let preview = ArteryTheme.for_id(tid)
     let active = tid == active_id
-    let target_sc = if active { 1.035 } else { 0.985 }
+    let target_sc = if active { 1.025 } else { 1.0 }
     let sc = v.spring("zoom_$key", target_sc, TOKEN_BOUNCE)
     let card_style = v.style(ui.Style {
         bg: .Some(if active { theme.surface_selected } else { theme.surface_base })

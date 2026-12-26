@@ -146,17 +146,17 @@ test "CheckNow handles up-to-date and available releases" {
     assert state.status == .UpToDate { current: APP_VERSION }
     assert !has_update(state)
 
-    gw.with_mutex { s => s.next_release = .Some(sample_release("v0.7.0")) }
+    gw.with_mutex { s => s.next_release = .Some(sample_release("v9.0.0")) }
     provide { ReleaseGateway.Memory(gw) } {
         assert !handle_msg(mut state, .CheckNow)
     }
     assert has_update(state)
-    assert state.last_checked_url == "https://github.com/VICTOREB13/Artery/releases/tag/v0.7.0"
+    assert state.last_checked_url == "https://github.com/VICTOREB13/Artery/releases/tag/v9.0.0"
     assert state.remote_notes.contains("Mejora")
 }
 
 test "ApplyAvailable downloads, schedules apply, and requests quit" {
-    let gw = Shared.new_mutex(FakeGatewayState { next_release: .Some(sample_release("v0.7.0")) })
+    let gw = Shared.new_mutex(FakeGatewayState { next_release: .Some(sample_release("v9.0.0")) })
     defer Shared.release_mutex(move gw)
     let state = ReleasesState.new()
     let should_quit = provide { ReleaseGateway.Memory(gw) } {
@@ -168,10 +168,10 @@ test "ApplyAvailable downloads, schedules apply, and requests quit" {
         })
     }
     assert should_quit
-    assert state.status == .ReadyToRestart { version: "v0.7.0" }
+    assert state.status == .ReadyToRestart { version: "v9.0.0" }
     gw.with_mutex { s =>
         assert s.download_calls == 1 && s.apply_calls == 1
-        assert s.last_zip_path == "C:\\Temp\\upd\\artery-v0.7.0-win-x64.zip"
+        assert s.last_zip_path == "C:\\Temp\\upd\\artery-v9.0.0-win-x64.zip"
     }
 }
 
@@ -195,7 +195,7 @@ test "CheckNow maps private 404 and rate-limit errors to plain Spanish" {
 
 test "ApplyAvailable checksum mismatch aborts without scheduling apply" {
     let gw = Shared.new_mutex(FakeGatewayState {
-        next_release: .Some(sample_release("v0.7.0")),
+        next_release: .Some(sample_release("v9.0.0")),
         next_verify_err: .Some(.ChecksumMismatch { expected: "aaa", actual: "bbb" }),
     })
     defer Shared.release_mutex(move gw)

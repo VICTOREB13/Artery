@@ -256,52 +256,38 @@ test "suggestions, history, bookmarks, and importer overlays render and emit act
 
     let f_sug = make_frame()
     f_sug.overlay = .Suggestions
-    f_sug.suggestions = [
-        artery.omnibox.OmniboxSuggestion { kind: .Bang, title: "Google", url: "https://www.google.com", hint: "!g" },
-    ]
+    f_sug.suggestions = [artery.omnibox.OmniboxSuggestion { kind: .Bang, title: "Google", url: "https://www.google.com", hint: "!g" }]
     let w_sug = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w_sug.step_with(f_sug, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
     assert w_sug.rect_of(host.child("suggestions_overlay").child("sug_row").index(0u64)) is .Some(_)
-
     let f_hist = make_frame()
     f_hist.overlay = .History
-    f_hist.history.entries = [
-        artery.core.HistoryEntry { url: "https://blood-lang.org", title: "Blood Lang", visit_count: 3u32, last_visited_ms: 100u64 },
-    ]
+    f_hist.history.entries = [artery.core.HistoryEntry { url: "https://blood-lang.org", title: "Blood Lang", visit_count: 3u32, last_visited_ms: 100u64 }]
     let h_hist = V3Harness { frame: f_hist }
     let w_hist = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w_hist.step_with(h_hist.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
     let clear_btn = host.child("history_overlay").child("history_tools").child("clear_history")
     assert w_hist.rect_of(clear_btn) is .Some(_)
     click_center(mut h_hist, mut w_hist, clear_btn)
-    assert h_hist.actions.len() == 1u64
-    assert h_hist.actions[0] is .ClearHistory
-
+    assert h_hist.actions.len() == 1u64 && h_hist.actions[0] is .ClearHistory
     let f_bm = make_frame()
     f_bm.overlay = .Bookmarks
-    f_bm.bookmarks.entries = [
-        artery.core.BookmarkEntry { id: 1u64, url: "https://github.com", title: "GitHub", folder: "Dev", created_ms: 1u64 },
-    ]
+    f_bm.bookmarks.entries = [artery.core.BookmarkEntry { id: 1u64, url: "https://github.com", title: "GitHub", folder: "Dev", created_ms: 1u64 }]
     let h_bm = V3Harness { frame: f_bm }
     let w_bm = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w_bm.step_with(h_bm.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
     let rm_btn = host.child("bookmarks_overlay").child("bookmarks_list").child("bm_row").index(0u64).child("remove")
     assert w_bm.rect_of(rm_btn) is .Some(_)
     click_center(mut h_bm, mut w_bm, rm_btn)
-    assert h_bm.actions.len() == 1u64
-    assert h_bm.actions[0] is .RemoveBookmark(_)
-
+    assert h_bm.actions.len() == 1u64 && h_bm.actions[0] is .RemoveBookmark(_)
     let f_imp = make_frame()
     f_imp.overlay = .Importer
-    f_imp.importer.profiles = [
-        artery.core.DetectedProfile { id: "chrome-default", browser: .Chrome, name: "Default", has_bookmarks: true, has_history: true },
-    ]
+    f_imp.importer.profiles = [artery.core.DetectedProfile { id: "chrome-default", browser: .Chrome, name: "Default", has_bookmarks: true, has_history: true }]
     let h_imp = V3Harness { frame: f_imp }
     let w_imp = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w_imp.step_with(h_imp.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
     let imp_btn = host.child("importer_overlay").child("prof_row").index(0u64).child("run_import")
     assert w_imp.rect_of(imp_btn) is .Some(_)
     click_center(mut h_imp, mut w_imp, imp_btn)
-    assert h_imp.actions.len() == 1u64
-    assert h_imp.actions[0] is .RunImport(_)
+    assert h_imp.actions.len() == 1u64 && h_imp.actions[0] is .RunImport(_)
 }

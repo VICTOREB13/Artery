@@ -21,29 +21,19 @@ pub fn overlay_card<Msg>(
     mut v: ui.View<Msg>,
 ) -> ui.StyleId {
     v.style(ui.Style {
-        bg: .Some(theme.surface_overlay)
-        gradient: .Some(ui.Gradient {
-            r#from: theme.surface_overlay
-            to: theme.surface_base
-            vertical: true
-            rim_alpha: 0.14
-        })
+        bg: .Some(theme.surface_base)
         border: .Some(theme.border_strong)
         border_w: HAIRLINE_H
         radius: OVERLAY_RADIUS
         corners: .Rounded
-        glass_rim: .Some(zen_rim(1.0, 0.10, 0.55, 0.05))
-        shadow_blur: 28.0
-        shadow_dy: 12.0
-        shadow_alpha: theme.shadow_alpha
         fade_enter: !instant
-        enter_dy: if instant { 0.0 } else { 8.0 }
+        enter_dy: if instant { 0.0 } else { 6.0 }
         transition: if instant { .Snap } else { .Curve(SPRING_PANEL) }
         clip_children: true
     })
 }
 
-/// Elevated content panel card style with optional accent border highlight.
+/// Crisp Blood Press content panel card style with optional crimson border highlight.
 pub fn panel_card<Msg>(
     highlight: bool,
     theme: ArteryTheme,
@@ -55,7 +45,6 @@ pub fn panel_card<Msg>(
         border_w: HAIRLINE_H
         radius: CONTROL_RADIUS
         corners: .Rounded
-        glass_rim: .Some(zen_rim(1.0, if highlight { 0.08 } else { 0.03 }, 0.38, 0.02))
     })
 }
 

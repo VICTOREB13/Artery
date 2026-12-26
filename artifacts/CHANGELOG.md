@@ -12,7 +12,28 @@ Registro histórico cronológico de hitos y releases de **Artery** (mantenido po
 
 ## [Unreleased]
 
-- Sin cambios pendientes en `main`; base limpia para iniciar el ciclo **v0.7.0**.
+- Sin cambios pendientes en `main`; base limpia para iniciar el ciclo **v0.8.0**.
+
+## [0.7.0] - 2026-12-25
+
+### Added
+- **Paquete puro `packages/components` (`artery.components`, `caps: []`) (Issue #62):**
+  - Kit reutilizable genérico (`<Msg>`) sin dependencias de dominio: `tokens.blood` (paletas **Blood Press** `Editorial Dark`, `Editorial Light`, `Hemo Night`), `motion.blood` (`TOKEN_BOUNCE`, `TOKEN_SPIN`, `TOKEN_PANEL`, `zoom_scale`, `spin_angle`), `media.blood` (`IconSet`, `FaviconSet`), `badge.blood`, `button.blood`, `controls.blood` y `surface.blood`.
+- **Rediseño nativo Blood Press × Arc Pulse UX en Blood GPU (Issue #62):**
+  - Estética obsidiana `#090909` con tinta cálida `#e3e1dd`, sellos carmesí `#ff2542`, líneas de `1px`, esquinas `2px` y cero halos difusos en `Ajustes` y controles (`VIEWPORT_INSET = 0.0`).
+  - Toggle de barra lateral junto al isotipo `ARTERY` dentro del sidebar (y solo aparece en la barra superior cuando está recogida), **2 fijadas grandes** (`Google` y `GitHub` `26×26`), StartPage `"Web nativa. Cero lastre."` con favicons SVG reales (incluyendo variante oscura de GitHub en `Editorial Light`), y `Novedades` editorial por categorías (`DISEÑO`, `VELOCIDAD`, `ESTABILIDAD`).
+  - Micro-animaciones reales con `v.spring`: zoom-bounce en tarjetas de tema y `Eco | Balanceado` (descanso nítido en `scale: 1.0`), giro `360°` en Recargar + barra carmesí `2px`, rebote Home, pop en estrella de marcador y `Ctrl+K` instantáneo (`0 ms`).
+- **Icono propio y favicons SVG (Issue #61):**
+  - `assets/brand/artery.ico` (7 tamaños RGBA `16..256px`), `artery-icon.svg`, `scripts/build-icon.ps1`, `scripts/embed-ico.py` (recurso PE `RT_ICON`/`RT_GROUP_ICON` incrustado en `dist/artery.exe`), `LoadImageW` + DWM Blood Press desde el frame 1 en `artery_wv2_winstyle.c`, y `packages/app/app_favicons.blood`.
+- **Design Lab HTML autocontenido (Issue #62):**
+  - Tres prototipos interactivos offline en `docs/design-lab/` (`01-blood-press.html`, `02-arc-pulse.html`, `03-artery-kinetic.html`).
+
+### Fixed
+- **Scroll fluido y restauración instantánea en CEF (Issue #59):** pump Win32 dirigido por eventos (`WM_ARTERY_CEF_PUMP`, `WM_ARTERY_CEF_ARM_TIMER`, guarda de reentrada `g_in_pump`), `--enable-smooth-scrolling`, `--enable-gpu-rasterization`, ocultación total en `select_tab` cuando `idx < 0`, `HWND_TOP` + `RedrawWindow` + `SW_HIDE` inmediato en `close_tab` + pump `0 ms`, y `on_favicon_urlchange`.
+- **Omnibox, paleta `Ctrl+K`, pestañas y cierre instantáneo (Issue #60):** `v.on_key` reubicado justo tras `v.field` en omnibox y paleta, clic por fila (`ConfirmIndex`), `loaded_tab_ids` + sincronización inmediata de URL/motor, selección de vecina adyacente y `select_tab` antes de `close_tab`, eliminación del `MemoryUsageTargetLevel = LOW` inmediato en WebView2, y umbrales Eco ajustados (`30s` suspend / `3min` discard).
+
+### Verified
+- `blood check`, `blood test` (`168/168`), `bun run check:all` (`exit 0`, Living Docs ALL 5 PASSED, SkillScorer `100/100`), 100% archivos propios `< 300 LoC`, icono embebido (`ExtractIconExW count: 2`), capturas HiDPI en vivo verificadas (`Dark`, `Light`, `Hemo Night`, `Ajustes`, `Novedades`, sidebar colapsado), y smoke tests CEF y WebView2 en `exit 0`.
 
 ## [0.6.0] - 2026-12-25
 

@@ -21,20 +21,16 @@ pub fn segmented_chip<Msg>(
     mut v: ui.View<Msg>,
 ) {
     let style = v.style(ui.Style {
-        bg: .Some(if active { theme.surface_raised } else { ui.Color.clear() })
-        hover_bg: .Some(if active { theme.surface_overlay } else { theme.surface_base })
-        pressed_bg: .Some(theme.surface_selected)
-        border: .Some(if active { theme.border_strong } else { ui.Color.clear() })
+        bg: .Some(if active { theme.accent_pulse } else { ui.Color.clear() })
+        hover_bg: .Some(if active { theme.accent_blood } else { theme.surface_base })
+        pressed_bg: .Some(if active { theme.accent_blood } else { theme.surface_selected })
+        border: .Some(if active { theme.accent_pulse } else { ui.Color.clear() })
         border_w: if active { HAIRLINE_H } else { 0.0 }
         radius: CONTROL_RADIUS
         corners: .Rounded
-        glass_rim: if active { .Some(zen_rim(1.0, 0.05, 0.45, 0.04)) } else { .None }
-        shadow_blur: if active { 8.0 } else { 0.0 }
-        shadow_dy: if active { 2.0 } else { 0.0 }
-        shadow_alpha: if active { 0.22 } else { 0.0 }
-        pressed_opacity: .Some(0.82)
+        pressed_opacity: .Some(0.84)
         transition: .Curve(SPRING_CONTROL)
-        color: .Some(if active { theme.ink_text } else { theme.ink_quiet })
+        color: .Some(if active { theme.accent_ink } else { theme.ink_quiet })
         font: font_medium_aligned(12.0, .Center)
         text_align: .Some(.Center)
         text_trim: .Cap
@@ -79,9 +75,6 @@ pub fn toggle_row<Msg>(
         bg: .Some(if checked { theme.accent_ink } else { theme.ink_text })
         radius: 1.0
         corners: .Rounded
-        shadow_blur: 4.0
-        shadow_dy: 1.0
-        shadow_alpha: 0.28
     })
     v.row(key, ui.Box {
         w: .Fill

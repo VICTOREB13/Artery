@@ -144,7 +144,11 @@ pub fn bump_nav_nonce(mut state: AppState, nav_msg: artery.navigation.NavMsg) {
 pub fn build_chrome_frame(state: AppState) -> artery.chrome_ui.ChromeFrame {
     let favicons = artery.chrome_ui.ChromeFavicons {
         google: state.favicons.google
-        github: state.favicons.github
+        github: if state.theme_id is .EditorialLight && !state.favicons.github_light.is_none() {
+            state.favicons.github_light
+        } else {
+            state.favicons.github
+        }
         blood_lang: state.favicons.blood_lang
         globe: state.favicons.globe
     }

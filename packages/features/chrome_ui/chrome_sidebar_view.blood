@@ -51,7 +51,7 @@ priv fn draw_workspace_segmented(tabs: artery.tabs.TabsState, theme: ArteryTheme
     v.row("workspaces_box", ui.Box { w: .Fill, h: .Hug, gap: 3.0, pad: ui.Insets.all(3.0), align: .Center, style: track_style }) { mut v =>
         for ws in tabs.workspaces {
             let active = ws.id == tabs.active_workspace_id
-            let sc = artery.components.zoom_scale("ws_zoom_${ws.id}", active, 1.0, 0.96, mut v)
+            let sc = artery.components.zoom_scale("ws_zoom_${ws.id}", active, 1.0, 1.0, mut v)
             let seg_style = v.style(ui.Style {
                 bg: .Some(if active { theme.accent_pulse } else { ui.Color.clear() })
                 hover_bg: .Some(if active { theme.accent_blood } else { theme.surface_overlay })

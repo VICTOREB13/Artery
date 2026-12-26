@@ -84,10 +84,10 @@ pub fn draw_chrome_v3(frame: ChromeFrame, mut v: ui.View<ChromeAction>) {
     v.row("chrome", ui.Box { w: .Fill, h: .Fill, style: root_style }) { mut v =>
         bind_v3_shortcuts(frame.overlay, mut v)
         if frame.tabs.sidebar_open {
-            draw_sidebar(frame.tabs, theme, name, update_ready, frame.icons, mut v)
+            draw_sidebar_v4(frame.tabs, theme, name, update_ready, frame.icons, frame.favicons, frame.artery_mark_id, mut v)
         }
         v.col("main", ui.Box { w: .Fill, h: .Fill, style: shell_style }) { mut v =>
-            draw_topbar_v3(frame.nav, frame.tabs, is_saved, theme, frame.icons, mut v)
+            draw_topbar_v4(frame.nav, frame.tabs, is_saved, theme, frame.icons, frame.reload_nonce, frame.home_nonce, mut v)
             match frame.overlay {
                 .None => {
                     if frame.nav.mode is .StartPage {
