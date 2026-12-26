@@ -43,16 +43,14 @@ pub const ERROR_STRIP_H: f32 = artery.components.ERROR_STRIP_H
 pub const TAB_ROW_H: f32 = artery.components.TAB_ROW_H
 pub const TAB_INDICATOR_H: f32 = artery.components.TAB_INDICATOR_H
 
-// Legacy v0.6.0 chrome geometry preserved for existing chrome_ui views & tests
-// until Wave 2 migrates them to artery.components.* Blood Press constants.
-pub const VIEWPORT_INSET: f32 = 6.0
-pub const SHELL_RADIUS: f32 = 12.0
-pub const OVERLAY_RADIUS: f32 = 16.0
-pub const OMNIBOX_RADIUS: f32 = 10.0
-pub const OMNIBOX_V3_RADIUS: f32 = 11.0
-pub const CONTROL_RADIUS: f32 = 8.0
-pub const START_SEARCH_RADIUS: f32 = 14.0
-pub const TAB_INDICATOR_W: f32 = 3.0
+pub const VIEWPORT_INSET: f32 = artery.components.VIEWPORT_INSET
+pub const SHELL_RADIUS: f32 = artery.components.SHELL_RADIUS
+pub const OVERLAY_RADIUS: f32 = artery.components.OVERLAY_RADIUS
+pub const OMNIBOX_RADIUS: f32 = artery.components.OMNIBOX_RADIUS
+pub const OMNIBOX_V3_RADIUS: f32 = artery.components.OMNIBOX_V3_RADIUS
+pub const CONTROL_RADIUS: f32 = artery.components.CONTROL_RADIUS
+pub const START_SEARCH_RADIUS: f32 = artery.components.START_SEARCH_RADIUS
+pub const TAB_INDICATOR_W: f32 = artery.components.TAB_INDICATOR_W
 
 /// Compatibility wrapper mirroring `artery.components.ArteryTheme` because Blood
 /// does not support transparent type aliases without a `where` refinement.

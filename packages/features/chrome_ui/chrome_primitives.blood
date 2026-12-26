@@ -3,6 +3,22 @@ namespace artery.chrome_ui
 // Motion tokens delegated to artery.components.
 pub const SPRING_PANEL: ui.motion.Spring = artery.components.SPRING_PANEL
 pub const SPRING_CONTROL: ui.motion.Spring = artery.components.SPRING_CONTROL
+pub const SPRING_BOUNCE_S: ui.motion.Spring = artery.components.SPRING_BOUNCE_S
+pub const SPRING_SPIN_S: ui.motion.Spring = artery.components.SPRING_SPIN_S
+pub const TOKEN_BOUNCE: ui.motion.Token = artery.components.TOKEN_BOUNCE
+pub const TOKEN_SPIN: ui.motion.Token = artery.components.TOKEN_SPIN
+pub const TOKEN_PANEL: ui.motion.Token = artery.components.TOKEN_PANEL
+
+/// Crisp Blood Press ink-stamp badge delegated to `artery.components.stamp_badge`.
+pub fn bp_stamp_badge(
+    key: str,
+    label: str,
+    accent: bool,
+    theme: ArteryTheme,
+    mut v: ui.View<ChromeAction>,
+) {
+    artery.components.stamp_badge(key, label, accent, to_component_theme(theme), mut v)
+}
 
 /// Subtle optical rim preset for elevated cards and omniboxes.
 pub fn zen_rim(width: f32, glow: f32, sheen: f32, wash: f32) -> ui.GlassRim {

@@ -53,12 +53,12 @@ test "ArteryTheme constructors expose Blood Press tokens and fonts" {
     assert color_eq(dark.surface_sunken, ui.Color.from_rgb(HEX_SURFACE_SUNKEN, 1.0))
     assert color_eq(dark.border_strong, ui.Color.from_rgb(HEX_BORDER_STRONG, 1.0))
     assert color_eq(dark.accent_ink, ui.Color.from_rgb(HEX_ACCENT_INK, 1.0))
-    assert color_eq(light.surface_sunken, ui.Color.from_rgb(0xffffffu32, 1.0))
+    assert color_eq(light.surface_sunken, ui.Color.from_rgb(0xf5f2ebu32, 1.0))
     assert !color_eq(light.border_strong, light.border_hairline)
     assert color_eq(light.accent_ink, ui.Color.from_rgb(0xffffffu32, 1.0))
-    assert color_eq(hemo.surface_sunken, ui.Color.from_rgb(0x0c0917u32, 1.0))
+    assert color_eq(hemo.surface_sunken, ui.Color.from_rgb(0x0d0919u32, 1.0))
     assert !color_eq(hemo.border_strong, hemo.border_hairline)
-    assert color_eq(hemo.accent_ink, ui.Color.from_rgb(0x110c20u32, 1.0))
+    assert color_eq(hemo.accent_ink, ui.Color.from_rgb(0x0d0919u32, 1.0))
 
     assert VIEWPORT_INSET == 0.0
     assert SHELL_RADIUS == 2.0
@@ -126,8 +126,8 @@ test "favicon_for_url resolves host safely and falls back to globe" {
 }
 
 test "motion tokens satisfy invariants and generic components render headlessly" {
-    assert SPRING_CONTROL.duration == 0.15
-    assert SPRING_CONTROL.bounce == 0.0
+    assert SPRING_CONTROL.duration == 0.16
+    assert SPRING_CONTROL.bounce == 0.18
     assert SPRING_PANEL.duration == 0.22
     assert SPRING_BOUNCE_S.duration > SPRING_CONTROL.duration
     assert SPRING_BOUNCE_S.bounce > 0.0

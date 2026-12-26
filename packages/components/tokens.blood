@@ -1,21 +1,21 @@
 namespace artery.components
 
-// Blood Press / Artery palette constants (sRGB hex, converted via ui.Color.from_rgb).
-pub const HEX_SURFACE_SUNKEN: u32 = 0x080b0fu32
-pub const HEX_SURFACE_BASE: u32 = 0x0f1216u32
-pub const HEX_SURFACE_RAISED: u32 = 0x15191eu32
-pub const HEX_SURFACE_OVERLAY: u32 = 0x1d2126u32
-pub const HEX_SURFACE_SELECTED: u32 = 0x232930u32
-pub const HEX_BORDER_HAIRLINE: u32 = 0x272a31u32
-pub const HEX_BORDER_STRONG: u32 = 0x3b4049u32
-pub const HEX_INK_TEXT: u32 = 0xdee2e7u32
-pub const HEX_INK_QUIET: u32 = 0x9a9fa6u32
-pub const HEX_INK_FAINT: u32 = 0x73787fu32
-pub const HEX_ACCENT_PULSE: u32 = 0xff4057u32
-pub const HEX_ACCENT_BLOOD: u32 = 0xe8605bu32
-pub const HEX_ACCENT_INK: u32 = 0xffffffu32
-pub const HEX_STATE_OK: u32 = 0x7ccd8eu32
-pub const HEX_STATE_WARN: u32 = 0xe0ae57u32
+// Blood Press palette constants (sRGB hex, converted via ui.Color.from_rgb).
+pub const HEX_SURFACE_SUNKEN: u32 = 0x090909u32
+pub const HEX_SURFACE_BASE: u32 = 0x0c0c0du32
+pub const HEX_SURFACE_RAISED: u32 = 0x111113u32
+pub const HEX_SURFACE_OVERLAY: u32 = 0x18181bu32
+pub const HEX_SURFACE_SELECTED: u32 = 0x202025u32
+pub const HEX_BORDER_HAIRLINE: u32 = 0x232325u32
+pub const HEX_BORDER_STRONG: u32 = 0x38383du32
+pub const HEX_INK_TEXT: u32 = 0xe3e1ddu32
+pub const HEX_INK_QUIET: u32 = 0x939089u32
+pub const HEX_INK_FAINT: u32 = 0x6c6962u32
+pub const HEX_ACCENT_PULSE: u32 = 0xff2542u32
+pub const HEX_ACCENT_BLOOD: u32 = 0xff4057u32
+pub const HEX_ACCENT_INK: u32 = 0x090909u32
+pub const HEX_STATE_OK: u32 = 0x5dd388u32
+pub const HEX_STATE_WARN: u32 = 0xebb44cu32
 
 // DirectWrite user font slots reserved for Allo (SIL OFL 1.1).
 pub const FACE_ALLO_REGULAR: u8 = 16u8
@@ -137,9 +137,9 @@ pub fn ArteryTheme.dark() -> ArteryTheme {
         raised: HEX_SURFACE_RAISED
         overlay: HEX_SURFACE_OVERLAY
         selected: HEX_SURFACE_SELECTED
-        shell: 0x0b0d12u32
-        grad_top: 0x1a131au32
-        grad_bot: 0x080b0fu32
+        shell: 0x050505u32
+        grad_top: 0x090909u32
+        grad_bot: 0x050505u32
         hairline: HEX_BORDER_HAIRLINE
         border_strong: HEX_BORDER_STRONG
         ink_text: HEX_INK_TEXT
@@ -147,11 +147,11 @@ pub fn ArteryTheme.dark() -> ArteryTheme {
         ink_faint: HEX_INK_FAINT
         pulse: HEX_ACCENT_PULSE
         blood: HEX_ACCENT_BLOOD
-        accent_soft_a: 0.16
+        accent_soft_a: 0.14
         accent_ink: HEX_ACCENT_INK
-        rim_rgb: 0xffd6dcu32
-        rim_a: 0.14
-        shadow_alpha: 0.36
+        rim_rgb: 0x38383du32
+        rim_a: 0.40
+        shadow_alpha: 0.40
         ok: HEX_STATE_OK
         warn: HEX_STATE_WARN
     })
@@ -160,56 +160,56 @@ pub fn ArteryTheme.dark() -> ArteryTheme {
 /// Returns the Blood Press Editorial Light theme.
 pub fn ArteryTheme.light() -> ArteryTheme {
     build_theme(ThemeHex {
-        sunken: 0xffffffu32
-        base: 0xf4f7fbu32
-        raised: 0xebeff4u32
-        overlay: 0xe2e7edu32
-        selected: 0xd4dbe5u32
-        shell: 0xe8edf4u32
-        grad_top: 0xfdf8f9u32
-        grad_bot: 0xf0f4f9u32
-        hairline: 0xc7d0dcu32
-        border_strong: 0x9aa6b8u32
-        ink_text: 0x1e2227u32
-        ink_quiet: 0x4e5359u32
-        ink_faint: 0x6b7179u32
-        pulse: 0xc52b30u32
-        blood: 0xb83b36u32
-        accent_soft_a: 0.12
+        sunken: 0xf5f2ebu32
+        base: 0xfaf8f3u32
+        raised: 0xefece4u32
+        overlay: 0xe6e2d8u32
+        selected: 0xdde0d8u32
+        shell: 0xebe8e1u32
+        grad_top: 0xfaf8f3u32
+        grad_bot: 0xefece4u32
+        hairline: 0xcfcac0u32
+        border_strong: 0xa9a295u32
+        ink_text: 0x111111u32
+        ink_quiet: 0x4b4943u32
+        ink_faint: 0x67635bu32
+        pulse: 0xd91c34u32
+        blood: 0xb8142au32
+        accent_soft_a: 0.11
         accent_ink: 0xffffffu32
-        rim_rgb: 0xffffffu32
-        rim_a: 0.72
-        shadow_alpha: 0.14
-        ok: 0x206b38u32
-        warn: 0x7e4f04u32
+        rim_rgb: 0xa9a295u32
+        rim_a: 0.35
+        shadow_alpha: 0.12
+        ok: 0x1d6f3du32
+        warn: 0x8a5600u32
     })
 }
 
 /// Returns the Blood Press Hemo Night theme.
 pub fn ArteryTheme.hemo() -> ArteryTheme {
     build_theme(ThemeHex {
-        sunken: 0x0c0917u32
-        base: 0x161127u32
-        raised: 0x1f1936u32
-        overlay: 0x2a2247u32
-        selected: 0x362b58u32
-        shell: 0x110c20u32
-        grad_top: 0x2c1637u32
-        grad_bot: 0x0c0917u32
-        hairline: 0x544061u32
-        border_strong: 0x785c8au32
-        ink_text: 0xfff3ecu32
-        ink_quiet: 0xf1d5e3u32
-        ink_faint: 0xb8a0c2u32
-        pulse: 0xff8fb1u32
-        blood: 0xff93aeu32
-        accent_soft_a: 0.20
-        accent_ink: 0x110c20u32
-        rim_rgb: 0xffc6d9u32
-        rim_a: 0.20
+        sunken: 0x0d0919u32
+        base: 0x120d22u32
+        raised: 0x18122bu32
+        overlay: 0x22193du32
+        selected: 0x291e4au32
+        shell: 0x07050fu32
+        grad_top: 0x120d22u32
+        grad_bot: 0x07050fu32
+        hairline: 0x3a2b5eu32
+        border_strong: 0x554087u32
+        ink_text: 0xfbf2f6u32
+        ink_quiet: 0xd6bdd0u32
+        ink_faint: 0xa78cb2u32
+        pulse: 0xff5484u32
+        blood: 0xff7ba0u32
+        accent_soft_a: 0.18
+        accent_ink: 0x0d0919u32
+        rim_rgb: 0x554087u32
+        rim_a: 0.40
         shadow_alpha: 0.44
-        ok: 0x8ce0b3u32
-        warn: 0xffe6a3u32
+        ok: 0x78e0b0u32
+        warn: 0xffd98au32
     })
 }
 

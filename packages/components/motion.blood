@@ -1,10 +1,10 @@
 namespace artery.components
 
 // Blood Press GPU spring motion tokens.
-pub const SPRING_CONTROL: ui.motion.Spring = ui.motion.Spring { duration: 0.15, bounce: 0.0 }
-pub const SPRING_PANEL: ui.motion.Spring = ui.motion.Spring { duration: 0.22, bounce: 0.08 }
-pub const SPRING_BOUNCE_S: ui.motion.Spring = ui.motion.Spring { duration: 0.34, bounce: 0.38 }
-pub const SPRING_SPIN_S: ui.motion.Spring = ui.motion.Spring { duration: 0.45, bounce: 0.14 }
+pub const SPRING_CONTROL: ui.motion.Spring = ui.motion.Spring { duration: 0.16, bounce: 0.18 }
+pub const SPRING_PANEL: ui.motion.Spring = ui.motion.Spring { duration: 0.22, bounce: 0.10 }
+pub const SPRING_BOUNCE_S: ui.motion.Spring = ui.motion.Spring { duration: 0.30, bounce: 0.44 }
+pub const SPRING_SPIN_S: ui.motion.Spring = ui.motion.Spring { duration: 0.46, bounce: 0.16 }
 
 pub const TOKEN_BOUNCE: ui.motion.Token = ui.motion.Token {
     enter: SPRING_BOUNCE_S
