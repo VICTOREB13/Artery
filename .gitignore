@@ -67,3 +67,6 @@ packages/adapters/webview2_win/vendor/
 Thumbs.db
 *.tmp
 *.log
+
+# Local font archive downloads
+Allo-*.zip
