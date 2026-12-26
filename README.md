@@ -18,6 +18,17 @@
   <img src="docs/brand/artery-hero.jpg" alt="Artery — Blood-style branching artery emblem" width="900">
 </p>
 
+## Watch Artery v0.7.0 in Action
+
+<p align="center">
+  <a href="docs/media/artery-v070-launch.mp4">
+    <img src="docs/media/artery-v070-launch.webp" alt="Artery v0.7.0 launch promo video (rendered in Blood with bloodyframes)" width="900">
+  </a>
+</p>
+<p align="center">
+  <sub>Rendered directly in Blood with <code>bloodyframes</code> · <a href="docs/media/artery-v070-launch.mp4">Download full 1080p MP4 (1.52 MB)</a></sub>
+</p>
+
 ## Download (Windows x64)
 
 Grab the latest double-click installer from GitHub Releases (per-user install under `%LOCALAPPDATA%\Programs\Artery` — no admin UAC prompt required):

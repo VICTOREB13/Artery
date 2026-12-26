@@ -1,6 +1,6 @@
 # Artery v0.7.0 — Launch Social Pack
 
-Ready-to-paste copy for announcing **Artery v0.7.0** (attach `artery-v070-launch.mp4` from the [v0.7.0 GitHub Release](https://github.com/VICTOREB13/Artery/releases/tag/v0.7.0) and `docs/media/web-live.png`).
+Ready-to-paste copy for announcing **Artery v0.7.0** (attach [`docs/media/artery-v070-launch.mp4`](../media/artery-v070-launch.mp4) and [`docs/media/web-live.png`](../media/web-live.png)).
 
 Links:
 - Repo: `https://github.com/VICTOREB13/Artery`
