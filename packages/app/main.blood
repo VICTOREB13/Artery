@@ -9,10 +9,10 @@ priv fn resolve_font_path(filename: str) -> str needs { std.sys.Fs } {
 }
 
 priv fn register_allo_fonts(mut r: ui.app.Runner<u64, AppMsg>) needs { ui.WindowHost, std.sys.Fs } {
-    r.font(artery.chrome_ui.FACE_ALLO_REGULAR, resolve_font_path("Allo-Regular.otf"), 0u8)
-    r.font(artery.chrome_ui.FACE_ALLO_MEDIUM, resolve_font_path("Allo-Medium.otf"), 1u8)
-    r.font(artery.chrome_ui.FACE_ALLO_BOLD, resolve_font_path("Allo-Bold.otf"), 3u8)
-    r.font(artery.chrome_ui.FACE_ALLO_OBLIQUE, resolve_font_path("Allo-Oblique.otf"), 0u8)
+    r.font(artery.ui.FACE_ALLO_REGULAR, resolve_font_path("Allo-Regular.otf"), 0u8)
+    r.font(artery.ui.FACE_ALLO_MEDIUM, resolve_font_path("Allo-Medium.otf"), 1u8)
+    r.font(artery.ui.FACE_ALLO_BOLD, resolve_font_path("Allo-Bold.otf"), 3u8)
+    r.font(artery.ui.FACE_ALLO_OBLIQUE, resolve_font_path("Allo-Oblique.otf"), 0u8)
 }
 
 priv fn update_smoke_exit(mut state: AppState, mut cmds: ui.Cmds<AppMsg>) needs { std.sys.Stdio } {
@@ -50,9 +50,13 @@ priv fn shell_app(s: AppState, mut sh: ui.app.Shell<u64, AppMsg>) {
     )
     sh.on_change({ info => .Resized(info) })
     sh.on_close(.Close)
-    let poll_dur = if s.smoke_mode || s.nav.is_loading || (!s.wv2_attached && needs_web_engine(s)) {
+    let fx_active = s.home_bounce_ticks > 0u64 || s.star_burst_ticks > 0u64
+        || s.star_pop_ticks > 0u64 || s.back_pulse_ticks > 0u64
+        || s.fwd_pulse_ticks > 0u64 || s.reload_pulse_ticks > 0u64
+    let cef_visible = s.use_cef && s.wv2_attached && (s.nav.mode is .Web) && (s.overlay is .None)
+    let poll_dur = if s.smoke_mode || s.nav.is_loading || fx_active || (!s.wv2_attached && needs_web_engine(s)) {
         std.time.millis(16)
-    } else if s.home_bounce_ticks > 0u64 || s.star_burst_ticks > 0u64 || (s.use_cef && s.wv2_attached && s.cef_needs_pump) {
+    } else if cef_visible || (s.use_cef && s.wv2_attached && s.cef_needs_pump) {
         std.time.millis(32)
     } else {
         std.time.millis(100)
@@ -63,7 +67,7 @@ priv fn shell_app(s: AppState, mut sh: ui.app.Shell<u64, AppMsg>) {
 priv fn draw_app(_id: u64, s: AppState, mut v: ui.View<AppMsg>) {
     let frame = build_chrome_frame(s)
     v.scope("shell", { move m => .Chrome(move m) }) { mut cv =>
-        artery.chrome_ui.draw_chrome_v3(frame, mut cv)
+        artery.ui.draw_chrome_v3(frame, mut cv)
     }
     // Windows/Linux map physical Ctrl -> Mods.cmd (ui.engine.mac_mods).
     v.key(.Char { ch: 'l' }, ui.Mods { cmd: true }, .FocusOmnibox)
@@ -137,7 +141,7 @@ priv fn run_app(
     let tabs = artery.tabs.TabsState.new()
     tabs.compact_mode = cli.compact_mode
     tabs.sidebar_open = cli.sidebar_open
-    let initial_overlay: artery.chrome_ui.ChromeOverlay = if cli.open_settings {
+    let initial_overlay: artery.ui.ChromeOverlay = if cli.open_settings {
         .Settings
     } else if cli.open_changelog {
         .Changelog

@@ -1,4 +1,4 @@
-namespace artery.chrome_ui
+namespace artery.ui
 
 const BRAND_NAME: str = "Artery"
 const BRAND_DOT: str = "."
@@ -78,7 +78,6 @@ pub fn draw_startpage_v4_with(
         border_w: HAIRLINE_H
         radius: START_SEARCH_RADIUS
         corners: .Rounded
-        clip_children: true
     })
     let search_field_style = v.style(ui.Style {
         bg: .Some(ui.Color.clear())
@@ -96,7 +95,7 @@ pub fn draw_startpage_v4_with(
         corners: .Rounded
         pad: ui.Insets.xy(0.0, 0.0)
         pressed_opacity: .Some(0.84)
-        transition: .Curve(SPRING_CONTROL)
+        transition: .Curve(policy.scale_spring(SPRING_CONTROL))
         color: .Some(theme.accent_ink)
         font: font_bold(11.0)
         text_align: .Some(.Center)

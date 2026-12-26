@@ -1,4 +1,4 @@
-namespace artery.chrome_ui
+namespace artery.ui
 
 priv fn sidebar_section_label(label: str, key: str, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
     v.text(key, label, v.style(ui.Style { color: .Some(theme.ink_faint), font: font_bold(9.5) }))

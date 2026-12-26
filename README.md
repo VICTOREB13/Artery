@@ -146,7 +146,7 @@ Artery follows a **Modular Monolith + Vertical Slice Architecture + Hexagonal Po
 | :--- | :--- | :--- |
 | **Ports** | `packages/core/` | Hexagonal `service` contracts (`WebEngine`, `ReleaseGateway`, stores, importer) — `caps: []` |
 | **Design Kit** | `packages/components/` | Extract-Ready 3-layer generic kit (`<Msg>`, `caps: []`): Layer 1 headless behaviors (`MotionPolicy`, `ClosingState`, `RovingFocus`, `SelectionState`, `HoldConfirm`), `DesignTheme`, `RadiusScale`, WCAG 2.2 AA contrast math, frequency-gated motion, `fx.blood` |
-| **Slices (10)** | `packages/features/*` | `chrome_ui`, `navigation`, `omnibox`, `tabs`, `command_palette`, `history`, `bookmarks`, `importer`, `releases`, `memory_guard` — `caps: []` |
+| **Slices (10)** | `packages/features/*` | `ui`, `navigation`, `omnibox`, `tabs`, `command_palette`, `history`, `bookmarks`, `importer`, `releases`, `memory_guard` — `caps: []` |
 | **Adapters** | `packages/adapters/*` | `cef_win` (C23 dynamic `libcef.dll` + owned `WS_POPUP` host + Win32 scroll pump), `webview2_win` (COM + `WS_POPUP` host), `store_sqlite` (`pkg/bsqlite` WAL), `browser_import_win`, `github_updates_win` (`WinHTTP/Schannel` + CNG SHA-256) |
 | **Composition Root** | `packages/app/` | CLI parsing, dual-engine `provide` wiring, `pkg/svg` icon/favicon rasterization, GPU window loop |
 

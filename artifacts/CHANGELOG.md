@@ -12,7 +12,21 @@ Registro histórico cronológico de hitos y releases de **Artery** (mantenido po
 
 ## [Unreleased]
 
-- Base limpia tras `v0.8.0` para continuar con **v0.9.0**.
+- Base limpia tras `v0.8.1` para continuar con **v0.9.0**.
+
+## [0.8.1] - 2026-12-26
+
+### Fixed
+- **Toast flotante real sin dividir la pantalla (50/50):** `chrome` pasa a `v.stack` con `shell_row` (`sidebar` + `main`) y `toast_layer` como hermano superpuesto en la esquina inferior derecha; retirada la marca `v.decorative()` del contenedor del toast para exponer su texto en el árbol de accesibilidad (`fx.blood`, `chrome_shell_view.blood`).
+- **Estrella de marcadores e iconos reactivos `48×48`:** deshabilitada la estrella en StartPage (sin URL vacía ni falso `"Marcador guardado."`), rasterización SVG subida a `48×48` con `star-fill` en carmesí real y `shield` HTTPS en esmeralda, escala en reposo fijada en `1.0×` incluso guardada, destello `star_burst_fx` monotónico `0 -> 1` dibujado **encima** del botón solo al guardar, iconos de barra unificados a `15.0pt` y micro-animaciones reactivas (`←` `-3.5pt`, `→` `+3.5pt`, `↻` giro `360°`, `⌂` asentamiento) con `SPRING_PRESS`.
+- **Scroll y carga fluida en `blood-lang.org` (CEF):** reemplazado `SetTimer(..., 1ms)` en reentrada por ráfagas acotadas QPC (`≤ 6.0 ms`, `≤ 8` iteraciones) + `PostMessageW` y `g_pump_tid` anti-carrera; `timeBeginPeriod(1)` dinámico desde `winmm.dll` solo mientras la ventana es visible; heartbeat `33 ms` y clamp `[0, 33] ms`; caché de disco `256 MB`, `--enable-accelerated-2d-canvas`, retiro de `IntensiveWakeUpThrottling` y `RDW_UPDATENOW`; validación de `artery_cef_host_init()` y corrección del rechazo de pestañas sin sobreescribir slots activos (`artery_cef_tabs.c`).
+- **Integración de auditorías DeepSeek (`components`, `ui`, `cef`):** `MotionPolicy.fade_spring` (preserva *fades* bajo movimiento reducido), `overlay_card`/omnibox/StartPage sin `clip_children` para no recortar anillos de foco, badges opacos AA, retiro de `pressed_opacity` en controles con texto, estados `ui.SELECTABLE | ui.SELECTED`, `Ctrl+K` unificado a `.Palette(.Toggle)`, `policy` propagado a overlays y `draw_brand_footer`, errores de marcadores en español, eliminación de `ui.tokens` sin usar y helpers muertos, y correcciones en `HoldConfirm`/`ClosingState`/`RovingFocus`.
+
+### Changed
+- **Renombre de paquete:** `packages/features/chrome_ui` → `packages/features/ui` (`artery.ui`), incluyendo `workspace.blood`, `packages/app/`, `.github/workflows/harness-ci.yml`, `README.md` y `architecture.md`.
+
+### Verified
+- Tests añadidos para `toast_layer` sin división de ancho, `fade_spring`, `HoldConfirm(0)`, `ClosingState` retarget, `RovingFocus.prev` fuera de rango y visibilidad semántica de `toast_txt`.
 
 ## [0.8.0] - 2026-12-26
 

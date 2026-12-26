@@ -34,7 +34,7 @@ pub fn handle_msg(mut state: BookmarksState, move msg: BookmarksMsg) needs { art
         .Refresh => reload_bookmarks(mut state),
         .Toggle { url, title, folder } => {
             if url.trim().is_empty() {
-                state.error = "Cannot bookmark an empty URL."
+                state.error = "No se puede guardar una URL vacía."
                 return
             }
             let exists = try {

@@ -19,16 +19,15 @@ pub fn stamp_badge<Msg>(
     theme: DesignTheme,
     mut v: ui.View<Msg>,
 ) {
-    let bg = if accent { theme.accent_soft } else { theme.surface_overlay }
+    let bg = if accent { theme.accent_pulse } else { theme.surface_overlay }
     let border = if accent { theme.accent_pulse } else { theme.border_strong }
-    let fg = if accent { theme.accent_pulse } else { theme.ink_quiet }
+    let fg = if accent { theme.accent_ink } else { theme.ink_quiet }
     let chip_style = v.style(ui.Style {
         bg: .Some(bg)
         border: .Some(border)
         border_w: HAIRLINE_H
         radius: CONTROL_RADIUS
         corners: .Rounded
-        pad: ui.Insets.xy(5.0, 2.0)
         color: .Some(fg)
         font: font_bold(9.5)
         text_trim: .Cap
@@ -58,7 +57,6 @@ pub fn kbd_chip<Msg>(
         border_w: HAIRLINE_H
         radius: CONTROL_RADIUS
         corners: .Rounded
-        pad: ui.Insets.xy(5.0, 2.0)
         color: .Some(theme.ink_faint)
         font: font_medium(10.0)
         text_trim: .Cap

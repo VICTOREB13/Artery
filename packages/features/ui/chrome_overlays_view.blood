@@ -1,4 +1,4 @@
-namespace artery.chrome_ui
+namespace artery.ui
 
 priv fn bp_overlay_card_with(instant: bool, theme: ArteryTheme, policy: artery.components.MotionPolicy, mut v: ui.View<ChromeAction>) -> ui.StyleId {
     artery.components.overlay_card(instant, to_component_theme(theme), policy, mut v)
@@ -54,16 +54,16 @@ pub fn draw_palette_overlay(
     palette: artery.command_palette.PaletteState,
     theme: ArteryTheme,
     icons: ChromeIcons,
+    policy: artery.components.MotionPolicy,
     mut v: ui.View<ChromeAction>,
 ) {
-    let card_style = bp_overlay_card(true, theme, mut v)
+    let card_style = bp_overlay_card_with(true, theme, policy, mut v)
     let input_box_style = v.style(ui.Style {
         bg: .Some(theme.surface_sunken)
         border: .Some(theme.accent_pulse)
         border_w: HAIRLINE_H
         radius: CONTROL_RADIUS
         corners: .Rounded
-        clip_children: true
     })
     let field_style = v.style(ui.Style {
         bg: .Some(ui.Color.clear())
@@ -124,7 +124,7 @@ pub fn draw_palette_overlay(
                 let sel_bar_style = v.style(ui.Style {
                     bg: .Some(theme.accent_pulse)
                     corners: .Sharp
-                    transition: .Curve(SPRING_SNAP)
+                    transition: if policy.allows_spatial() { .Curve(policy.scale_spring(SPRING_SNAP)) } else { .Snap }
                 })
                 let title_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(13.0) })
                 let meta_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(11.0) })
@@ -141,7 +141,7 @@ pub fn draw_palette_overlay(
                     v.row("left", ui.Box { w: .Fill, h: .Fill, gap: 8.0, align: .Center }) { mut v =>
                         if selected {
                             v.rect("pal_sel_bar", ui.Box { w: .Fixed { pt: 2.0 }, h: .Fixed { pt: 16.0 }, style: sel_bar_style })
-                            v.shared("pal_sel_bar")
+                            if policy.allows_spatial() { v.shared("pal_sel_bar") }
                             v.decorative()
                         }
                         v.text("title", entry.title.clone(), title_style)
@@ -162,9 +162,10 @@ pub fn draw_palette_overlay(
 pub fn draw_suggestions_overlay(
     items: [artery.omnibox.OmniboxSuggestion],
     theme: ArteryTheme,
+    policy: artery.components.MotionPolicy,
     mut v: ui.View<ChromeAction>,
 ) {
-    let card_style = overlay_card_style(theme, mut v)
+    let card_style = bp_overlay_card_with(false, theme, policy, mut v)
     let title_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(13.0) })
     let meta_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(11.0) })
     v.col("suggestions_overlay", ui.Box {
@@ -189,7 +190,7 @@ pub fn draw_suggestions_overlay(
                 border_w: HAIRLINE_H
                 radius: CONTROL_RADIUS
                 corners: .Rounded
-                transition: .Curve(SPRING_CONTROL)
+                transition: if policy.allows_spatial() { .Curve(policy.scale_spring(SPRING_CONTROL)) } else { .Snap }
             })
             v.row_at("sug_row", i, ui.Box {
                 w: .Fill

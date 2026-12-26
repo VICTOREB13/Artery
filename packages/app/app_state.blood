@@ -18,7 +18,7 @@ pub layer BrowserChrome.Ui: artery.core.BrowserChrome {
 
 /// Messages processed by the top-level Artery desktop runner.
 pub enum AppMsg {
-    Chrome(artery.chrome_ui.ChromeAction)
+    Chrome(artery.ui.ChromeAction)
     FocusOmnibox
     PollTick
     Resized(ui.WindowInfo)
@@ -30,7 +30,7 @@ pub struct AppState {
     pub nav: artery.navigation.NavState
     pub tabs: artery.tabs.TabsState
     pub theme_id: artery.core.ThemeId = .EditorialDark
-    pub overlay: artery.chrome_ui.ChromeOverlay = .None
+    pub overlay: artery.ui.ChromeOverlay = .None
     pub palette: artery.command_palette.PaletteState
     pub suggestions: Vec<artery.omnibox.OmniboxSuggestion> = []
     pub history: artery.history.HistoryState
@@ -42,8 +42,8 @@ pub struct AppState {
     pub brand_logo_light_id: ui.ImageId = ui.ImageId.none()
     pub brand_mark_id: ui.ImageId = ui.ImageId.none()
     pub brand_uploaded: bool = false
-    pub icons_dark: artery.chrome_ui.ChromeIcons = artery.chrome_ui.ChromeIcons.none()
-    pub icons_light: artery.chrome_ui.ChromeIcons = artery.chrome_ui.ChromeIcons.none()
+    pub icons_dark: artery.ui.ChromeIcons = artery.ui.ChromeIcons.none()
+    pub icons_light: artery.ui.ChromeIcons = artery.ui.ChromeIcons.none()
     pub icons_uploaded: bool = false
     pub favicons: FaviconSet = FaviconSet.none()
     pub favicons_uploaded: bool = false
@@ -80,10 +80,14 @@ pub struct AppState {
     pub last_rect: artery.core.ViewportRect = artery.core.ViewportRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
     pub has_last_rect: bool = false
     pub loaded_tab_ids: Vec<u64> = []
-    pub changelog_filter: artery.chrome_ui.ChangelogFilter = .All
+    pub changelog_filter: artery.ui.ChangelogFilter = .All
     pub toast_text: str = ""
     pub toast_ticks: u64 = 0u64
+    pub back_pulse_ticks: u64 = 0u64
+    pub fwd_pulse_ticks: u64 = 0u64
+    pub reload_pulse_ticks: u64 = 0u64
     pub home_bounce_ticks: u64 = 0u64
+    pub star_pop_ticks: u64 = 0u64
     pub star_burst_ticks: u64 = 0u64
     pub reduced_motion: bool = false
     pub motion_tempo: f32 = 1.0
@@ -125,10 +129,10 @@ pub fn needs_web_engine(state: AppState) -> bool {
 }
 
 /// Projects `MemoryGuardState` into the read-only `PerfSnapshot` for Ajustes.
-pub fn build_perf_snapshot(state: AppState) -> artery.chrome_ui.PerfSnapshot {
+pub fn build_perf_snapshot(state: AppState) -> artery.ui.PerfSnapshot {
     let host = artery.memory_guard.extract_url_host(state.nav.active_url)
     let allowlisted = artery.memory_guard.is_host_allowlisted(state.mem, host)
-    artery.chrome_ui.PerfSnapshot {
+    artery.ui.PerfSnapshot {
         profile: state.mem.profile
         runtime_mode: state.mem.runtime_mode
         block_trackers: state.mem.block_trackers
@@ -141,9 +145,11 @@ pub fn build_perf_snapshot(state: AppState) -> artery.chrome_ui.PerfSnapshot {
     }
 }
 
-/// Increments spring animation nonces for reload and home navigation triggers.
+/// Increments spring animation nonces and press-pulse ticks for navigation triggers.
 pub fn bump_nav_nonce(mut state: AppState, nav_msg: artery.navigation.NavMsg) {
-    if nav_msg is .Reload { state.reload_nonce += 1u64 }
+    if nav_msg is .Back { state.back_pulse_ticks = 4u64 }
+    else if nav_msg is .Forward { state.fwd_pulse_ticks = 4u64 }
+    else if nav_msg is .Reload { state.reload_nonce += 1u64; state.reload_pulse_ticks = 4u64 }
     else if nav_msg is .GoHome { state.home_nonce += 1u64; state.home_bounce_ticks = 4u64 }
 }
 
@@ -155,7 +161,11 @@ pub fn show_toast(mut state: AppState, text: str, ticks: u64) {
 
 /// Advances transient animation impulse and toast countdowns on each PollTick.
 pub fn tick_ui_fx(mut state: AppState) {
+    if state.back_pulse_ticks > 0u64 { state.back_pulse_ticks -= 1u64 }
+    if state.fwd_pulse_ticks > 0u64 { state.fwd_pulse_ticks -= 1u64 }
+    if state.reload_pulse_ticks > 0u64 { state.reload_pulse_ticks -= 1u64 }
     if state.home_bounce_ticks > 0u64 { state.home_bounce_ticks -= 1u64 }
+    if state.star_pop_ticks > 0u64 { state.star_pop_ticks -= 1u64 }
     if state.star_burst_ticks > 0u64 { state.star_burst_ticks -= 1u64 }
     if state.toast_ticks > 0u64 {
         state.toast_ticks -= 1u64
@@ -164,8 +174,8 @@ pub fn tick_ui_fx(mut state: AppState) {
 }
 
 /// Projects `AppState` into the read-only `ChromeFrame` rendered by `draw_chrome_v3`.
-pub fn build_chrome_frame(state: AppState) -> artery.chrome_ui.ChromeFrame {
-    let favicons = artery.chrome_ui.ChromeFavicons {
+pub fn build_chrome_frame(state: AppState) -> artery.ui.ChromeFrame {
+    let favicons = artery.ui.ChromeFavicons {
         google: state.favicons.google
         github: if state.theme_id is .EditorialLight && !state.favicons.github_light.is_none() {
             state.favicons.github_light
@@ -175,7 +185,12 @@ pub fn build_chrome_frame(state: AppState) -> artery.chrome_ui.ChromeFrame {
         blood_lang: state.favicons.blood_lang
         globe: state.favicons.globe
     }
-    artery.chrome_ui.ChromeFrame {
+    let burst_p = if state.star_burst_ticks > 0u64 && state.star_burst_ticks <= 10u64 {
+        (11u64 - state.star_burst_ticks).to_f32() / 10.0
+    } else {
+        0.0
+    }
+    artery.ui.ChromeFrame {
         nav: state.nav.clone()
         tabs: state.tabs.clone()
         theme_id: state.theme_id
@@ -197,8 +212,13 @@ pub fn build_chrome_frame(state: AppState) -> artery.chrome_ui.ChromeFrame {
         home_nonce: state.home_nonce
         changelog_filter: state.changelog_filter
         toast_text: state.toast_text.clone()
+        back_pulsing: state.back_pulse_ticks > 0u64
+        fwd_pulsing: state.fwd_pulse_ticks > 0u64
+        reload_pulsing: state.reload_pulse_ticks > 0u64
         home_bouncing: state.home_bounce_ticks > 0u64
+        star_pop_on: state.star_pop_ticks > 0u64
         star_burst_on: state.star_burst_ticks > 0u64
+        star_burst_progress: burst_p
         motion: artery.components.MotionPolicy {
             reduced_motion: state.reduced_motion
             tempo: state.motion_tempo
@@ -213,7 +233,7 @@ pub fn sync_physical_bounds(mut state: AppState, force: bool) needs { artery.cor
     let inset = if state.tabs.compact_mode && state.nav.mode is .Web {
         0.0
     } else {
-        artery.chrome_ui.VIEWPORT_INSET
+        artery.ui.VIEWPORT_INSET
     }
     let m = compute_physical_metrics_inset(state.last_win_w, state.last_win_h, state.last_scale, layout.top_bar_h, layout.sidebar_w, has_err, inset)
     state.nav.win_w = m.win_w

@@ -1,4 +1,4 @@
-namespace artery.chrome_ui
+namespace artery.ui
 
 priv struct EditorialNote {
     category: str
@@ -16,9 +16,19 @@ priv struct EditorialRelease {
 priv fn curated_releases() -> Vec<EditorialRelease> {
     [
         EditorialRelease {
-            version: "v0.8.0"
+            version: "v0.8.1"
             date: "Hoy"
             is_current: true
+            notes: [
+                EditorialNote { category: "DISEÑO", accent: true, text: "Toast flotante real sin dividir pantalla, estrella carmesí a 1.0x con destello frontal y micro-animaciones reactivas en atrás, adelante, recargar e inicio." }
+                EditorialNote { category: "VELOCIDAD", accent: false, text: "Pump CEF con ráfagas QPC, resolución de 1 ms mientras la ventana es visible y caché de 256 MB para scroll y carga fluida en sitios animados." }
+                EditorialNote { category: "ESTABILIDAD", accent: false, text: "Paquete renombrado a artery.ui, iconos 48x48 nítidos, anillos de foco sin recorte y correcciones de las auditorías DeepSeek." }
+            ]
+        }
+        EditorialRelease {
+            version: "v0.8.0"
+            date: "2026-12-26"
+            is_current: false
             notes: [
                 EditorialNote { category: "DISEÑO", accent: true, text: "Kit packages/components en 3 capas con bordes oscuros translúcidos, escala solo al presionar y grosor óptico de iconos." }
                 EditorialNote { category: "ESTABILIDAD", accent: false, text: "Contraste WCAG 2.2 AA verificado en los 3 temas y soporte nativo de movimiento reducido en Windows." }
@@ -120,7 +130,7 @@ priv fn draw_cat_badge(key: str, category: str, theme: ArteryTheme, mut v: ui.Vi
     let fg = if category == "VELOCIDAD" {
         theme.state_ok
     } else if category == "ESTABILIDAD" {
-        ui.Color.from_rgb(0x6ea8feu32, 1.0)
+        theme.ink_quiet
     } else {
         theme.accent_pulse
     }

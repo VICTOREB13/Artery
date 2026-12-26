@@ -29,8 +29,7 @@ pub fn overlay_card<Msg>(
         fade_enter: !instant
         fade_exit: !instant
         enter_dy: shift
-        transition: if instant { .Snap } else { .Curve(policy.scale_spring(SPRING_DIALOG)) }
-        clip_children: true
+        transition: if instant { .Snap } else if policy.allows_spatial() { .Curve(policy.scale_spring(SPRING_DIALOG)) } else { .Curve(policy.fade_spring(SPRING_DIALOG)) }
     })
 }
 

@@ -1,4 +1,4 @@
-namespace artery.chrome_ui
+namespace artery.ui
 
 priv fn browser_label(kind: artery.core.BrowserKind) -> str {
     match kind {

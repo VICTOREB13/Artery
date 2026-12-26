@@ -208,7 +208,7 @@ pub fn compute_physical_metrics_inset(
     inset_logical: f32,
 ) -> PhysicalMetrics {
     let s = if scale > 0.0 { scale } else { 1.0 }
-    let strip_h = if has_error_banner { artery.chrome_ui.ERROR_STRIP_H } else { 0.0 }
+    let strip_h = if has_error_banner { artery.ui.ERROR_STRIP_H } else { 0.0 }
     let pw = win_w * s
     let ph = win_h * s
     let top_px = (top_bar_logical_h + strip_h) * s

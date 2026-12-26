@@ -1,7 +1,6 @@
-namespace artery.chrome_ui
+namespace artery.ui
 
-/// Compatibility icon struct mirroring `artery.components.IconSet` until Wave 2
-/// switches `chrome_ui` views and `packages/app` directly to `artery.components.IconSet`.
+/// Uploaded GPU icon textures rasterized from `assets/icons/*.svg` via `pkg/svg`.
 @derive(Copy)
 pub struct ChromeIcons {
     pub sidebar: ui.ImageId = ui.ImageId.none()

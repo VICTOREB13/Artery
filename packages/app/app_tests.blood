@@ -228,8 +228,8 @@ test "tint_svg_hex substitutes currentColor and render_svg_icon produces visible
         let icon = render_svg_icon("sidebar", "#dee2e7")
         assert icon is .Some(_)
         if icon is .Some(img) {
-            assert img.w == 32u64
-            assert img.h == 32u64
+            assert img.w == 48u64
+            assert img.h == 48u64
             assert has_visible_pixel(img.rgba.view_of())
         }
     }

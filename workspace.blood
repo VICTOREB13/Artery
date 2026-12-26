@@ -8,7 +8,7 @@ Workspace {
         "packages/features/bookmarks",
         "packages/features/importer",
         "packages/features/navigation",
-        "packages/features/chrome_ui",
+        "packages/features/ui",
         "packages/features/tabs",
         "packages/features/releases",
         "packages/features/memory_guard",

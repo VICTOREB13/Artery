@@ -1,12 +1,13 @@
-namespace artery.chrome_ui
+namespace artery.ui
 
 const V3_OMNIBOX_LABEL: str = "Buscar o escribir URL"
 
-priv fn draw_compact_strip(theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
+priv fn draw_compact_strip(theme: ArteryTheme, policy: artery.components.MotionPolicy, mut v: ui.View<ChromeAction>) {
     let strip_style = v.style(ui.Style {
         bg: .Some(theme.surface_base)
-        hover_bg: .Some(theme.accent_pulse)
-        pressed_bg: .Some(theme.accent_blood)
+        hover_bg: .Some(theme.surface_overlay)
+        pressed_bg: .Some(theme.surface_selected)
+        transition: .Curve(policy.scale_spring(artery.components.SPRING_HIGHLIGHT))
     })
     let line_style = v.style(ui.Style { bg: .Some(theme.accent_pulse) })
     v.col("compact_strip", ui.Box {
@@ -34,8 +35,11 @@ priv fn draw_nav_spring_btn(
     accent: bool,
     scale_val: f32,
     rot_deg: f32,
+    nudge_x: f32,
+    nudge_y: f32,
     move action: ChromeAction,
     theme: ArteryTheme,
+    policy: artery.components.MotionPolicy,
     mut v: ui.View<ChromeAction>,
 ) {
     let fg = if !enabled {
@@ -55,7 +59,7 @@ priv fn draw_nav_spring_btn(
             border_w: HAIRLINE_H
             radius: CONTROL_RADIUS
             corners: .Rounded
-            pressed_opacity: .Some(0.80)
+            transition: .Curve(policy.scale_spring(artery.components.SPRING_PRESS))
             opacity: 1.0
         })
     } else {
@@ -66,6 +70,10 @@ priv fn draw_nav_spring_btn(
             opacity: 0.45
         })
     }
+    let pad_l = if nudge_x > 0.0 { nudge_x * 2.0 } else { 0.0 }
+    let pad_r = if nudge_x < 0.0 { (0.0 - nudge_x) * 2.0 } else { 0.0 }
+    let pad_t = if nudge_y > 0.0 { nudge_y * 2.0 } else { 0.0 }
+    let pad_b = if nudge_y < 0.0 { (0.0 - nudge_y) * 2.0 } else { 0.0 }
     let ic_style = v.style(ui.Style {
         scale: scale_val
         rotation: rot_deg
@@ -83,10 +91,11 @@ priv fn draw_nav_spring_btn(
             v.on_click(move action)
         }
         v.row("ic_wrap", ui.Box {
-            w: .Fixed { pt: size_pt + 2.0 }
-            h: .Fixed { pt: size_pt + 2.0 }
+            w: .Fixed { pt: 30.0 }
+            h: .Fixed { pt: 30.0 }
             align: .Center
             justify: .Center
+            pad: ui.Insets { left: pad_l, top: pad_t, right: pad_r, bottom: pad_b }
             style: ic_style
         }) { mut v =>
             draw_icon_or_glyph("ic", icon_id, glyph, size_pt, fg, mut v)
@@ -103,7 +112,7 @@ priv fn draw_omnibox_v3(
 ) {
     let is_https = !state.is_loading && state.active_url.starts_with("https://")
     let badge_tint = if is_https { theme.state_ok } else { theme.accent_pulse }
-    let box_style = v.style(ui.Style { bg: .Some(theme.surface_sunken), border: .Some(theme.border_hairline), hover_border: .Some(theme.accent_pulse), pressed_border: .Some(theme.accent_pulse), border_w: HAIRLINE_H, radius: OMNIBOX_V3_RADIUS, corners: .Rounded, transition: .Curve(policy.scale_spring(SPRING_CONTROL)), clip_children: true })
+    let box_style = v.style(ui.Style { bg: .Some(theme.surface_sunken), border: .Some(theme.border_hairline), hover_border: .Some(theme.accent_pulse), pressed_border: .Some(theme.accent_pulse), border_w: HAIRLINE_H, radius: OMNIBOX_V3_RADIUS, corners: .Rounded, transition: .Curve(policy.scale_spring(SPRING_CONTROL)) })
     let field_style = v.style(ui.Style { bg: .Some(ui.Color.clear()), border_w: 0.0, color: .Some(theme.ink_text), caret_ink: .Some(theme.accent_pulse), pad: ui.Insets.xy(2.0, 0.0), font: font_regular(13.0) })
     let kbd_wrap_style = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(theme.surface_selected), radius: CONTROL_RADIUS, corners: .Rounded, pressed_opacity: .Some(0.80) })
     v.row("omnibox_box", ui.Box { w: .Fill, h: .Fixed { pt: OMNIBOX_V3_H }, gap: 6.0, align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: box_style }) { mut v =>
@@ -149,26 +158,29 @@ pub fn draw_topbar_v4_with(
     is_saved: bool,
     theme: ArteryTheme,
     icons: ChromeIcons,
-    reload_nonce: u64,
-    home_bouncing: bool,
-    star_burst_on: bool,
+    fx: TopbarFx,
     policy: artery.components.MotionPolicy,
     mut v: ui.View<ChromeAction>,
 ) {
     let is_web = state.mode is .Web
-    if tabs.compact_mode && is_web && !tabs.toolbar_revealed { draw_compact_strip(theme, mut v); return }
+    if tabs.compact_mode && is_web && !tabs.toolbar_revealed { draw_compact_strip(theme, policy, mut v); return }
     let shell_style = v.style(ui.Style { bg: .Some(theme.surface_base) })
     let bar_h = TOP_BAR_H - LOAD_BAR_H
-    let reload_rot = artery.components.spin_angle_with("reload_spin", reload_nonce, policy, mut v)
-    let home_sc = if policy.allows_spatial() {
-        v.spring("home_bob", if home_bouncing { 1.18 } else { 1.0 }, policy.scale_token(TOKEN_BOUNCE))
-    } else { 1.0 }
-    let star_sc = artery.components.zoom_scale_with("star_pop", is_saved || star_burst_on, 1.22, 1.0, policy, mut v)
-    let burst_p = if policy.allows_spatial() {
-        v.spring("star_burst", if star_burst_on { 1.0 } else { 0.0 }, policy.scale_token(TOKEN_BOUNCE))
-    } else { 0.0 }
-    let star_id = if is_saved { icons.star_fill } else { icons.star }
-    let star_glyph = if is_saved { "★" } else { "☆" }
+    let sp = policy.allows_spatial()
+    let tp = policy.scale_token(artery.components.TOKEN_PRESS)
+    let back_sc = if sp { v.spring("back_sc", if fx.back_pulsing { 0.94 } else { 1.0 }, tp) } else { 1.0 }
+    let back_nx = if sp { v.spring("back_nx", if fx.back_pulsing { -3.5 } else { 0.0 }, tp) } else { 0.0 }
+    let fwd_sc = if sp { v.spring("fwd_sc", if fx.fwd_pulsing { 0.94 } else { 1.0 }, tp) } else { 1.0 }
+    let fwd_nx = if sp { v.spring("fwd_nx", if fx.fwd_pulsing { 3.5 } else { 0.0 }, tp) } else { 0.0 }
+    let reload_rot = artery.components.spin_angle_with("reload_spin", fx.reload_nonce, policy, mut v)
+    let reload_sc = if sp { v.spring("reload_sc", if fx.reload_pulsing { 0.94 } else { 1.0 }, tp) } else { 1.0 }
+    let home_sc = if sp { v.spring("home_sc", if fx.home_bouncing { 0.93 } else { 1.0 }, tp) } else { 1.0 }
+    let home_ny = if sp { v.spring("home_ny", if fx.home_bouncing { 2.0 } else { 0.0 }, tp) } else { 0.0 }
+    let star_sc = if sp { v.spring("star_pop", if fx.star_pop_on { 1.16 } else { 1.0 }, policy.scale_token(TOKEN_PILL)) } else { 1.0 }
+    let can_bookmark = is_web && !state.active_url.trim().is_empty()
+    let star_saved = can_bookmark && is_saved
+    let star_id = if star_saved { icons.star_fill } else { icons.star }
+    let star_glyph = if star_saved { "★" } else { "☆" }
     let strip_style = v.style(ui.Style { bg: .Some(theme.surface_raised), border: .Some(theme.accent_blood), border_w: HAIRLINE_H, radius: CONTROL_RADIUS, corners: .Rounded })
     let warn_style = v.style(ui.Style { color: .Some(theme.state_warn), font: font_regular(12.0) })
     let beam_w = state.win_w - (if tabs.sidebar_open { SIDEBAR_W } else { 0.0 })
@@ -176,16 +188,16 @@ pub fn draw_topbar_v4_with(
         v.row("bar", ui.Box { w: .Fill, h: .Fixed { pt: bar_h }, gap: CONTROL_GAP, align: .Center, pad: ui.Insets.xy(BAR_PAD_X, 0.0) }) { mut v =>
             if !tabs.sidebar_open {
                 zen_icon_btn_with("sidebar_toggle", icons.sidebar, "☰", 15.0, CONTROL_SIZE, true, false, false, false, .Tab(.ToggleSidebar), theme, policy, mut v)
-                if policy.allows_spatial() { v.shared("sidebar_toggle_morph") }
+                if sp { v.shared("sidebar_toggle_morph") }
             }
-            zen_icon_btn_with("back", icons.arrow_left, "‹", 15.0, CONTROL_SIZE, state.can_back, false, false, false, .Nav(.Back), theme, policy, mut v)
-            zen_icon_btn_with("forward", icons.arrow_right, "›", 15.0, CONTROL_SIZE, state.can_forward, false, false, false, .Nav(.Forward), theme, policy, mut v)
-            draw_nav_spring_btn("reload", icons.rotate_cw, "↻", 14.0, is_web, false, 1.0, reload_rot, .Nav(.Reload), theme, mut v)
-            draw_nav_spring_btn("home", icons.home, "⌂", 14.0, true, false, home_sc, 0.0, .Nav(.GoHome), theme, mut v)
+            draw_nav_spring_btn("back", icons.arrow_left, "‹", 15.0, state.can_back, false, back_sc, 0.0, back_nx, 0.0, .Nav(.Back), theme, policy, mut v)
+            draw_nav_spring_btn("forward", icons.arrow_right, "›", 15.0, state.can_forward, false, fwd_sc, 0.0, fwd_nx, 0.0, .Nav(.Forward), theme, policy, mut v)
+            draw_nav_spring_btn("reload", icons.rotate_cw, "↻", 15.0, is_web, false, reload_sc, reload_rot, 0.0, 0.0, .Nav(.Reload), theme, policy, mut v)
+            draw_nav_spring_btn("home", icons.home, "⌂", 15.0, true, false, home_sc, 0.0, 0.0, home_ny, .Nav(.GoHome), theme, policy, mut v)
             draw_omnibox_v3(state, theme, icons, policy, mut v)
-            v.stack("star_slot", ui.Box { w: .Fixed { pt: CONTROL_SIZE }, h: .Fixed { pt: CONTROL_SIZE }, align: .Center, justify: .Center }) { mut v =>
-                artery.components.star_burst_fx("star_fx", burst_p, theme.accent_pulse, policy, mut v)
-                draw_nav_spring_btn("bookmark_star", star_id, star_glyph, 15.0, true, is_saved, star_sc, 0.0, .ToggleBookmark, theme, mut v)
+            v.stack("star_slot", ui.Box { w: .Fixed { pt: 34.0 }, h: .Fixed { pt: 34.0 }, align: .Center, justify: .Center }) { mut v =>
+                draw_nav_spring_btn("bookmark_star", star_id, star_glyph, 15.0, can_bookmark, star_saved, star_sc, 0.0, 0.0, 0.0, .ToggleBookmark, theme, policy, mut v)
+                artery.components.star_burst_fx("star_fx", fx.star_burst_progress, theme.accent_pulse, policy, mut v)
             }
         }
         v.stack("loadbar_slot", ui.Box { w: .Fill, h: .Fixed { pt: LOAD_BAR_H } }) { mut v =>
@@ -213,7 +225,8 @@ pub fn draw_topbar_v4(
     star_burst_on: bool,
     mut v: ui.View<ChromeAction>,
 ) {
-    draw_topbar_v4_with(state, tabs, is_saved, theme, icons, reload_nonce, home_bouncing, star_burst_on, artery.components.MotionPolicy.default(), mut v)
+    let fx = TopbarFx { reload_nonce, home_bouncing, star_burst_progress: if star_burst_on { 0.45 } else { 0.0 } }
+    draw_topbar_v4_with(state, tabs, is_saved, theme, icons, fx, artery.components.MotionPolicy.default(), mut v)
 }
 
 /// Compatibility wrapper calling `draw_topbar_v4` with zeroed animation state.

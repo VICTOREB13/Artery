@@ -186,3 +186,30 @@ test "Layer 2 motion tokens and components render cleanly in normal and reduced 
     assert w.rect_of(root.child("panel").child("pulse")) is .Some(_)
     assert w.rect_of(root.child("panel").child("beam")) is .Some(_)
 }
+
+test "v0.8.1 headless edge fixes, fade_spring, and accessible toast text" {
+    let reduced = MotionPolicy.reduced()
+    let fade = reduced.fade_spring(SPRING_DISMISS)
+    assert approx(fade.duration, 0.14) && fade.bounce == 0.0
+
+    let cs = ClosingState {}
+    cs.open()
+    cs.begin_close(5u64)
+    cs.begin_close(1u64)
+    assert cs.phase == .Closing { remaining_ticks: 1u64 }
+    cs.tick()
+    assert !cs.is_mounted()
+
+    let rf = RovingFocus { index: 9u64, count: 3u64, rtl: false }
+    rf.prev()
+    assert rf.index == 2u64
+
+    let hold = HoldConfirm { holding: false, elapsed_ms: 0u64, target_ms: 0u64 }
+    hold.start()
+    assert hold.advance(0u64) && !hold.holding
+
+    let sh = ui.Window.headless(.Dark)
+    let w = ui.Scene.open<TestMsg>(64u64, 480.0, 200.0)
+    let _ = w.step_with(DemoState {}, mut sh, ui.OutlineText {}, { s, mut v => draw_demo(s, MotionPolicy.default(), mut v) })
+    assert w.rect_of(ui.key("root").child("panel").child("toast").child("toast_txt")) is .Some(_)
+}

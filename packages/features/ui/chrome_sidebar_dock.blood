@@ -1,4 +1,4 @@
-namespace artery.chrome_ui
+namespace artery.ui
 
 priv fn to_upper_label(s: str) -> str {
     let out = std.text.with_capacity(s.len())
@@ -99,15 +99,4 @@ priv fn draw_sidebar_dock_with(
             v.text("theme_lbl", to_upper_label(theme_name), theme_txt)
         }
     }
-}
-
-priv fn draw_sidebar_dock(
-    tabs: artery.tabs.TabsState,
-    theme: ArteryTheme,
-    theme_name: str,
-    update_available: bool,
-    icons: ChromeIcons,
-    mut v: ui.View<ChromeAction>,
-) {
-    draw_sidebar_dock_with(tabs, theme, theme_name, update_available, icons, artery.components.MotionPolicy.default(), mut v)
 }

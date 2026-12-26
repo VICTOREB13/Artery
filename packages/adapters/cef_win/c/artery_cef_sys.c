@@ -216,7 +216,12 @@ int32_t artery_cef_init(uint64_t parent_hwnd_u64,
     g_cef.fn = fn;
     g_cef.parent_hwnd = parent;
     g_cef.mt_loop = 0u;
-    (void)artery_cef_host_init(parent);
+    if (!artery_cef_host_init(parent)) {
+        FreeLibrary(mod); g_cef.libcef_mod = NULL;
+        memset(&g_cef.fn, 0, sizeof(g_cef.fn)); g_cef.parent_hwnd = NULL;
+        artery_cef_push_init_failed(-8, "host_window");
+        return -8;
+    }
     InterlockedExchange(&g_cef.shutting_down, 0);
     InterlockedExchange(&g_cef.pump_posted, 0);
     InterlockedExchange64(&g_cef.next_pump_ms, 0);
