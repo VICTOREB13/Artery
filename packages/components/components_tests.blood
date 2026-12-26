@@ -1,0 +1,161 @@
+namespace artery.components
+
+@derive(Copy, Eq)
+priv enum TestMsg {
+    Press
+    Toggle
+}
+
+@derive(Copy)
+priv struct DemoState {
+    active: bool = false
+    checked: bool = true
+    turns: u64 = 1u64
+}
+
+priv fn color_eq(a: ui.Color, b: ui.Color) -> bool {
+    a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a
+}
+
+priv fn draw_demo(s: DemoState, mut v: ui.View<TestMsg>) {
+    let theme = ArteryTheme.dark()
+    let icons = IconSet.none()
+    let favs = FaviconSet.none()
+    let _scale = zoom_scale("zoom", s.active, 1.12, 1.0, mut v)
+    let _angle = spin_angle("spin", s.turns, mut v)
+    let card_style = overlay_card(false, theme, mut v)
+    let panel_style = panel_card(true, theme, mut v)
+    let btn_style = action_btn_style(true, theme, mut v)
+    let track_style = segment_track(theme, mut v)
+    v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 6.0, style: card_style }) { mut v =>
+        v.col("panel", ui.Box { w: .Fill, h: .Hug, gap: 6.0, style: panel_style }) { mut v =>
+            stamp_badge("badge", "beta", true, theme, mut v)
+            kbd_chip("kbd", "Ctrl+K", theme, mut v)
+            hairline("sep_h", false, theme, mut v)
+            icon_btn("ic_btn", icons.plus, "+", 14.0, 32.0, true, s.active, true, true, TestMsg.Press, theme, mut v)
+            favicon_or_monogram("fav_box", favicon_for_url("https://github.com", favs), "G", 16.0, theme.surface_overlay, theme.ink_text, mut v)
+            v.button_box("act", "Run", .Fixed { pt: 64.0 }, .Fixed { pt: 28.0 }, btn_style, TestMsg.Press)
+        }
+        v.row("track", ui.Box { w: .Fill, h: .Hug, gap: 4.0, style: track_style }) { mut v =>
+            segmented_chip("seg_a", "A", !s.active, TestMsg.Toggle, theme, mut v)
+            segmented_chip("seg_b", "B", s.active, TestMsg.Toggle, theme, mut v)
+            hairline("sep_v", true, theme, mut v)
+        }
+        v.row("sliding_track", ui.Box { w: .Fill, h: .Hug, gap: 4.0, style: track_style }) { mut v =>
+            sliding_segment_item("sl_a", "Personal", "test_plate", 26.0, !s.active, TestMsg.Toggle, theme, mut v)
+            sliding_segment_item("sl_b", "Trabajo", "test_plate", 26.0, s.active, TestMsg.Toggle, theme, mut v)
+        }
+        toggle_row("tgl", "Compact", "Hide top bar", s.checked, TestMsg.Toggle, theme, mut v)
+    }
+}
+
+test "ArteryTheme constructors expose Blood Press tokens and fonts" {
+    let dark = ArteryTheme.dark()
+    let light = ArteryTheme.light()
+    let hemo = ArteryTheme.hemo()
+
+    assert color_eq(dark.surface_sunken, ui.Color.from_rgb(HEX_SURFACE_SUNKEN, 1.0))
+    assert color_eq(dark.border_strong, ui.Color.from_rgb(HEX_BORDER_STRONG, 1.0))
+    assert color_eq(dark.accent_ink, ui.Color.from_rgb(HEX_ACCENT_INK, 1.0))
+    assert color_eq(light.surface_sunken, ui.Color.from_rgb(0xf5f2ebu32, 1.0))
+    assert !color_eq(light.border_strong, light.border_hairline)
+    assert color_eq(light.accent_ink, ui.Color.from_rgb(0xffffffu32, 1.0))
+    assert color_eq(hemo.surface_sunken, ui.Color.from_rgb(0x0d0919u32, 1.0))
+    assert !color_eq(hemo.border_strong, hemo.border_hairline)
+    assert color_eq(hemo.accent_ink, ui.Color.from_rgb(0x0d0919u32, 1.0))
+
+    assert VIEWPORT_INSET == 0.0
+    assert SHELL_RADIUS == 2.0
+    assert OVERLAY_RADIUS == 2.0
+    assert CONTROL_RADIUS == 2.0
+    assert OMNIBOX_RADIUS == 2.0
+    assert OMNIBOX_V3_RADIUS == 2.0
+    assert START_SEARCH_RADIUS == 2.0
+    assert TAB_INDICATOR_W == 2.0
+    assert font_regular(12.0).face == FACE_ALLO_REGULAR
+    assert font_medium(12.0).face == FACE_ALLO_MEDIUM
+    assert font_bold(12.0).face == FACE_ALLO_BOLD
+    assert font_oblique(12.0).face == FACE_ALLO_OBLIQUE
+    assert font_medium_aligned(12.0, .Center).face == FACE_ALLO_MEDIUM
+}
+
+test "IconSet.none and FaviconSet.none leave all slots empty" {
+    let icons = IconSet.none()
+    assert icons.sidebar.is_none()
+    assert icons.arrow_left.is_none()
+    assert icons.arrow_right.is_none()
+    assert icons.rotate_cw.is_none()
+    assert icons.home.is_none()
+    assert icons.star.is_none()
+    assert icons.star_fill.is_none()
+    assert icons.plus.is_none()
+    assert icons.close.is_none()
+    assert icons.search.is_none()
+    assert icons.command.is_none()
+    assert icons.bookmark.is_none()
+    assert icons.history.is_none()
+    assert icons.download.is_none()
+    assert icons.sparkles.is_none()
+    assert icons.settings.is_none()
+    assert icons.palette.is_none()
+    assert icons.shield.is_none()
+    assert icons.moon.is_none()
+    assert icons.panel_top.is_none()
+
+    let favs = FaviconSet.none()
+    assert favs.google.is_none()
+    assert favs.github.is_none()
+    assert favs.blood_lang.is_none()
+    assert favs.globe.is_none()
+}
+
+test "favicon_for_url resolves host safely and falls back to globe" {
+    let sg = ui.ExternalSlot.new(1u32) ?? return
+    let sh = ui.ExternalSlot.new(2u32) ?? return
+    let sb = ui.ExternalSlot.new(3u32) ?? return
+    let sx = ui.ExternalSlot.new(4u32) ?? return
+    let id_g = ui.ImageId.external(sg)
+    let id_h = ui.ImageId.external(sh)
+    let id_b = ui.ImageId.external(sb)
+    let id_x = ui.ImageId.external(sx)
+    let favs = FaviconSet { google: id_g, github: id_h, blood_lang: id_b, globe: id_x }
+
+    assert favicon_for_url("https://www.GOOGLE.com/search?q=blood", favs) == id_g
+    assert favicon_for_url("https://github.com/anomalyco/blood", favs) == id_h
+    assert favicon_for_url("https://docs.blood-lang.org:443/guide", favs) == id_b
+    assert favicon_for_url("https://example.com/?ref=github.com", favs) == id_x
+    assert favicon_for_url("https://evil-github.com", favs) == id_x
+    assert favicon_for_url("https://github.com@evil.example/", favs) == id_x
+    assert favicon_for_url("", favs) == id_x
+}
+
+test "motion tokens satisfy invariants and generic components render headlessly" {
+    assert SPRING_CONTROL.duration == 0.16
+    assert SPRING_CONTROL.bounce == 0.18
+    assert SPRING_SNAP.duration < SPRING_CONTROL.duration
+    assert SPRING_PANEL.duration == 0.22
+    assert SPRING_PILL.bounce > SPRING_PANEL.bounce
+    assert SPRING_SIDEBAR.duration > SPRING_PANEL.duration
+    assert SPRING_BOUNCE_S.duration > SPRING_CONTROL.duration
+    assert SPRING_BOUNCE_S.bounce > 0.0
+    assert SPRING_SPIN_S.duration > SPRING_PANEL.duration
+    assert TOKEN_BOUNCE.enter == SPRING_BOUNCE_S
+    assert TOKEN_BOUNCE.exit == SPRING_CONTROL
+    assert TOKEN_SPIN.enter == SPRING_SPIN_S
+    assert TOKEN_PANEL.enter == SPRING_PANEL
+    assert TOKEN_SIDEBAR.enter == SPRING_SIDEBAR
+    assert TOKEN_PILL.enter == SPRING_PILL
+
+    let sh = ui.Window.headless(.Dark)
+    let w = ui.Scene.open<TestMsg>(128u64, 640.0, 480.0)
+    let _ = w.step_with(DemoState {}, mut sh, ui.OutlineText {}, { s, mut v => draw_demo(s, mut v) })
+    let root = ui.key("root")
+    assert w.rect_of(root.child("panel").child("badge")) is .Some(_)
+    assert w.rect_of(root.child("panel").child("kbd")) is .Some(_)
+    assert w.rect_of(root.child("panel").child("ic_btn").child("dot")) is .Some(_)
+    assert w.rect_of(root.child("panel").child("fav_box").child("mono")) is .Some(_)
+    assert w.rect_of(root.child("track").child("seg_a")) is .Some(_)
+    assert w.rect_of(root.child("sliding_track").child("sl_a").child("plate")) is .Some(_)
+    assert w.rect_of(root.child("sliding_track").child("sl_a").child("btn")) is .Some(_)
+    assert w.rect_of(root.child("tgl").child("switch").child("rail").child("knob")) is .Some(_)
+}

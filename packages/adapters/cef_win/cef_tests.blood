@@ -73,9 +73,11 @@ test "WebEngine.Cef uninitialized safety and availability probe" {
         artery.core.WebEngine.set_tracker_blocking(false)
         artery.core.WebEngine.set_tracker_blocking(true)
         assert artery.core.WebEngine.blocked_requests_count() == 0u64
+        assert active_favicon() == ""
         set_eco_profile(false)
         set_eco_profile(true)
         shutdown_engine()
+        assert active_favicon() == ""
         assert last_error() == 0
     }
 }

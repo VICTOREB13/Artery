@@ -1,0 +1,168 @@
+namespace artery.components
+
+/// Shared sunken track style for segmented controls.
+pub fn segment_track<Msg>(theme: ArteryTheme, mut v: ui.View<Msg>) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(theme.surface_sunken)
+        border: .Some(theme.border_hairline)
+        border_w: HAIRLINE_H
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+    })
+}
+
+/// Elevated active segment inside a sunken segmented control track.
+pub fn segmented_chip<Msg>(
+    key: str,
+    label: str,
+    active: bool,
+    move action: Msg,
+    theme: ArteryTheme,
+    mut v: ui.View<Msg>,
+) {
+    let style = v.style(ui.Style {
+        bg: .Some(if active { theme.accent_pulse } else { ui.Color.clear() })
+        hover_bg: .Some(if active { theme.accent_blood } else { theme.surface_base })
+        pressed_bg: .Some(if active { theme.accent_blood } else { theme.surface_selected })
+        border: .Some(if active { theme.accent_pulse } else { ui.Color.clear() })
+        border_w: if active { HAIRLINE_H } else { 0.0 }
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        pressed_opacity: .Some(0.84)
+        transition: .Curve(SPRING_CONTROL)
+        color: .Some(if active { theme.accent_ink } else { theme.ink_quiet })
+        font: font_medium_aligned(12.0, .Center)
+        text_align: .Some(.Center)
+        text_trim: .Cap
+    })
+    v.button_box(key, label, .Fill, .Fixed { pt: 28.0 }, style, move action)
+}
+
+/// Gliding ink-stamp segment using `v.shared(shared_tag)` so the active crimson
+/// plate physically slides across segments while labels stay razor-sharp at 1.0x.
+pub fn sliding_segment_item<Msg>(
+    key: str,
+    label: str,
+    shared_tag: str,
+    height_pt: f32,
+    active: bool,
+    move action: Msg,
+    theme: ArteryTheme,
+    mut v: ui.View<Msg>,
+) {
+    let plate_style = v.style(ui.Style {
+        bg: .Some(theme.accent_pulse)
+        border: .Some(theme.accent_pulse)
+        border_w: HAIRLINE_H
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        transition: .Curve(SPRING_PILL)
+    })
+    let btn_style = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(if active { ui.Color.clear() } else { theme.surface_overlay })
+        pressed_bg: .Some(if active { ui.Color.clear() } else { theme.surface_selected })
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        pressed_opacity: .Some(0.84)
+        transition: .Curve(SPRING_CONTROL)
+        color: .Some(if active { theme.accent_ink } else { theme.ink_quiet })
+        font: if active { font_bold(11.5) } else { font_medium_aligned(11.5, .Center) }
+        text_align: .Some(.Center)
+        text_trim: .Cap
+    })
+    v.stack(key, ui.Box { w: .Fill, h: .Fixed { pt: height_pt } }) { mut v =>
+        if active {
+            v.rect("plate", ui.Box { w: .Fill, h: .Fill, style: plate_style })
+            v.shared(shared_tag)
+            v.decorative()
+        }
+        v.button_box("btn", label, .Fill, .Fill, btn_style, move action)
+    }
+}
+
+/// Horizontal preference row with label, description, and gliding 2px toggle switch
+/// modeled on `ui.kit.switch_sized` (opacity crossfade + spring-animated thumb rail).
+pub fn toggle_row<Msg>(
+    key: str,
+    label: str,
+    desc: str,
+    checked: bool,
+    move action: Msg,
+    theme: ArteryTheme,
+    mut v: ui.View<Msg>,
+) {
+    let row_style = v.style(ui.Style {
+        bg: .Some(theme.surface_base)
+        hover_bg: .Some(theme.surface_overlay)
+        pressed_bg: .Some(theme.surface_selected)
+        border: .Some(theme.border_hairline)
+        hover_border: .Some(theme.border_strong)
+        border_w: HAIRLINE_H
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        pressed_opacity: .Some(0.84)
+        transition: .Curve(SPRING_CONTROL)
+    })
+    let title_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(12.5) })
+    let desc_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(11.0) })
+    let track_style = v.style(ui.Style {
+        bg: .Some(theme.surface_selected)
+        border: .Some(if checked { theme.accent_pulse } else { theme.border_strong })
+        border_w: HAIRLINE_H
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        transition: .Curve(SPRING_CONTROL)
+    })
+    let accent_style = v.style(ui.Style {
+        bg: .Some(theme.accent_pulse)
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        opacity: if checked { 1.0 } else { 0.0 }
+        transition: .Curve(SPRING_CONTROL)
+    })
+    let pad_left: f32 = if checked { 19.0 } else { 3.0 }
+    let rail_style = v.style(ui.Style {
+        pad: ui.Insets { left: pad_left, top: 3.0, right: 36.0 - 14.0 - pad_left, bottom: 3.0 }
+        transition: .Curve(SPRING_PILL)
+    })
+    let knob_style = v.style(ui.Style {
+        bg: .Some(if checked { theme.accent_ink } else { theme.ink_text })
+        radius: 1.0
+        corners: .Rounded
+        transition: .Curve(SPRING_PILL)
+    })
+    v.row(key, ui.Box {
+        w: .Fill
+        h: .Hug
+        min_h: 36.0
+        gap: 10.0
+        align: .Center
+        justify: .SpaceBetween
+        pad: ui.Insets.xy(12.0, 5.0)
+        style: row_style
+    }) { mut v =>
+        v.on_click(move action)
+        v.col("meta", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>
+            v.text("label", label, title_style)
+            if !desc.is_empty() {
+                v.text("desc", desc, desc_style)
+            }
+        }
+        v.stack("switch", ui.Box {
+            w: .Fixed { pt: 36.0 }
+            h: .Fixed { pt: 20.0 }
+            style: track_style
+        }) { mut v =>
+            v.decorative()
+            v.col("accent", ui.Box { w: .Fill, h: .Fill, style: accent_style }) { mut _v => () }
+            v.col("rail", ui.Box { w: .Fill, h: .Fill, style: rail_style }) { mut v =>
+                v.rect("knob", ui.Box {
+                    w: .Fixed { pt: 14.0 }
+                    h: .Fixed { pt: 14.0 }
+                    style: knob_style
+                })
+            }
+        }
+    }
+}

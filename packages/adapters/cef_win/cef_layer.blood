@@ -41,6 +41,7 @@ pub extern service ArteryCefRaw {
     fn load_blocklist(hosts_nl: [u8]) -> u32 = "artery_cef_load_blocklist"
     fn set_allowlisted_host(host_utf8: [u8], allow: u32) -> () = "artery_cef_set_allowlisted_host"
     fn blocked_count() -> u64 = "artery_cef_blocked_count"
+    fn active_favicon(mut buf: [u8]) -> u32 = "artery_cef_active_favicon"
     fn last_error() -> i32 = "artery_cef_last_error"
 }
 
@@ -104,6 +105,14 @@ pub fn shutdown_engine() -> () needs { ArteryCefRaw } {
 /// Configures Chromium command-line memory profile (true = Eco, false = Balanced).
 pub fn set_eco_profile(eco: bool) -> () needs { ArteryCefRaw } {
     ArteryCefRaw.set_eco_profile(if eco { 1u32 } else { 0u32 })
+}
+
+/// Returns the active tab's last reported favicon URL, or `""` when none is known.
+pub fn active_favicon() -> str needs { ArteryCefRaw } {
+    let buf: Vec<u8> = Vec.filled<u8>(POLL_TEXT_CAP, 0)
+    let raw_n = ArteryCefRaw.active_favicon(mut buf.items.slice_mut(0, POLL_TEXT_CAP)).to_u64()
+    let n = if raw_n <= POLL_TEXT_CAP { raw_n } else { POLL_TEXT_CAP }
+    if n == 0 { "" } else { std.text.from_utf8_lossy(buf.view_of()[0..n]) }
 }
 
 /// Returns the last numeric error code reported by the CEF adapter.

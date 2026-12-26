@@ -13,6 +13,15 @@ pub enum ChromeOverlay {
     Changelog
 }
 
+// Category filter for the editorial Novedades timeline.
+@derive(Copy, Eq, Show)
+pub enum ChangelogFilter {
+    All
+    Speed
+    Design
+    Stability
+}
+
 /// Read-only performance and runtime snapshot rendered inside Ajustes.
 @derive(Eq, Show)
 pub struct PerfSnapshot {
@@ -49,6 +58,7 @@ pub enum ChromeAction {
     CheckUpdates
     ApplyUpdate
     OpenUrl(str)
+    SetChangelogFilter(ChangelogFilter)
 }
 
 /// Aggregated snapshot rendered by `draw_chrome_v3`.
@@ -68,6 +78,14 @@ pub struct ChromeFrame {
     pub brand_logo_light_id: ui.ImageId = ui.ImageId.none()
     pub brand_mark_id: ui.ImageId = ui.ImageId.none()
     pub icons: ChromeIcons = ChromeIcons.none()
+    pub favicons: ChromeFavicons = ChromeFavicons.none()
+    pub artery_mark_id: ui.ImageId = ui.ImageId.none()
+    pub reload_nonce: u64 = 0u64
+    pub home_nonce: u64 = 0u64
+    pub changelog_filter: ChangelogFilter = .All
+    pub toast_text: str = ""
+    pub home_bouncing: bool = false
+    pub star_burst_on: bool = false
 }
 
 /// Returns true when `url` is non-empty and already saved in `bookmarks`.

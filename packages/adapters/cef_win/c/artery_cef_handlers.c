@@ -62,6 +62,8 @@ static void CEF_CALLBACK app_on_before_cmd(cef_app_t *self, const cef_string_t *
            "Translate,OptimizationHints,MediaRouter,CalculateNativeWinOcclusion,"
            "InterestFeedContentSuggestions");
     cmd_sw(cmd, "enable-features", "IntensiveWakeUpThrottling");
+    cmd_sw(cmd, "enable-smooth-scrolling", NULL);
+    cmd_sw(cmd, "enable-gpu-rasterization", NULL);
     cmd_sw(cmd, "disk-cache-size", "33554432");
     cmd_sw(cmd, "media-cache-size", "16777216");
     if (g_cef.eco_profile != 0u) {
@@ -134,6 +136,25 @@ static void CEF_CALLBACK disp_on_title(cef_display_handler_t *self, cef_browser_
     (void)self;
     if (!artery_cef_is_active_browser(browser)) return;
     artery_cef_push_cef_str_event(ARTERY_CEF_EVT_TITLE_CHANGED, 0u, title);
+}
+
+static void CEF_CALLBACK disp_on_favicon(cef_display_handler_t *self, cef_browser_t *browser,
+                                         cef_string_list_t icon_urls) {
+    (void)self;
+    if (!browser) return;
+    int bid = browser->get_identifier(browser);
+    if (!icon_urls || !g_cef.fn.str_list_size || !g_cef.fn.str_list_value ||
+        !g_cef.fn.utf16_clear || g_cef.fn.str_list_size(icon_urls) == 0u) {
+        artery_cef_update_tab_favicon(bid, NULL);
+        return;
+    }
+    cef_string_t val = { 0 };
+    if (g_cef.fn.str_list_value(icon_urls, 0u, &val)) {
+        artery_cef_update_tab_favicon(bid, &val);
+        g_cef.fn.utf16_clear(&val);
+    } else {
+        artery_cef_update_tab_favicon(bid, NULL);
+    }
 }
 
 static cef_return_value_t CEF_CALLBACK rrh_on_before_load(
@@ -234,6 +255,7 @@ void artery_cef_init_handlers(void) {
     init_base(&g_display.base, sizeof(g_display));
     g_display.on_address_change = disp_on_address;
     g_display.on_title_change = disp_on_title;
+    g_display.on_favicon_urlchange = disp_on_favicon;
 
     memset(&g_rrh, 0, sizeof(g_rrh));
     init_base(&g_rrh.base, sizeof(g_rrh));

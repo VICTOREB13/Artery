@@ -6,12 +6,12 @@ priv fn settings_btn_style(primary: bool, theme: ArteryTheme, mut v: ui.View<Chr
             bg: .Some(theme.accent_pulse)
             hover_bg: .Some(theme.accent_blood)
             pressed_bg: .Some(theme.accent_blood)
-            radius: 9.0
-            corners: .Squircle
+            radius: CONTROL_RADIUS
+            corners: .Rounded
             pad: ui.Insets.xy(12.0, 6.0)
             pressed_opacity: .Some(0.84)
             transition: .Curve(SPRING_CONTROL)
-            color: .Some(ui.Color.from_rgb(0xffffffu32, 1.0))
+            color: .Some(theme.accent_ink)
             font: font_medium(12.0)
             text_trim: .Cap
         })
@@ -21,10 +21,10 @@ priv fn settings_btn_style(primary: bool, theme: ArteryTheme, mut v: ui.View<Chr
             hover_bg: .Some(theme.surface_overlay)
             pressed_bg: .Some(theme.surface_selected)
             border: .Some(theme.border_hairline)
-            hover_border: .Some(theme.rim_glow)
+            hover_border: .Some(theme.border_strong)
             border_w: HAIRLINE_H
-            radius: 9.0
-            corners: .Squircle
+            radius: CONTROL_RADIUS
+            corners: .Rounded
             pad: ui.Insets.xy(12.0, 6.0)
             pressed_opacity: .Some(0.84)
             transition: .Curve(SPRING_CONTROL)
@@ -40,9 +40,8 @@ priv fn settings_card_style(highlight: bool, theme: ArteryTheme, mut v: ui.View<
         bg: .Some(theme.surface_raised)
         border: .Some(if highlight { theme.accent_pulse } else { theme.border_hairline })
         border_w: HAIRLINE_H
-        radius: 12.0
-        corners: .Squircle
-        glass_rim: .Some(zen_rim(1.0, if highlight { 0.08 } else { 0.03 }, 0.38, 0.02))
+        radius: CONTROL_RADIUS
+        corners: .Rounded
     })
 }
 
@@ -55,47 +54,49 @@ priv fn theme_swatch_card(
 ) {
     let preview = ArteryTheme.for_id(tid)
     let active = tid == active_id
+    let target_sc = if active { 1.03 } else { 1.0 }
+    let sc = v.spring("zoom_$key", target_sc, TOKEN_BOUNCE)
     let card_style = v.style(ui.Style {
         bg: .Some(if active { theme.surface_selected } else { theme.surface_base })
         hover_bg: .Some(theme.surface_overlay)
         border: .Some(if active { theme.accent_pulse } else { theme.border_hairline })
+        hover_border: .Some(if active { theme.accent_pulse } else { theme.border_strong })
         border_w: HAIRLINE_H
-        radius: 10.0
-        corners: .Squircle
-        shadow_blur: if active { 10.0 } else { 0.0 }
-        shadow_dy: if active { 3.0 } else { 0.0 }
-        shadow_alpha: if active { theme.shadow_alpha * 0.55 } else { 0.0 }
-        pressed_opacity: .Some(0.82)
-        transition: .Curve(SPRING_CONTROL)
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        scale: sc
     })
-    let bg_dot = v.style(ui.Style {
-        bg: .Some(preview.surface_sunken)
-        border: .Some(preview.border_hairline)
+    let stamp_style = v.style(ui.Style {
+        bg: .Some(theme.accent_pulse)
+        border: .Some(theme.accent_pulse)
         border_w: HAIRLINE_H
-        corners: .Circle
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        pad: ui.Insets.xy(5.0, 2.0)
+        transition: .Curve(SPRING_PILL)
     })
-    let mid_dot = v.style(ui.Style { bg: .Some(preview.surface_raised), corners: .Circle })
-    let acc_dot = v.style(ui.Style { bg: .Some(preview.accent_pulse), corners: .Circle })
-    let lbl_style = v.style(ui.Style {
-        color: .Some(if active { theme.ink_text } else { theme.ink_quiet })
-        font: font_medium(11.5)
-    })
-    v.col(key, ui.Box {
-        w: .Fill
-        h: .Hug
-        gap: 5.0
-        pad: ui.Insets.xy(10.0, 7.0)
-        align: .Start
-        style: card_style
-    }) { mut v =>
+    let stamp_txt = v.style(ui.Style { color: .Some(theme.accent_ink), font: font_bold(9.0), text_trim: .Cap })
+    let bg_sq = v.style(ui.Style { bg: .Some(preview.surface_sunken), border: .Some(preview.border_hairline), border_w: HAIRLINE_H, radius: CONTROL_RADIUS, corners: .Rounded })
+    let mid_sq = v.style(ui.Style { bg: .Some(preview.surface_raised), radius: CONTROL_RADIUS, corners: .Rounded })
+    let acc_sq = v.style(ui.Style { bg: .Some(preview.accent_pulse), radius: CONTROL_RADIUS, corners: .Rounded })
+    let lbl_style = v.style(ui.Style { color: .Some(if active { theme.ink_text } else { theme.ink_quiet }), font: font_medium(11.5) })
+    v.col(key, ui.Box { w: .Fill, h: .Hug, gap: 6.0, pad: ui.Insets.xy(10.0, 8.0), align: .Start, style: card_style }) { mut v =>
         v.on_click(.SelectTheme(tid))
-        v.row("swatches", ui.Box { w: .Hug, h: .Hug, gap: 4.0, align: .Center }) { mut v =>
-            v.rect("d1", ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: 10.0 }, style: bg_dot })
-            v.decorative()
-            v.rect("d2", ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: 10.0 }, style: mid_dot })
-            v.decorative()
-            v.rect("d3", ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: 10.0 }, style: acc_dot })
-            v.decorative()
+        v.row("swatches", ui.Box { w: .Fill, h: .Hug, gap: 4.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.row("bars", ui.Box { w: .Hug, h: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                v.rect("d1", ui.Box { w: .Fixed { pt: 14.0 }, h: .Fixed { pt: 10.0 }, style: bg_sq })
+                v.decorative()
+                v.rect("d2", ui.Box { w: .Fixed { pt: 14.0 }, h: .Fixed { pt: 10.0 }, style: mid_sq })
+                v.decorative()
+                v.rect("d3", ui.Box { w: .Fixed { pt: 14.0 }, h: .Fixed { pt: 10.0 }, style: acc_sq })
+                v.decorative()
+            }
+            if active {
+                v.row("active_stamp", ui.Box { w: .Hug, h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center, style: stamp_style }) { mut v =>
+                    v.text("lbl", "ACTIVO", stamp_txt)
+                }
+                v.shared("active_theme_stamp")
+            }
         }
         v.text("lbl", theme_label(tid), lbl_style)
     }
@@ -131,13 +132,7 @@ priv fn draw_brand_card(frame: ChromeFrame, theme: ArteryTheme, mut v: ui.View<C
     } else {
         frame.brand_logo_dark_id
     }
-    v.col("brand_card", ui.Box {
-        w: .Fill
-        h: .Hug
-        gap: 5.0
-        pad: ui.Insets.all(10.0)
-        style: card_style
-    }) { mut v =>
+    v.col("brand_card", ui.Box { w: .Fill, h: .Hug, gap: 5.0, pad: ui.Insets.all(10.0), style: card_style }) { mut v =>
         if !logo_id.is_none() {
             v.image("ve_logo", ui.Size { w: 168.0, h: 48.0 }, logo_id)
         } else {
@@ -185,13 +180,7 @@ priv fn draw_updates_card(releases: artery.releases.ReleasesState, theme: Artery
     let status_style = v.style(ui.Style { color: .Some(status_color), font: font_medium(13.0) })
     let btn_style = settings_btn_style(false, theme, mut v)
     let primary_style = settings_btn_style(true, theme, mut v)
-    v.col("updates_card", ui.Box {
-        w: .Fill
-        h: .Hug
-        gap: 6.0
-        pad: ui.Insets.all(10.0)
-        style: card_style
-    }) { mut v =>
+    v.col("updates_card", ui.Box { w: .Fill, h: .Hug, gap: 6.0, pad: ui.Insets.all(10.0), style: card_style }) { mut v =>
         v.text("updates_heading", "ACTUALIZACIONES (GITHUB)", section_style)
         v.text("updates_status", update_status_text(releases.status), status_style)
         v.row("updates_actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
@@ -206,7 +195,7 @@ priv fn draw_updates_card(releases: artery.releases.ReleasesState, theme: Artery
 
 priv fn draw_perf_section(perf: PerfSnapshot, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
     let card_style = settings_card_style(false, theme, mut v)
-    let track_style = zen_segment_track(theme, mut v)
+    let track_style = v.style(ui.Style { bg: .Some(theme.surface_sunken), border: .Some(theme.border_hairline), border_w: HAIRLINE_H, radius: CONTROL_RADIUS, corners: .Rounded })
     let section_style = v.style(ui.Style { color: .Some(theme.ink_faint), font: font_medium(10.5) })
     let meta_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(11.5) })
     let btn_style = settings_btn_style(false, theme, mut v)
@@ -215,24 +204,13 @@ priv fn draw_perf_section(perf: PerfSnapshot, theme: ArteryTheme, mut v: ui.View
         .Standalone => "Motor: Chromium autocontenido"
         .SystemEvergreen => "Motor: WebView2 del sistema"
     }
-    v.col("perf_section", ui.Box {
-        w: .Fill
-        h: .Hug
-        gap: 6.0
-        pad: ui.Insets.all(10.0)
-        style: card_style
-    }) { mut v =>
+    v.col("perf_section", ui.Box { w: .Fill, h: .Hug, gap: 6.0, pad: ui.Insets.all(10.0), style: card_style }) { mut v =>
         v.text("perf_heading", "RENDIMIENTO", section_style)
         v.text("perf_runtime", engine_lbl, meta_style)
-        v.row("perf_profile_row", ui.Box {
-            w: .Fill
-            h: .Hug
-            gap: 3.0
-            pad: ui.Insets.all(3.0)
-            style: track_style
-        }) { mut v =>
-            zen_segmented_chip("prof_eco", "Eco", perf.profile == .Eco, .SetMemoryProfile(.Eco), theme, mut v)
-            zen_segmented_chip("prof_balanced", "Balanceado", perf.profile == .Balanced, .SetMemoryProfile(.Balanced), theme, mut v)
+        let comp_theme = to_component_theme(theme)
+        v.row("perf_profile_row", ui.Box { w: .Fill, h: .Hug, gap: 3.0, pad: ui.Insets.all(3.0), style: track_style }) { mut v =>
+            artery.components.sliding_segment_item("prof_eco", "Eco", "perf_plate", 28.0, perf.profile == .Eco, ChromeAction.SetMemoryProfile(.Eco), comp_theme, mut v)
+            artery.components.sliding_segment_item("prof_balanced", "Balanceado", "perf_plate", 28.0, perf.profile == .Balanced, ChromeAction.SetMemoryProfile(.Balanced), comp_theme, mut v)
         }
         zen_toggle_row("btn_tracker_toggle", "Rastreadores", "Bloquea analítica y anuncios (${perf.blocklist_size} reglas)", perf.block_trackers, .ToggleTrackerBlock, theme, mut v)
         if !perf.current_host.is_empty() {
@@ -249,23 +227,11 @@ priv fn draw_perf_section(perf: PerfSnapshot, theme: ArteryTheme, mut v: ui.View
     }
 }
 
-/// Renders the Arc/Zen Settings & About overlay with visual 3-theme swatches,
-/// capsule toggle rows, Eco/Balanceado segmented control, brand card, and updates.
-pub fn draw_settings_overlay(
-    frame: ChromeFrame,
-    theme: ArteryTheme,
-    mut v: ui.View<ChromeAction>,
-) {
-    let card_style = zen_overlay_card(false, theme, mut v)
-    v.col("settings_overlay", ui.Box {
-        w: .Fill
-        max_w: OVERLAY_PANEL_W
-        h: .Fill
-        max_h: 690.0
-        gap: 8.0
-        pad: ui.Insets.all(12.0)
-        style: card_style
-    }) { mut v =>
+/// Renders the Blood Press Settings & About overlay with flat surfaces, spring zoom-bounce
+/// theme cards and Eco/Balanceado selector, brand card, and GitHub updates.
+pub fn draw_settings_overlay(frame: ChromeFrame, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
+    let card_style = bp_overlay_card(false, theme, mut v)
+    v.col("settings_overlay", ui.Box { w: .Fill, max_w: OVERLAY_PANEL_W, h: .Fill, max_h: 690.0, gap: 8.0, pad: ui.Insets.all(12.0), style: card_style }) { mut v =>
         overlay_header("Ajustes", theme, mut v)
         v.scroll("settings_scroll", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
             draw_brand_card(frame, theme, mut v)

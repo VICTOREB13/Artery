@@ -87,6 +87,10 @@ void artery_wv2_apply_tab_bounds_visibility(ArteryWv2Tab *tab, uint32_t is_activ
         (void)ICoreWebView2Controller_put_IsVisible(tab->controller, show ? TRUE : FALSE);
         (void)ICoreWebView2Controller_NotifyParentWindowPositionChanged(tab->controller);
     }
+    if (show && tab->child_hwnd) {
+        (void)RedrawWindow(tab->child_hwnd, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);
+        (void)UpdateWindow(tab->child_hwnd);
+    }
 }
 
 void artery_wv2_flush_tab_pending_url(ArteryWv2Tab *tab) {
@@ -191,6 +195,13 @@ void artery_wv2_select_tab(uint64_t tab_id) {
     }
     int32_t idx = find_slot_by_id(tab_id);
     if (idx < 0) {
+        for (uint32_t i = 0u; i < ARTERY_WV2_MAX_TABS; i++) {
+            if (g_wv2.tabs[i].used) {
+                artery_wv2_apply_tab_bounds_visibility(&g_wv2.tabs[i], 0u);
+            }
+        }
+        g_wv2.has_active = 0u;
+        g_wv2.active_slot = 0u;
         return;
     }
     uint32_t target = (uint32_t)idx;
@@ -199,9 +210,6 @@ void artery_wv2_select_tab(uint64_t tab_id) {
     for (uint32_t i = 0u; i < ARTERY_WV2_MAX_TABS; i++) {
         if (g_wv2.tabs[i].used && i != target) {
             artery_wv2_apply_tab_bounds_visibility(&g_wv2.tabs[i], 0u);
-            if (g_wv2.tabs[i].webview) {
-                artery_wv2_apply_memory_target(g_wv2.tabs[i].webview, 1u);
-            }
         }
     }
     artery_wv2_resume_tab(tab_id);

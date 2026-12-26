@@ -45,6 +45,11 @@ pub struct AppState {
     pub icons_dark: artery.chrome_ui.ChromeIcons = artery.chrome_ui.ChromeIcons.none()
     pub icons_light: artery.chrome_ui.ChromeIcons = artery.chrome_ui.ChromeIcons.none()
     pub icons_uploaded: bool = false
+    pub favicons: FaviconSet = FaviconSet.none()
+    pub favicons_uploaded: bool = false
+    pub artery_mark_id: ui.ImageId = ui.ImageId.none()
+    pub reload_nonce: u64 = 0u64
+    pub home_nonce: u64 = 0u64
     pub install_dir: str = "."
     pub updates_dir: str = "./artery-updates"
     pub updater_script: str = "scripts/apply-update.ps1"
@@ -74,6 +79,33 @@ pub struct AppState {
     pub last_visible: bool = false
     pub last_rect: artery.core.ViewportRect = artery.core.ViewportRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
     pub has_last_rect: bool = false
+    pub loaded_tab_ids: Vec<u64> = []
+    pub changelog_filter: artery.chrome_ui.ChangelogFilter = .All
+    pub toast_text: str = ""
+    pub toast_ticks: u64 = 0u64
+    pub home_bounce_ticks: u64 = 0u64
+    pub star_burst_ticks: u64 = 0u64
+}
+
+/// Returns true when `tab_id` has a live WebEngine tab loaded in this session.
+pub fn is_tab_loaded(state: AppState, tab_id: u64) -> bool {
+    state.loaded_tab_ids.contains(tab_id)
+}
+
+/// Records `tab_id` as having a live WebEngine tab loaded in this session.
+pub fn mark_tab_loaded(mut state: AppState, tab_id: u64) {
+    if !state.loaded_tab_ids.contains(tab_id) {
+        state.loaded_tab_ids.push(tab_id)
+    }
+}
+
+/// Removes `tab_id` from the live WebEngine tab registry.
+pub fn unmark_tab_loaded(mut state: AppState, tab_id: u64) {
+    let remaining: Vec<u64> = []
+    for id in move std.mem.take(mut state.loaded_tab_ids) {
+        if id != tab_id { remaining.push(id) }
+    }
+    state.loaded_tab_ids = remaining
 }
 
 /// Writes one diagnostic line to stdout without crashing on pipe errors.
@@ -107,8 +139,40 @@ pub fn build_perf_snapshot(state: AppState) -> artery.chrome_ui.PerfSnapshot {
     }
 }
 
+/// Increments spring animation nonces for reload and home navigation triggers.
+pub fn bump_nav_nonce(mut state: AppState, nav_msg: artery.navigation.NavMsg) {
+    if nav_msg is .Reload { state.reload_nonce += 1u64 }
+    else if nav_msg is .GoHome { state.home_nonce += 1u64; state.home_bounce_ticks = 4u64 }
+}
+
+/// Shows a transient Blood Press toast notification for `ticks` PollTicks.
+pub fn show_toast(mut state: AppState, text: str, ticks: u64) {
+    state.toast_text = text.clone()
+    state.toast_ticks = ticks
+}
+
+/// Advances transient animation impulse and toast countdowns on each PollTick.
+pub fn tick_ui_fx(mut state: AppState) {
+    if state.home_bounce_ticks > 0u64 { state.home_bounce_ticks -= 1u64 }
+    if state.star_burst_ticks > 0u64 { state.star_burst_ticks -= 1u64 }
+    if state.toast_ticks > 0u64 {
+        state.toast_ticks -= 1u64
+        if state.toast_ticks == 0u64 { state.toast_text = "" }
+    }
+}
+
 /// Projects `AppState` into the read-only `ChromeFrame` rendered by `draw_chrome_v3`.
 pub fn build_chrome_frame(state: AppState) -> artery.chrome_ui.ChromeFrame {
+    let favicons = artery.chrome_ui.ChromeFavicons {
+        google: state.favicons.google
+        github: if state.theme_id is .EditorialLight && !state.favicons.github_light.is_none() {
+            state.favicons.github_light
+        } else {
+            state.favicons.github
+        }
+        blood_lang: state.favicons.blood_lang
+        globe: state.favicons.globe
+    }
     artery.chrome_ui.ChromeFrame {
         nav: state.nav.clone()
         tabs: state.tabs.clone()
@@ -125,6 +189,14 @@ pub fn build_chrome_frame(state: AppState) -> artery.chrome_ui.ChromeFrame {
         brand_logo_light_id: state.brand_logo_light_id
         brand_mark_id: state.brand_mark_id
         icons: if state.theme_id is .EditorialLight { state.icons_light } else { state.icons_dark }
+        favicons
+        artery_mark_id: state.artery_mark_id
+        reload_nonce: state.reload_nonce
+        home_nonce: state.home_nonce
+        changelog_filter: state.changelog_filter
+        toast_text: state.toast_text.clone()
+        home_bouncing: state.home_bounce_ticks > 0u64
+        star_burst_on: state.star_burst_ticks > 0u64
     }
 }
 

@@ -1,5 +1,6 @@
 #include "artery_wv2.h"
 #include <math.h>
+#include <string.h>
 
 #define ARTERY_DWMWA_USE_IMMERSIVE_DARK_MODE 20u
 #define ARTERY_DWMWA_BORDER_COLOR 34u
@@ -40,7 +41,7 @@ static uint32_t pack_premul_bgra(float r, float g, float b, float a) {
 }
 
 static HICON create_artery_icon(int size) {
-    if (size <= 0 || size > 32) { return NULL; }
+    if (size <= 0 || size > 64) { return NULL; }
     BITMAPINFO bi = {
         .bmiHeader = {
             .biSize = sizeof(BITMAPINFOHEADER),
@@ -95,7 +96,7 @@ static HICON create_artery_icon(int size) {
         }
     }
 
-    uint8_t mask_bits[128] = { 0 };
+    uint8_t mask_bits[512] = { 0 };
     HBITMAP mask_bmp = CreateBitmap(size, size, 1u, 1u, mask_bits);
     if (!mask_bmp) {
         DeleteObject(color_bmp);
@@ -108,13 +109,51 @@ static HICON create_artery_icon(int size) {
     return icon;
 }
 
+static HICON try_load_icon_file(const WCHAR *path, int cx, int cy) {
+    return (HICON)LoadImageW(NULL, path, IMAGE_ICON, cx, cy,
+                             LR_LOADFROMFILE | LR_DEFAULTCOLOR);
+}
+
+static HICON load_artery_icon(int cx, int cy) {
+    static const WCHAR *const k_candidates[] = {
+        L"assets\\brand\\artery.ico",
+        L"dist\\assets\\brand\\artery.ico"
+    };
+    for (size_t i = 0u; i < sizeof(k_candidates) / sizeof(k_candidates[0]); i++) {
+        HICON icon = try_load_icon_file(k_candidates[i], cx, cy);
+        if (icon) { return icon; }
+    }
+    WCHAR exe_path[1024];
+    DWORD len = GetModuleFileNameW(NULL, exe_path, 1024u);
+    if (len > 0u && len < 1024u) {
+        WCHAR *sep = NULL;
+        for (DWORD i = len; i > 0u; i--) {
+            if (exe_path[i - 1u] == L'\\' || exe_path[i - 1u] == L'/') {
+                sep = &exe_path[i];
+                break;
+            }
+        }
+        static const WCHAR k_rel[] = L"assets\\brand\\artery.ico";
+        size_t rel_n = sizeof(k_rel) / sizeof(WCHAR);
+        if (sep && (size_t)(sep - exe_path) + rel_n <= 1024u) {
+            memcpy(sep, k_rel, rel_n * sizeof(WCHAR));
+            HICON icon = try_load_icon_file(exe_path, cx, cy);
+            if (icon) { return icon; }
+        }
+    }
+    HICON res_icon = (HICON)LoadImageW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(1),
+                                       IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR);
+    if (res_icon) { return res_icon; }
+    return create_artery_icon(cx > cy ? cx : cy);
+}
+
 void artery_wv2_destroy_icons(void) {
     if (g_icon_big) { (void)DestroyIcon(g_icon_big); g_icon_big = NULL; }
     if (g_icon_small) { (void)DestroyIcon(g_icon_small); g_icon_small = NULL; }
 }
 
-static void apply_icon(HWND hwnd, WPARAM slot, int size, HICON *store) {
-    HICON next = create_artery_icon(size);
+static void apply_icon(HWND hwnd, WPARAM slot, int cx, int cy, HICON *store) {
+    HICON next = load_artery_icon(cx, cy);
     if (!next) { return; }
     (void)SendMessageW(hwnd, WM_SETICON, slot, (LPARAM)next);
     if (*store) { (void)DestroyIcon(*store); }
@@ -134,9 +173,9 @@ void artery_wv2_style_window_dark(uint64_t hwnd_u64) {
             dwm, "DwmSetWindowAttribute");
         if (set_attr) {
             BOOL dark = TRUE;
-            COLORREF border = 0x00312A27u;  /* #272a31 BGR */
-            COLORREF caption = 0x0016120Fu; /* #0f1216 BGR */
-            COLORREF text = 0x00E7E2DEu;    /* #dee2e7 BGR */
+            COLORREF border = 0x00252323u;  /* #232325 BGR */
+            COLORREF caption = 0x000D0C0Cu; /* #0c0c0d BGR */
+            COLORREF text = 0x00DDE1E3u;    /* #e3e1dd BGR */
             (void)set_attr(hwnd, ARTERY_DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
             (void)set_attr(hwnd, ARTERY_DWMWA_BORDER_COLOR, &border, sizeof(border));
             (void)set_attr(hwnd, ARTERY_DWMWA_CAPTION_COLOR, &caption, sizeof(caption));
@@ -144,8 +183,12 @@ void artery_wv2_style_window_dark(uint64_t hwnd_u64) {
         }
         (void)FreeLibrary(dwm);
     }
-    apply_icon(hwnd, ICON_BIG, 32, &g_icon_big);
-    apply_icon(hwnd, ICON_SMALL, 16, &g_icon_small);
+    int big_x = GetSystemMetrics(SM_CXICON);
+    int big_y = GetSystemMetrics(SM_CYICON);
+    int sm_x = GetSystemMetrics(SM_CXSMICON);
+    int sm_y = GetSystemMetrics(SM_CYSMICON);
+    apply_icon(hwnd, ICON_BIG, big_x > 0 ? big_x : 32, big_y > 0 ? big_y : 32, &g_icon_big);
+    apply_icon(hwnd, ICON_SMALL, sm_x > 0 ? sm_x : 16, sm_y > 0 ? sm_y : 16, &g_icon_small);
 }
 
 void artery_wv2_focus_host(uint64_t hwnd_u64) {

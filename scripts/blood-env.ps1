@@ -24,6 +24,10 @@ $libDirs = @(
     "$sdkRoot\sdk\lib\um\x64"
 ) | Where-Object { Test-Path $_ }
 
-$env:INCLUDE = $includeDirs -join ";"
-$env:LIB     = $libDirs -join ";"
-$env:LIBPATH = $env:LIB
+if ($includeDirs.Count -gt 0) {
+    $env:INCLUDE = $includeDirs -join ";"
+}
+if ($libDirs.Count -gt 0) {
+    $env:LIB     = $libDirs -join ";"
+    $env:LIBPATH = $env:LIB
+}

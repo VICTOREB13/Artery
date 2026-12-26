@@ -1,0 +1,981 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>03 · Artery Kinetic — Artery Design Lab (Recomendada)</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ff2542' d='M12 2C9 6.6 4.7 11.4 4.7 15.6a7.3 7.3 0 0 0 14.6 0C19.3 11.4 15 6.6 12 2Z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="shared.css">
+  <style>
+    /* 03 · Artery Kinetic — Hybrid Recommended (v0.7.0 North Star):
+     * blood-lang.org razor obsidian purity (#09090b), warm ink (#e3e1dd),
+     * crimson ink-stamp accents (#ff2542), crisp 1px hairlines (ZERO muddy halos)
+     * PAIRED WITH Arc/Zen's 8px framed viewport, gliding workspace pill,
+     * gliding active tab capsule + 3px crimson spine, and silky spring motion.
+     */
+    :root {
+      --bg-shell: #060607;
+      --bg-void: #09090b;
+      --bg-surface: #0e0e11;
+      --bg-raised: #141418;
+      --bg-overlay: #1c1c21;
+      --bg-hover: #212127;
+      --bg-sunken: #0a0a0c;
+      --bg-selected: #26262d;
+      --border: #222226;
+      --border-strong: #34343a;
+      --rim: rgb(255 255 255 / 0.085);
+      --ink: #e3e1dd;
+      --ink-muted: #989590;
+      --ink-faint: #706d68;
+      --accent: #ff2542;
+      --accent-hover: #ff4057;
+      --accent-ink: #09090b;
+      --radius-chrome: 10px;
+      --radius-control: 8px;
+      --radius-pill: 999px;
+      --radius-dialog: 12px;
+      --sidebar-w: 248px;
+      --topbar-h: 50px;
+      --viewport-inset: 8px;
+    }
+
+    :root[data-theme="light"] {
+      --bg-shell: #e5e7eb;
+      --bg-void: #f7f7f5;
+      --bg-surface: #ffffff;
+      --bg-raised: #efefe9;
+      --bg-overlay: #e6e6df;
+      --bg-hover: #e1e1da;
+      --bg-sunken: #f0f0ec;
+      --border: #d0d0c9;
+      --border-strong: #b4b4aa;
+      --rim: rgb(255 255 255 / 0.92);
+      --ink: #121214;
+      --ink-muted: #4b4b4e;
+      --ink-faint: #646469;
+      --accent: #c91d32;
+      --accent-ink: #ffffff;
+    }
+
+    :root[data-theme="hemo"] {
+      --bg-shell: #0a0714;
+      --bg-void: #100b1e;
+      --bg-surface: #150f26;
+      --bg-raised: #1d1534;
+      --bg-overlay: #271d44;
+      --bg-hover: #302353;
+      --bg-sunken: #0c0817;
+      --border: #3a2b5d;
+      --border-strong: #533e82;
+      --rim: rgb(255 184 212 / 0.14);
+      --accent: #ff5484;
+      --accent-ink: #100b1e;
+    }
+
+    .ak-shell {
+      position: relative;
+      height: 100vh;
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+      grid-template-rows: var(--topbar-h) minmax(0, 1fr);
+      background: var(--bg-shell);
+      transition: grid-template-columns 280ms ease-out, grid-template-rows 200ms ease-out;
+      transition-timing-function: linear(0, 0.26 12%, 0.76 32%, 1.03 58%, 1), ease-out;
+    }
+
+    .ak-shell[data-sidebar="closed"] {
+      grid-template-columns: 0px minmax(0, 1fr);
+    }
+
+    .ak-shell[data-compact="on"] {
+      grid-template-rows: 0px minmax(0, 1fr);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .ak-shell { transition-duration: 0.01ms; }
+    }
+
+    /* Unified razor-clean top chrome */
+    .ak-topbar {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 10px;
+      background: var(--bg-shell);
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    .ak-brand-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px 4px 6px;
+      border-radius: var(--radius-control);
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 14.5px;
+      letter-spacing: -0.03em;
+      white-space: nowrap;
+      margin-right: 4px;
+    }
+
+    .ak-omnibox {
+      flex: 1;
+      min-width: 0;
+      height: 34px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 0 8px 0 12px;
+      border-radius: 9px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 var(--rim);
+      transition: border-color 140ms ease-out, box-shadow 140ms ease-out;
+    }
+
+    .ak-omnibox:focus-within {
+      border-color: var(--accent);
+      box-shadow: inset 0 1px 0 var(--rim), 0 0 0 2px var(--accent-soft);
+    }
+
+    .ak-omnibox input {
+      flex: 1;
+      min-width: 0;
+      background: none;
+      border: none;
+      outline: none;
+      font-size: 13px;
+      color: var(--ink);
+    }
+
+    .ak-omnibox input::placeholder { color: var(--ink-faint); }
+
+    .ak-kbd-trigger {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 4px 7px;
+      border-radius: 6px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+      transition: border-color 130ms ease-out, color 130ms ease-out, background-color 130ms ease-out, scale 160ms ease-out;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .ak-kbd-trigger:hover {
+        border-color: var(--accent);
+        color: var(--ink);
+      }
+    }
+
+    .compact-restore {
+      display: none;
+      position: fixed;
+      top: 12px;
+      right: 14px;
+      z-index: 50;
+      padding: 5px 11px;
+      border-radius: var(--radius-control);
+      background: var(--bg-surface);
+      border: 1px solid var(--accent);
+      box-shadow: var(--shadow-contact);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .ak-shell[data-compact="on"] .compact-restore {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Sidebar — Blood precision + Arc fluidity */
+    .ak-sidebar {
+      overflow: hidden;
+      min-width: 0;
+      background: var(--bg-shell);
+    }
+
+    .ak-sidebar-inner {
+      width: var(--sidebar-w);
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: 4px 4px 10px 10px;
+      gap: 10px;
+      transition: opacity 150ms ease-out, transform 260ms ease-out;
+      transition-timing-function: ease-out, linear(0, 0.28 14%, 0.78 34%, 1.03 60%, 1);
+    }
+
+    .ak-shell[data-sidebar="closed"] .ak-sidebar-inner {
+      opacity: 0;
+      transform: translateX(-20px);
+      pointer-events: none;
+    }
+
+    /* Sliding Workspace Capsule */
+    .ak-ws-track {
+      grid-template-columns: 1fr 1fr;
+      padding: 3px;
+      border-radius: 9px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+    }
+
+    .ak-ws-track .sliding-pill {
+      top: 3px;
+      left: 3px;
+      border-radius: 6px;
+      background: var(--bg-overlay);
+      border: 1px solid var(--border-strong);
+      box-shadow: inset 0 1px 0 var(--rim), var(--shadow-contact);
+    }
+
+    .ak-ws-btn {
+      position: relative;
+      z-index: 1;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      transition: color 140ms ease-out;
+    }
+
+    .ak-ws-btn[aria-pressed="true"] {
+      color: var(--ink);
+    }
+
+    .ak-new-tab {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: var(--radius-control);
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      transition: border-color 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out, scale 160ms ease-out;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .ak-new-tab:hover {
+        border-color: var(--border-strong);
+        background: var(--bg-raised);
+        color: var(--ink);
+      }
+    }
+
+    .ak-new-tab:active { scale: 0.97; }
+
+    .ak-kicker {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: var(--ink-faint);
+      text-transform: uppercase;
+      padding: 0 4px;
+    }
+
+    .ak-pinned-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .pinned-tile {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 10px;
+      border-radius: 9px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 var(--rim);
+      color: var(--ink-muted);
+      font-size: 12px;
+      font-weight: 600;
+      min-width: 0;
+      transition: transform 230ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out, color 140ms ease-out;
+      transition-timing-function: linear(0, 0.35 14%, 1.09 44%, 0.98 76%, 1), ease-out, ease-out, ease-out;
+    }
+
+    .pinned-tile .pinned-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .pinned-tile:hover {
+        transform: translateY(-1px);
+        border-color: var(--border-strong);
+        background: var(--bg-raised);
+        color: var(--ink);
+      }
+    }
+
+    .pinned-tile:active { scale: 0.96; }
+
+    .pinned-tile[aria-selected="true"] {
+      border-color: var(--accent);
+      background: var(--bg-raised);
+      color: var(--ink);
+    }
+
+    .ak-tab-list {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    /* Gliding active tab capsule WITH crisp 3px crimson left spine */
+    .ak-tab-indicator {
+      position: absolute;
+      top: 0;
+      left: 0;
+      pointer-events: none;
+      border-radius: 8px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border-strong);
+      box-shadow: inset 0 1px 0 var(--rim);
+      transition: transform 260ms ease-out, opacity 150ms ease-out;
+      transition-timing-function: linear(0, 0.28 13%, 0.78 32%, 1.04 56%, 1), ease-out;
+    }
+
+    .ak-tab-indicator::before {
+      content: "";
+      position: absolute;
+      left: -1px;
+      top: 8px;
+      bottom: 8px;
+      width: 3px;
+      border-radius: 99px;
+      background: var(--accent);
+    }
+
+    .tab-row {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 8px 8px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      color: var(--ink-muted);
+      font-size: 12.5px;
+      user-select: none;
+      transition: color 130ms ease-out;
+    }
+
+    .tab-row[aria-selected="true"] {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .tab-row[data-hibernated="true"] { opacity: 0.62; }
+
+    .tab-fav { display: inline-flex; flex-shrink: 0; }
+    .tab-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tab-moon { display: inline-flex; color: var(--ink-faint); }
+    .tab-moon svg.ico { width: 12px; height: 12px; }
+
+    .tab-close {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      color: var(--ink-faint);
+      opacity: 0;
+      transition: opacity 120ms ease-out, background-color 120ms ease-out, color 120ms ease-out;
+    }
+
+    .tab-close svg.ico { width: 12px; height: 12px; }
+    .tab-row:hover .tab-close,
+    .tab-row:focus-within .tab-close,
+    .tab-row[aria-selected="true"] .tab-close { opacity: 1; }
+    @media (hover: none) { .tab-close { opacity: 1; } }
+
+    @media (hover: hover) and (pointer: fine) {
+      .tab-close:hover { background: var(--accent-soft); color: var(--accent); }
+    }
+
+    /* Single-row bottom dock */
+    .ak-dock-wrap {
+      margin-top: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .ak-dock {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 5px;
+      border-radius: 10px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+    }
+
+    .ak-dock .ctrl-btn {
+      width: 32px;
+      height: 30px;
+      border-radius: 7px;
+      transition: background-color 130ms ease-out, color 130ms ease-out, transform 200ms ease-out;
+      transition-timing-function: ease-out, ease-out, linear(0, 0.36 14%, 1.1 46%, 1);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .ak-dock .ctrl-btn:hover { transform: translateY(-2px); }
+    }
+
+    .dock-dot {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    .ak-theme-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 11px;
+      border-radius: 8px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--ink-muted);
+      transition: border-color 140ms ease-out, color 140ms ease-out, scale 160ms ease-out;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .ak-theme-pill:hover {
+        border-color: var(--border-strong);
+        color: var(--ink);
+      }
+    }
+
+    /* Framed 8px inset viewport with obsidian purity + 1px specular top rim */
+    .ak-viewport-wrap {
+      padding: 0 var(--viewport-inset) var(--viewport-inset) var(--viewport-inset);
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+    }
+
+    .ak-viewport {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      border-radius: 12px;
+      background: var(--bg-void);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 var(--rim), var(--shadow-contact);
+    }
+
+    /* StartPage — Hybrid Recommended Hero */
+    .ak-start {
+      position: relative;
+      height: 100%;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 24px 80px;
+      gap: 22px;
+      background:
+        radial-gradient(circle at 1px 1px, rgb(128 128 128 / 0.085) 1px, transparent 0) 0 0 / 16px 16px,
+        var(--bg-void);
+    }
+
+    .ak-hero-lockup {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 12px;
+    }
+
+    .ak-wordmark-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .ak-wordmark {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(46px, 6.4vw, 68px);
+      font-weight: 800;
+      letter-spacing: -0.045em;
+      line-height: 0.96;
+      color: var(--ink);
+    }
+
+    .ak-wordmark .dot {
+      color: var(--accent);
+    }
+
+    .ak-headline {
+      margin: 0;
+      font-size: clamp(18px, 2.2vw, 22px);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .ak-stamp {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 4px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-family: var(--font-mono);
+      font-size: 0.8em;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      transition: transform 200ms ease-out;
+      transition-timing-function: linear(0, 0.44 18%, 1.12 48%, 1);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .ak-stamp:hover { transform: translateY(-1px) scale(1.03); }
+    }
+
+    .ak-subtitle {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      letter-spacing: 0.01em;
+    }
+
+    .ak-search {
+      width: min(580px, 100%);
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 12px 12px 12px 16px;
+      border-radius: 11px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      box-shadow: inset 0 1px 0 var(--rim), var(--shadow-contact), 0 16px 36px rgb(0 0 0 / 0.25);
+      transition: border-color 140ms ease-out, box-shadow 140ms ease-out;
+    }
+
+    .ak-search:focus-within {
+      border-color: var(--accent);
+      box-shadow: inset 0 1px 0 var(--rim), 0 0 0 3px var(--accent-soft), 0 16px 36px rgb(0 0 0 / 0.3);
+    }
+
+    .ak-search input {
+      flex: 1;
+      min-width: 0;
+      background: none;
+      border: none;
+      outline: none;
+      font-size: 14.5px;
+      color: var(--ink);
+    }
+
+    .ak-search input::placeholder { color: var(--ink-faint); }
+
+    .ak-quick-grid {
+      width: min(580px, 100%);
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .ak-quick-card {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px;
+      text-align: left;
+      border-radius: 11px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 var(--rim);
+      overflow: hidden;
+      transition: transform 240ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out;
+      transition-timing-function: linear(0, 0.36 16%, 1.09 46%, 1), ease-out, ease-out;
+    }
+
+    .ak-quick-card::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2px;
+      background: var(--accent);
+      transform: scaleX(0);
+      transform-origin: center;
+      transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .ak-quick-card:hover {
+        transform: translateY(-2px);
+        border-color: var(--border-strong);
+        background: var(--bg-raised);
+      }
+      .ak-quick-card:hover::after { transform: scaleX(1); }
+    }
+
+    .ak-quick-card:active { scale: 0.96; }
+
+    .ak-logo-box {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .ak-quick-card strong {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 700;
+    }
+
+    .ak-quick-card span.host {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    .ak-bottom-bar {
+      position: absolute;
+      left: 20px;
+      right: 20px;
+      bottom: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .ak-stats-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    .ak-stats-pill strong { color: var(--ink); }
+    .ak-stats-pill strong.hot { color: var(--accent); }
+
+    .ak-ve-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--ink-muted);
+      transition: border-color 140ms ease-out, color 140ms ease-out, scale 160ms ease-out;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .ak-ve-btn:hover {
+        border-color: var(--accent);
+        color: var(--ink);
+      }
+    }
+
+    /* Kinetic Editorial Release Timeline */
+    .ak-cl-item {
+      display: grid;
+      grid-template-columns: 112px minmax(0, 1fr);
+      gap: 16px;
+      padding: 16px;
+      border-radius: 10px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 var(--rim);
+    }
+
+    .ak-cl-left {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+
+    .ak-cl-ver {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 5px;
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .ak-cl-date {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-faint);
+    }
+
+    .ak-cl-item h3 {
+      margin: 0 0 10px;
+      font-size: 14.5px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    .ak-cl-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    .ak-cl-list li {
+      display: flex;
+      align-items: baseline;
+      gap: 9px;
+    }
+
+    @media (max-width: 720px) {
+      .ak-quick-grid { grid-template-columns: 1fr; }
+      .ak-cl-item { grid-template-columns: 1fr; gap: 10px; }
+      .ak-bottom-bar { position: static; margin-top: 12px; justify-content: center; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="ak-shell" data-sidebar="open" data-compact="off"></div>
+  <script src="shared.js"></script>
+  <script>
+    ArteryLab.init({
+      shellMarkup(I, L) {
+        return `
+          <div id="load-bar" class="load-bar"></div>
+          <header class="ak-topbar" aria-label="Barra superior">
+            <span class="ak-brand-chip">${L.artery(20)} Artery <span class="pulse-dot" style="width:6px;height:6px"></span></span>
+            <button type="button" id="btn-sidebar" class="ctrl-btn" data-action="sidebar" aria-label="Alternar barra lateral" aria-pressed="true" title="Barra lateral (Ctrl+B)">${I.sidebar}</button>
+            <button type="button" class="ctrl-btn" data-action="back" aria-label="Atrás" title="Atrás">${I.back}</button>
+            <button type="button" class="ctrl-btn" data-action="forward" aria-label="Adelante" title="Adelante">${I.forward}</button>
+            <button type="button" id="btn-reload" class="ctrl-btn" data-action="reload" aria-label="Recargar" title="Recargar (F5)">${I.reload}</button>
+            <button type="button" id="btn-home" class="ctrl-btn" data-action="home" aria-label="Inicio" title="Inicio (Alt+Home)">${I.home}</button>
+
+            <form class="ak-omnibox" data-omnibox-form="1">
+              <span id="omnibox-secure" style="display:inline-flex;align-items:center"></span>
+              <input id="omnibox-input" type="text" placeholder="Buscar o escribir URL..." aria-label="Barra de direcciones">
+              <button type="button" class="ak-kbd-trigger" data-action="open-palette">Ctrl+K</button>
+            </form>
+
+            <button type="button" id="btn-star" class="ctrl-btn star-btn" data-action="star" aria-label="Guardar marcador" aria-pressed="false" title="Marcador">
+              <span class="star-ring"></span>
+              <span class="star-sparks">
+                <i style="--a:0deg"></i><i style="--a:60deg"></i><i style="--a:120deg"></i>
+                <i style="--a:180deg"></i><i style="--a:240deg"></i><i style="--a:300deg"></i>
+              </span>
+              <span class="star-icon">${I.star}</span>
+            </button>
+          </header>
+
+          <button type="button" class="compact-restore" data-action="toggle-compact">${I.panelTop} Mostrar barra</button>
+
+          <aside id="sidebar" class="ak-sidebar" aria-label="Espacios y pestañas">
+            <div class="ak-sidebar-inner">
+              <div id="ws-track" class="sliding-track ak-ws-track" role="group" aria-label="Espacios de trabajo">
+                <div id="ws-pill" class="sliding-pill"></div>
+                <button type="button" class="ak-ws-btn" data-ws="personal" aria-pressed="true">Personal</button>
+                <button type="button" class="ak-ws-btn" data-ws="trabajo" aria-pressed="false">Trabajo</button>
+              </div>
+
+              <button type="button" class="ak-new-tab" data-action="new-tab">
+                <span style="display:inline-flex;align-items:center;gap:6px">${I.plus} Nueva pestaña</span>
+                <span class="kbd">Ctrl+T</span>
+              </button>
+
+              <div id="tab-list-wrap" class="tab-list-wrap" style="display:flex;flex-direction:column;gap:10px;overflow-y:auto;flex:1;min-height:0">
+                <div>
+                  <div class="ak-kicker" style="margin-bottom:5px">Fijadas</div>
+                  <div id="pinned-grid" class="ak-pinned-grid"></div>
+                </div>
+                <div>
+                  <div class="ak-kicker" style="margin-bottom:4px">Pestañas</div>
+                  <div id="tab-list" class="ak-tab-list" role="tablist" aria-label="Pestañas abiertas">
+                    <div id="tab-indicator" class="ak-tab-indicator"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="ak-dock-wrap">
+                <div class="ak-dock" role="toolbar" aria-label="Herramientas">
+                  <button type="button" class="ctrl-btn" data-action="bookmarks" aria-label="Marcadores" title="Marcadores">${I.bookmark}</button>
+                  <button type="button" class="ctrl-btn" data-action="history" aria-label="Historial" title="Historial">${I.history}</button>
+                  <button type="button" class="ctrl-btn" data-action="import" aria-label="Importar" title="Importar">${I.download}</button>
+                  <button type="button" class="ctrl-btn" data-action="toggle-compact" aria-label="Modo compacto" title="Modo compacto">${I.panelTop}</button>
+                  <button type="button" class="ctrl-btn" data-action="open-changelog" aria-label="Novedades" title="Novedades">${I.sparkles}</button>
+                  <button type="button" class="ctrl-btn" data-action="open-settings" aria-label="Ajustes" title="Ajustes">${I.settings}<span id="update-dot" class="dock-dot" hidden></span></button>
+                </div>
+                <button type="button" class="ak-theme-pill" data-action="cycle-theme">
+                  <span style="display:inline-flex;align-items:center;gap:6px">${I.palette}<span id="theme-pill-label">Editorial Dark</span></span>
+                  <span style="font-family:var(--font-mono);font-size:10px;color:var(--accent)">v0.6</span>
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          <div class="ak-viewport-wrap">
+            <main id="viewport" class="ak-viewport"></main>
+          </div>
+
+          <dialog id="dlg-settings" class="lab-dialog" aria-labelledby="settings-title">
+            <div class="dlg-header">
+              <h2 id="settings-title" class="dlg-title">${I.settings} Ajustes</h2>
+              <button type="button" class="dlg-close-btn" data-action="close-settings">Cerrar <span class="kbd">Esc</span></button>
+            </div>
+            <div class="dlg-body"></div>
+          </dialog>
+
+          <dialog id="dlg-changelog" class="lab-dialog" aria-labelledby="changelog-title">
+            <div class="dlg-header">
+              <h2 id="changelog-title" class="dlg-title">${I.sparkles} Novedades</h2>
+              <button type="button" class="dlg-close-btn" data-action="close-changelog">Cerrar <span class="kbd">Esc</span></button>
+            </div>
+            <div class="dlg-body"></div>
+          </dialog>
+
+          <dialog id="dlg-palette" class="palette-dialog" aria-label="Paleta de comandos">
+            <div class="palette-head">
+              ${I.command}
+              <input id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" placeholder="Comandos, pestañas o sitios...">
+              <span class="kbd">Esc</span>
+            </div>
+            <ul id="palette-list" class="palette-list" role="listbox"></ul>
+            <div class="palette-foot">
+              <div class="palette-foot-hints">
+                <span><span class="kbd">↑↓</span> mover</span>
+                <span><span class="kbd">↵</span> abrir</span>
+              </div>
+              <span>Artery Kinetic · 0ms</span>
+            </div>
+          </dialog>
+
+          <div id="lab-toast" class="lab-toast" role="status" aria-live="polite" hidden></div>
+        `;
+      },
+
+      renderStartPage(state, { ICONS, LOGOS, QUICK_LINKS }) {
+        return `
+          <div class="ak-start">
+            <div class="ak-hero-lockup">
+              <div class="ak-wordmark-row">
+                ${LOGOS.artery(36)}
+                <h1 class="ak-wordmark">Artery<span class="dot">.</span></h1>
+              </div>
+              <p class="ak-headline">
+                Web nativa. <span class="ak-stamp">Cero lastre.</span>
+              </p>
+              <p class="ak-subtitle">Motor Chromium · UI en Blood.</p>
+            </div>
+
+            <form class="ak-search" data-start-form="1">
+              <span class="pulse-dot"></span>
+              <input type="text" placeholder="Buscar o escribir URL..." aria-label="Buscar en la web">
+              <button type="button" class="ak-kbd-trigger" data-action="open-palette">Ctrl+K</button>
+            </form>
+
+            <div class="ak-quick-grid">
+              ${QUICK_LINKS.map((ql) => `
+                <button type="button" class="ak-quick-card" data-quick="${ql.id}">
+                  <div class="ak-logo-box">${LOGOS[ql.logo](19)}</div>
+                  <div>
+                    <strong>${ql.title}</strong>
+                    <span class="host">${ql.host}</span>
+                  </div>
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="ak-bottom-bar">
+              <div class="ak-stats-pill">
+                <span><strong>443 MB</strong> · 10 tabs</span>
+                <span><strong class="hot">3.3×</strong> menos CPU</span>
+                <span><strong>3,571</strong> bloqueados</span>
+              </div>
+              <button type="button" class="ak-ve-btn" data-action="open-settings">
+                ${LOGOS.ve(20)}
+                <span>Victor Engineer · Ajustes</span>
+              </button>
+            </div>
+          </div>
+        `;
+      },
+
+      renderChangelog(releases) {
+        return `<div style="display:flex;flex-direction:column;gap:10px">${releases.map((r) => `
+          <article class="ak-cl-item">
+            <div class="ak-cl-left">
+              <span class="ak-cl-ver">${r.version}</span>
+              <span class="ak-cl-date">${r.date}</span>
+              <span style="font-size:10.5px;color:var(--ink-muted)">${r.tag}</span>
+            </div>
+            <div>
+              <h3>${r.headline}</h3>
+              <ul class="ak-cl-list">
+                ${r.items.map((it) => `<li><span class="cl-cat" data-cat="${it.cat}">${it.cat}</span><span>${it.text}</span></li>`).join('')}
+              </ul>
+            </div>
+          </article>
+        `).join('')}</div>`;
+      }
+    });
+  </script>
+</body>
+</html>

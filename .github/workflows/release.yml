@@ -7,19 +7,20 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build/publish (e.g. v0.3.1)"
+        description: "Release tag to build/publish (e.g. v0.7.0)"
         required: false
-        default: ""
+        default: "v0.7.0"
 
 permissions:
   contents: write
 
 env:
   BLOOD_VERSION: "v0.0.23"
+  CEF_VERSION: "158.0.7"
 
 jobs:
   build-windows:
-    name: Build & Publish Artery (Windows x64)
+    name: Build & Publish Artery Installer (Windows x64)
     runs-on: windows-latest
     defaults:
       run:
@@ -33,7 +34,7 @@ jobs:
         with:
           arch: x64
 
-      - name: Resolve release tag
+      - name: Resolve release tag and version
         id: meta
         run: |
           $tag = "${{ github.event.inputs.tag }}"
@@ -41,18 +42,28 @@ jobs:
             $tag = "${{ github.ref_name }}"
           }
           if ([string]::IsNullOrWhiteSpace($tag) -or $tag -eq "main") {
-            $tag = "v0.3.1"
+            $tag = "v0.7.0"
           }
+          $ver = $tag.TrimStart("v")
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          Write-Host "Resolved release tag: $tag"
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved release tag: $tag (version: $ver)"
 
-      - name: Ensure LLVM toolchain
+      - name: Ensure LLVM, Python, and Inno Setup 6
         run: |
           if (-not (Get-Command clang -ErrorAction SilentlyContinue)) {
             choco install llvm --no-progress -y
             "C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
           }
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if (-not $iscc -and -not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+          if (Test-Path "C:\Program Files (x86)\Inno Setup 6") {
+            "C:\Program Files (x86)\Inno Setup 6" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          }
           clang --version
+          python --version
 
       - name: Install Blood compiler (${{ env.BLOOD_VERSION }})
         env:
@@ -68,7 +79,7 @@ jobs:
             $release = $assetsJson | ConvertFrom-Json
             $asset = $release.assets | Where-Object { $_.name -match "windows.*x(86_64|64).*\.(zip|tar\.gz)$" } | Select-Object -First 1
             if (-not $asset) {
-              throw "Could not find Windows x64 Blood archive for $env:BLOOD_VERSION. Provide BLOOD_BIN via runner cache."
+              throw "Could not find Windows x64 Blood archive for $env:BLOOD_VERSION."
             }
             $archive = Join-Path $tmp $asset.name
             Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $archive
@@ -83,6 +94,11 @@ jobs:
           }
           $bloodBin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
           & (Join-Path $bloodBin "blood.exe") --version
+
+      - name: Fetch CEF Minimal (${{ env.CEF_VERSION }}) and build subprocess helper
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-cef.ps1 -Version "$env:CEF_VERSION"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Fetch WebView2Loader.dll (NuGet latest stable)
         run: |
@@ -109,38 +125,58 @@ jobs:
           New-Item -ItemType Directory -Path "dist" -Force | Out-Null
           blood build artery.app.main --release --opt z --lto thin -o dist/artery.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/embed-ico.py dist/artery.exe assets/brand/artery.ico
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Stage runtime assets and package zip
+      - name: Stage runtime assets, installer (.exe), and portable (.zip)
         run: |
           $tag = "${{ steps.meta.outputs.tag }}"
+          $ver = "${{ steps.meta.outputs.version }}"
           New-Item -ItemType Directory -Path "dist\assets\fonts" -Force | Out-Null
-          New-Item -ItemType Directory -Path "dist\assets\blocklist" -Force | Out-Null
+          New-Item -ItemType Directory -Path "dist\assets\icons" -Force | Out-Null
+          New-Item -ItemType Directory -Path "dist\assets\favicons" -Force | Out-Null
           New-Item -ItemType Directory -Path "dist\assets\brand" -Force | Out-Null
+          New-Item -ItemType Directory -Path "dist\assets\blocklist" -Force | Out-Null
           New-Item -ItemType Directory -Path "dist\scripts" -Force | Out-Null
           Copy-Item -Path "assets\fonts\*" -Destination "dist\assets\fonts" -Recurse -Force
           Remove-Item -LiteralPath "dist\assets\fonts\AlloVariable.ttf" -Force -ErrorAction SilentlyContinue
-          Copy-Item -LiteralPath "assets\blocklist\trackers.txt" -Destination "dist\assets\blocklist\trackers.txt" -Force
+          Copy-Item -Path "assets\icons\*" -Destination "dist\assets\icons" -Recurse -Force
+          Copy-Item -Path "assets\favicons\*" -Destination "dist\assets\favicons" -Recurse -Force
           Copy-Item -Path "assets\brand\*" -Destination "dist\assets\brand" -Recurse -Force
+          Copy-Item -LiteralPath "assets\blocklist\trackers.txt" -Destination "dist\assets\blocklist\trackers.txt" -Force
           Copy-Item -LiteralPath "artifacts\CHANGELOG.md" -Destination "dist\assets\CHANGELOG.md" -Force
           Copy-Item -LiteralPath "scripts\apply-update.ps1" -Destination "dist\scripts\apply-update.ps1" -Force
 
-          $zipName = "artery-$tag-win-x64.zip"
           New-Item -ItemType Directory -Path "release-out" -Force | Out-Null
+          $isccPath = if (Get-Command ISCC.exe -ErrorAction SilentlyContinue) { "ISCC.exe" } else { "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
+          & $isccPath "/DMyAppVersion=$ver" "/DMyAppTag=$tag" "/Orelease-out" "scripts\installer\artery.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $setupName = "Artery-Setup-$tag-win-x64.exe"
+          $setupPath = Join-Path "release-out" $setupName
+          $zipName = "artery-$tag-win-x64.zip"
           $zipPath = Join-Path "release-out" $zipName
           Compress-Archive -Path "dist\*" -DestinationPath $zipPath -Force
-          $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLower()
-          "$hash  $zipName" | Set-Content -Path "release-out\SHA256SUMS.txt" -Encoding ascii
+
+          $sums = @()
+          foreach ($pair in @(@($setupPath, $setupName), @($zipPath, $zipName))) {
+            $hash = (Get-FileHash -LiteralPath $pair[0] -Algorithm SHA256).Hash.ToLower()
+            $sums += "$hash  $($pair[1])"
+          }
+          $sums | Set-Content -Path "release-out\SHA256SUMS.txt" -Encoding ascii
+          Get-ChildItem release-out | Format-Table Name, Length -AutoSize
 
       - name: Publish GitHub Release assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "${{ steps.meta.outputs.tag }}"
+          $setupPath = "release-out\Artery-Setup-$tag-win-x64.exe"
           $zipPath = "release-out\artery-$tag-win-x64.zip"
           $sumsPath = "release-out\SHA256SUMS.txt"
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $zipPath $sumsPath --clobber
+            gh release upload $tag $setupPath $zipPath $sumsPath --clobber
           } else {
-            gh release create $tag $zipPath $sumsPath --title "Release $tag" --generate-notes
+            gh release create $tag $setupPath $zipPath $sumsPath --title "Release $tag" --generate-notes
           }

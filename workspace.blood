@@ -1,6 +1,7 @@
 Workspace {
     members: [
         "packages/core",
+        "packages/components",
         "packages/features/omnibox",
         "packages/features/command_palette",
         "packages/features/history",

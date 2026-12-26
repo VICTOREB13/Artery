@@ -1,5 +1,48 @@
 namespace artery.chrome_ui
 
+priv fn to_upper_label(s: str) -> str {
+    let out = std.text.with_capacity(s.len())
+    for c: u32 in s.chars() {
+        if c < 1114112u32 && (c < 55296u32 || c > 57343u32) {
+            std.text.push_char(mut out, std.text.upper_char(std.text.Char(c)))
+        } else {
+            std.text.push_scalar(mut out, c)
+        }
+    }
+    out
+}
+
+priv fn dock_icon_scale(idx: i32, hov_idx: i32, mut v: ui.View<ChromeAction>) -> f32 {
+    let dist = if hov_idx >= idx { hov_idx - idx } else { idx - hov_idx }
+    let target = if hov_idx == idx { 1.24 } else if hov_idx >= 0 && dist == 1 { 1.10 } else { 1.0 }
+    v.spring("dock_sc_$idx", target, TOKEN_BOUNCE)
+}
+
+priv fn draw_dock_slot(
+    idx: i32,
+    hov_idx: i32,
+    key: str,
+    icon_id: ui.ImageId,
+    glyph: str,
+    active: bool,
+    badge: bool,
+    move action: ChromeAction,
+    theme: ArteryTheme,
+    mut v: ui.View<ChromeAction>,
+) {
+    let sc = dock_icon_scale(idx, hov_idx, mut v)
+    let wrap_style = v.style(ui.Style { scale: sc, anchor_x: 0.5, anchor_y: 0.85 })
+    v.row("slot_$idx", ui.Box {
+        w: .Fixed { pt: 28.0 }
+        h: .Fixed { pt: 28.0 }
+        align: .Center
+        justify: .Center
+        style: wrap_style
+    }) { mut v =>
+        zen_icon_btn(key, icon_id, glyph, 14.0, 28.0, true, active, badge, badge, move action, theme, mut v)
+    }
+}
+
 priv fn draw_sidebar_dock(
     tabs: artery.tabs.TabsState,
     theme: ArteryTheme,
@@ -8,29 +51,31 @@ priv fn draw_sidebar_dock(
     icons: ChromeIcons,
     mut v: ui.View<ChromeAction>,
 ) {
-    let sep_style = v.style(ui.Style { bg: .Some(theme.border_hairline) })
     let dock_style = v.style(ui.Style {
         bg: .Some(theme.surface_sunken)
         border: .Some(theme.border_hairline)
         border_w: HAIRLINE_H
-        radius: 11.0
-        corners: .Squircle
+        radius: CONTROL_RADIUS
+        corners: .Rounded
     })
     let theme_pill_style = v.style(ui.Style {
         bg: .Some(theme.surface_raised)
         hover_bg: .Some(theme.surface_overlay)
         pressed_bg: .Some(theme.surface_selected)
         border: .Some(theme.border_hairline)
-        hover_border: .Some(theme.rim_glow)
+        hover_border: .Some(theme.accent_pulse)
         border_w: HAIRLINE_H
-        radius: 9.0
-        corners: .Squircle
+        radius: CONTROL_RADIUS
+        corners: .Rounded
         pressed_opacity: .Some(0.84)
         transition: .Curve(SPRING_CONTROL)
     })
-    let theme_txt = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_medium(11.5) })
-    v.rect("footer_sep", ui.Box { w: .Fill, h: .Fixed { pt: HAIRLINE_H }, style: sep_style })
-    v.decorative()
+    let theme_txt = v.style(ui.Style {
+        color: .Some(theme.ink_quiet)
+        font: font_bold(10.5)
+        text_trim: .Cap
+    })
+    artery.components.hairline("footer_sep", false, to_component_theme(theme), mut v)
     v.col("sidebar_dock_box", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
         v.row("icon_dock", ui.Box {
             w: .Fill
@@ -41,16 +86,22 @@ priv fn draw_sidebar_dock(
             pad: ui.Insets.xy(4.0, 0.0)
             style: dock_style
         }) { mut v =>
-            zen_icon_btn("btn_bookmarks", icons.bookmark, "B", 14.0, 30.0, true, false, false, false, .OpenOverlay(.Bookmarks), theme, mut v)
-            zen_icon_btn("btn_history", icons.history, "H", 14.0, 30.0, true, false, false, false, .OpenOverlay(.History), theme, mut v)
-            zen_icon_btn("btn_import", icons.download, "I", 14.0, 30.0, true, false, false, false, .OpenOverlay(.Importer), theme, mut v)
-            zen_icon_btn("btn_compact", icons.panel_top, "C", 14.0, 30.0, true, tabs.compact_mode, false, false, .Tab(.ToggleCompact), theme, mut v)
-            zen_icon_btn("btn_changelog", icons.sparkles, "N", 14.0, 30.0, true, false, false, false, .OpenOverlay(.Changelog), theme, mut v)
-            zen_icon_btn("btn_settings", icons.settings, "S", 14.0, 30.0, true, false, update_available, update_available, .OpenOverlay(.Settings), theme, mut v)
+            let keys: [str; 6] = ["btn_bookmarks", "btn_history", "btn_import", "btn_compact", "btn_changelog", "btn_settings"]
+            let hov_idx: i32 = -1
+            for k in 0..6 {
+                let slot_id = v.scope_id().child("slot_$k").child(keys[k])
+                if v.hover_within(slot_id) { hov_idx = k.to_i32() }
+            }
+            draw_dock_slot(0, hov_idx, "btn_bookmarks", icons.bookmark, "B", false, false, .OpenOverlay(.Bookmarks), theme, mut v)
+            draw_dock_slot(1, hov_idx, "btn_history", icons.history, "H", false, false, .OpenOverlay(.History), theme, mut v)
+            draw_dock_slot(2, hov_idx, "btn_import", icons.download, "I", false, false, .OpenOverlay(.Importer), theme, mut v)
+            draw_dock_slot(3, hov_idx, "btn_compact", icons.panel_top, "C", tabs.compact_mode, false, .Tab(.ToggleCompact), theme, mut v)
+            draw_dock_slot(4, hov_idx, "btn_changelog", icons.sparkles, "N", false, false, .OpenOverlay(.Changelog), theme, mut v)
+            draw_dock_slot(5, hov_idx, "btn_settings", icons.settings, "S", false, update_available, .OpenOverlay(.Settings), theme, mut v)
         }
         v.row("btn_theme", ui.Box {
             w: .Fill
-            h: .Fixed { pt: 30.0 }
+            h: .Fixed { pt: 28.0 }
             gap: 7.0
             align: .Center
             justify: .Center
@@ -59,7 +110,7 @@ priv fn draw_sidebar_dock(
         }) { mut v =>
             v.on_click(.CycleTheme)
             draw_icon_or_glyph("theme_ic", icons.palette, "◐", 13.0, theme.ink_quiet, mut v)
-            v.text("theme_lbl", theme_name, theme_txt)
+            v.text("theme_lbl", to_upper_label(theme_name), theme_txt)
         }
     }
 }

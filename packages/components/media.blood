@@ -1,0 +1,169 @@
+namespace artery.components
+
+/// Uploaded GPU icon textures rasterized from `assets/icons/*.svg`.
+@derive(Copy)
+pub struct IconSet {
+    pub sidebar: ui.ImageId = ui.ImageId.none()
+    pub arrow_left: ui.ImageId = ui.ImageId.none()
+    pub arrow_right: ui.ImageId = ui.ImageId.none()
+    pub rotate_cw: ui.ImageId = ui.ImageId.none()
+    pub home: ui.ImageId = ui.ImageId.none()
+    pub star: ui.ImageId = ui.ImageId.none()
+    pub star_fill: ui.ImageId = ui.ImageId.none()
+    pub plus: ui.ImageId = ui.ImageId.none()
+    pub close: ui.ImageId = ui.ImageId.none()
+    pub search: ui.ImageId = ui.ImageId.none()
+    pub command: ui.ImageId = ui.ImageId.none()
+    pub bookmark: ui.ImageId = ui.ImageId.none()
+    pub history: ui.ImageId = ui.ImageId.none()
+    pub download: ui.ImageId = ui.ImageId.none()
+    pub sparkles: ui.ImageId = ui.ImageId.none()
+    pub settings: ui.ImageId = ui.ImageId.none()
+    pub palette: ui.ImageId = ui.ImageId.none()
+    pub shield: ui.ImageId = ui.ImageId.none()
+    pub moon: ui.ImageId = ui.ImageId.none()
+    pub panel_top: ui.ImageId = ui.ImageId.none()
+}
+
+/// Returns an `IconSet` with all 20 texture slots initialized to `none()`.
+pub fn IconSet.none() -> IconSet {
+    IconSet {}
+}
+
+/// Uploaded GPU favicon textures for built-in destinations and generic fallback.
+@derive(Copy)
+pub struct FaviconSet {
+    pub google: ui.ImageId = ui.ImageId.none()
+    pub github: ui.ImageId = ui.ImageId.none()
+    pub blood_lang: ui.ImageId = ui.ImageId.none()
+    pub globe: ui.ImageId = ui.ImageId.none()
+}
+
+/// Returns a `FaviconSet` with all 4 texture slots initialized to `none()`.
+pub fn FaviconSet.none() -> FaviconSet {
+    FaviconSet {}
+}
+
+priv fn to_lower_text(s: str) -> str {
+    let out = std.text.with_capacity(s.len())
+    for c: u32 in s.chars() {
+        if c < 1114112u32 && (c < 55296u32 || c > 57343u32) {
+            std.text.push_char(mut out, std.text.lower_char(std.text.Char(c)))
+        } else {
+            std.text.push_scalar(mut out, c)
+        }
+    }
+    out
+}
+
+priv fn strip_scheme(s: str) -> str {
+    if s.starts_with("https://") {
+        s[8..s.len()].clone()
+    } else if s.starts_with("http://") {
+        s[7..s.len()].clone()
+    } else {
+        s.clone()
+    }
+}
+
+priv fn extract_host_lower(url: str) -> str {
+    let trimmed = url.trim()
+    let lower = to_lower_text(trimmed)
+    let rest = strip_scheme(lower)
+    let end = rest.len()
+    let cut_slash = (try rest.find("/")).ok() ?? end
+    let cut_q = (try rest.find("?")).ok() ?? end
+    let cut_h = (try rest.find("#")).ok() ?? end
+    let auth_end = std.num.min(cut_slash, std.num.min(cut_q, cut_h))
+    let authority = rest[0..auth_end].clone()
+    let host_start = match (try authority.rfind("@")).ok() {
+        .Some(at_ix) => at_ix + 1u64
+        .None => 0u64
+    }
+    let host_port = authority[host_start..authority.len()].clone()
+    let cut_port = (try host_port.find(":")).ok() ?? host_port.len()
+    host_port[0..cut_port].clone()
+}
+
+priv fn host_matches(host: str, domain: str) -> bool {
+    if host == domain { return true }
+    let suffix = ".$domain"
+    host.ends_with(suffix)
+}
+
+/// Resolves the matching favicon texture for `url`, falling back to `favicons.globe`.
+pub fn favicon_for_url(url: str, favicons: FaviconSet) -> ui.ImageId {
+    let host = extract_host_lower(url)
+    let matched = if host_matches(host, "google.com") {
+        favicons.google
+    } else if host_matches(host, "github.com") {
+        favicons.github
+    } else if host_matches(host, "blood-lang.org") {
+        favicons.blood_lang
+    } else {
+        favicons.globe
+    }
+    if !matched.is_none() { matched } else { favicons.globe }
+}
+
+/// Draws an uploaded rasterized icon when present, otherwise a tinted fallback glyph.
+pub fn icon_or_glyph<Msg>(
+    key: str,
+    icon_id: ui.ImageId,
+    glyph: str,
+    size_pt: f32,
+    tint: ui.Color,
+    mut v: ui.View<Msg>,
+) {
+    if !icon_id.is_none() {
+        v.image_styled(key, ui.Size { w: size_pt, h: size_pt }, icon_id, v.style(ui.Style { opacity: tint.a }))
+    } else {
+        let glyph_size = if size_pt <= 13.0 { 11.0 } else if size_pt <= 15.0 { 12.5 } else { 14.0 }
+        let glyph_style = v.style(ui.Style {
+            color: .Some(tint)
+            font: font_medium_aligned(glyph_size, .Center)
+            text_align: .Some(.Center)
+            text_trim: .Cap
+        })
+        v.text(key, glyph, glyph_style)
+    }
+}
+
+/// Draws a rasterized favicon inside a crisp square slot, or a monogram badge fallback.
+pub fn favicon_or_monogram<Msg>(
+    key: str,
+    fav_id: ui.ImageId,
+    fallback_char: str,
+    size_pt: f32,
+    badge_bg: ui.Color,
+    badge_fg: ui.Color,
+    mut v: ui.View<Msg>,
+) {
+    let has_img = !fav_id.is_none()
+    let box_style = v.style(ui.Style {
+        bg: if has_img { .None } else { .Some(badge_bg) }
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        clip_children: true
+    })
+    v.row(key, ui.Box {
+        w: .Fixed { pt: size_pt }
+        h: .Fixed { pt: size_pt }
+        align: .Center
+        justify: .Center
+        style: box_style
+    }) { mut v =>
+        if has_img {
+            v.image_styled("fav", ui.Size { w: size_pt, h: size_pt }, fav_id, v.style(ui.Style { opacity: 1.0 }))
+        } else {
+            let font_pt = if size_pt <= 14.0 { 9.5 } else if size_pt <= 18.0 { 11.0 } else { 13.0 }
+            let mono_style = v.style(ui.Style {
+                color: .Some(badge_fg)
+                font: font_bold(font_pt)
+                text_align: .Some(.Center)
+                text_trim: .Cap
+            })
+            v.text("mono", fallback_char, mono_style)
+        }
+    }
+}
