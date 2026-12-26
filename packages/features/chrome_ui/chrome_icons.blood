@@ -1,13 +1,7 @@
 namespace artery.chrome_ui
 
-/// Uploaded GPU icon textures rasterized from `assets/icons/*.svg` via `pkg/svg`.
-///
-/// `artery.chrome_ui` stays pure (`caps: []`, no filesystem I/O). Phase 2 in
-/// `packages/app` reads each SVG from `assets/icons/<name>.svg`, substitutes
-/// `currentColor` with the theme ink hex, calls `svg.render(bytes, px, px)`,
-/// uploads the RGBA8 pixels via `lw.sh.upload_image(...)`, and populates this struct.
-/// When any slot is `ui.ImageId.none()`, `draw_icon_or_glyph` renders a crisp
-/// fallback glyph so icons are never blank in tests or headless runs.
+/// Compatibility icon struct mirroring `artery.components.IconSet` until Wave 2
+/// switches `chrome_ui` views and `packages/app` directly to `artery.components.IconSet`.
 @derive(Copy)
 pub struct ChromeIcons {
     pub sidebar: ui.ImageId = ui.ImageId.none()
@@ -138,19 +132,5 @@ pub fn draw_icon_or_glyph(
     tint: ui.Color,
     mut v: ui.View<ChromeAction>,
 ) {
-    if !icon_id.is_none() {
-        let img_style = v.style(ui.Style {
-            opacity: tint.a
-        })
-        v.image_styled(key, ui.Size { w: size_pt, h: size_pt }, icon_id, img_style)
-    } else {
-        let glyph_size = if size_pt <= 13.0 { 11.0 } else if size_pt <= 15.0 { 12.5 } else { 14.0 }
-        let glyph_style = v.style(ui.Style {
-            color: .Some(tint)
-            font: font_medium_aligned(glyph_size, .Center)
-            text_align: .Some(.Center)
-            text_trim: .Cap
-        })
-        v.text(key, glyph, glyph_style)
-    }
+    artery.components.icon_or_glyph(key, icon_id, glyph, size_pt, tint, mut v)
 }

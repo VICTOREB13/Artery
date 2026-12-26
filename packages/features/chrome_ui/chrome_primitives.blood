@@ -1,102 +1,20 @@
 namespace artery.chrome_ui
 
-// Blood Press x Arc Pulse GPU spring tokens.
-// Never put Style.animate or Style.transition: .Curve(...) on a node driven by v.spring(...).
-pub const SPRING_CONTROL: ui.motion.Spring = ui.motion.Spring { duration: 0.16, bounce: 0.18 }
-pub const SPRING_PANEL: ui.motion.Spring = ui.motion.Spring { duration: 0.22, bounce: 0.10 }
-pub const SPRING_BOUNCE_S: ui.motion.Spring = ui.motion.Spring { duration: 0.30, bounce: 0.44 }
-pub const SPRING_SPIN_S: ui.motion.Spring = ui.motion.Spring { duration: 0.46, bounce: 0.16 }
-pub const TOKEN_BOUNCE: ui.motion.Token = ui.motion.Token { enter: SPRING_BOUNCE_S, exit: SPRING_CONTROL }
-pub const TOKEN_SPIN: ui.motion.Token = ui.motion.Token { enter: SPRING_SPIN_S, exit: SPRING_SPIN_S }
-pub const TOKEN_PANEL: ui.motion.Token = ui.motion.Token { enter: SPRING_PANEL, exit: SPRING_CONTROL }
+// Motion tokens delegated to artery.components.
+pub const SPRING_PANEL: ui.motion.Spring = artery.components.SPRING_PANEL
+pub const SPRING_CONTROL: ui.motion.Spring = artery.components.SPRING_CONTROL
 
-/// Retained optical rim helper for compatibility with tests and callers.
+/// Subtle optical rim preset for elevated cards and omniboxes.
 pub fn zen_rim(width: f32, glow: f32, sheen: f32, wash: f32) -> ui.GlassRim {
-    ui.GlassRim {
-        width: width
-        glow_spread: 12.0
-        glow: glow
-        prism: 0.0
-        sheen: sheen
-        corner: 0.45
-        wash: wash
-    }
+    artery.components.zen_rim(width, glow, sheen, wash)
 }
 
-priv fn ascii_upper_text(s: str) -> str {
-    let out = std.bytes.Bytes.with_capacity(s.len())
-    for i in 0u64..s.len() {
-        let b = s.byte(i)
-        let up = if b >= 97u8 && b <= 122u8 { b - 32u8 } else { b }
-        out.push_byte(up)
-    }
-    std.text.from_utf8_lossy(out.view_of())
-}
-
-/// Crisp Blood Press ink-stamp pill badge (crimson accent or hairline neutral).
-pub fn bp_stamp_badge(
-    key: str,
-    label: str,
-    accent: bool,
-    theme: ArteryTheme,
-    mut v: ui.View<ChromeAction>,
-) {
-    let badge_style = v.style(ui.Style {
-        bg: .Some(if accent { theme.accent_pulse } else { theme.surface_raised })
-        border: .Some(if accent { theme.accent_pulse } else { theme.border_strong })
-        border_w: HAIRLINE_H
-        radius: 2.0
-        corners: .Rounded
-        pad: ui.Insets.xy(5.0, 2.0)
-    })
-    let txt_style = v.style(ui.Style {
-        color: .Some(if accent { theme.accent_ink } else { theme.ink_quiet })
-        font: font_bold(9.5)
-        text_trim: .Cap
-    })
-    v.row(key, ui.Box {
-        w: .Hug
-        h: .Fixed { pt: 16.0 }
-        align: .Center
-        justify: .Center
-        pad: ui.Insets.xy(5.0, 0.0)
-        style: badge_style
-    }) { mut v =>
-        v.text("lbl", ascii_upper_text(label), txt_style)
-    }
-}
-
-/// Renders a crisp keycap badge (e.g. `Ctrl+K`, `Ctrl+T`, `Esc`).
+/// Miniature keycap chip (e.g. `Ctrl+K`, `Ctrl+T`, `Esc`).
 pub fn zen_kbd_chip(key: str, label: str, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
-    let chip_style = v.style(ui.Style {
-        bg: .Some(theme.surface_overlay)
-        border: .Some(theme.border_hairline)
-        border_w: HAIRLINE_H
-        radius: 2.0
-        corners: .Rounded
-        pad: ui.Insets.xy(5.0, 2.0)
-        color: .Some(theme.ink_faint)
-        font: font_medium(10.0)
-        text_trim: .Cap
-    })
-    v.row(key, ui.Box {
-        w: .Hug
-        h: .Fixed { pt: 18.0 }
-        align: .Center
-        justify: .Center
-        pad: ui.Insets.xy(5.0, 0.0)
-        style: chip_style
-    }) { mut v =>
-        let txt_style = v.style(ui.Style {
-            color: .Some(theme.ink_faint)
-            font: font_medium(10.0)
-            text_trim: .Cap
-        })
-        v.text("k", label, txt_style)
-    }
+    artery.components.kbd_chip(key, label, to_component_theme(theme), mut v)
 }
 
-/// Sharp Blood Press icon button with hairline active border and optional update dot.
+/// Tactile icon button with hover/press feedback and optional update dot.
 pub fn zen_icon_btn(
     key: str,
     icon_id: ui.ImageId,
@@ -111,60 +29,10 @@ pub fn zen_icon_btn(
     theme: ArteryTheme,
     mut v: ui.View<ChromeAction>,
 ) {
-    let bg = if active { theme.accent_soft } else { ui.Color.clear() }
-    let border_c = if active { theme.accent_pulse } else { ui.Color.clear() }
-    let fg = if !enabled {
-        theme.ink_faint
-    } else if accent || active {
-        theme.accent_pulse
-    } else {
-        theme.ink_quiet
-    }
-    let btn_style = if enabled {
-        v.style(ui.Style {
-            bg: .Some(bg)
-            hover_bg: .Some(theme.surface_overlay)
-            pressed_bg: .Some(theme.surface_selected)
-            border: .Some(border_c)
-            border_w: if active { HAIRLINE_H } else { 0.0 }
-            radius: CONTROL_RADIUS
-            corners: .Rounded
-            pressed_opacity: .Some(0.84)
-            transition: .Curve(SPRING_CONTROL)
-            opacity: 1.0
-        })
-    } else {
-        v.style(ui.Style {
-            bg: .Some(ui.Color.clear())
-            radius: CONTROL_RADIUS
-            corners: .Rounded
-            opacity: 0.45
-        })
-    }
-    let dot_style = v.style(ui.Style { bg: .Some(theme.accent_pulse), radius: 1.0, corners: .Rounded })
-    v.row(key, ui.Box {
-        w: .Fixed { pt: box_pt }
-        h: .Fixed { pt: box_pt }
-        align: .Center
-        justify: .Center
-        style: btn_style
-    }) { mut v =>
-        if enabled {
-            v.on_click(move action)
-        }
-        draw_icon_or_glyph("ic", icon_id, glyph, size_pt, fg, mut v)
-        if badge_dot {
-            v.rect("dot", ui.Box {
-                w: .Fixed { pt: 5.0 }
-                h: .Fixed { pt: 5.0 }
-                style: dot_style
-            })
-            v.decorative()
-        }
-    }
+    artery.components.icon_btn(key, icon_id, glyph, size_pt, box_pt, enabled, active, accent, badge_dot, move action, to_component_theme(theme), mut v)
 }
 
-/// Sharp ink-stamp segment inside a sunken Blood Press segmented control track.
+/// Elevated active segment inside a sunken segmented control track.
 pub fn zen_segmented_chip(
     key: str,
     label: str,
@@ -173,45 +41,19 @@ pub fn zen_segmented_chip(
     theme: ArteryTheme,
     mut v: ui.View<ChromeAction>,
 ) {
-    let style = v.style(ui.Style {
-        bg: .Some(if active { theme.accent_pulse } else { ui.Color.clear() })
-        hover_bg: .Some(if active { theme.accent_blood } else { theme.surface_raised })
-        pressed_bg: .Some(if active { theme.accent_blood } else { theme.surface_selected })
-        border: .Some(if active { theme.accent_pulse } else { ui.Color.clear() })
-        border_w: if active { HAIRLINE_H } else { 0.0 }
-        radius: 2.0
-        corners: .Rounded
-        pressed_opacity: .Some(0.86)
-        transition: .Curve(SPRING_CONTROL)
-        color: .Some(if active { theme.accent_ink } else { theme.ink_quiet })
-        font: font_medium_aligned(12.0, .Center)
-        text_align: .Some(.Center)
-        text_trim: .Cap
-    })
-    v.button_box(key, label, .Fill, .Fixed { pt: 28.0 }, style, move action)
+    artery.components.segmented_chip(key, label, active, move action, to_component_theme(theme), mut v)
 }
 
-/// Halo-free Blood Press overlay card style. Pass `instant: true` for keyboard-triggered
-/// overlays like Command Palette (`Ctrl+K`) so they land on frame 0 with `.Snap`.
+/// Elevated overlay card style. Pass `instant: true` for Command Palette (`Ctrl+K`).
 pub fn zen_overlay_card(
     instant: bool,
     theme: ArteryTheme,
     mut v: ui.View<ChromeAction>,
 ) -> ui.StyleId {
-    v.style(ui.Style {
-        bg: .Some(theme.surface_overlay)
-        border: .Some(theme.border_strong)
-        border_w: HAIRLINE_H
-        radius: OVERLAY_RADIUS
-        corners: .Rounded
-        fade_enter: !instant
-        enter_dy: if instant { 0.0 } else { 6.0 }
-        transition: if instant { .Snap } else { .Curve(SPRING_PANEL) }
-        clip_children: true
-    })
+    artery.components.overlay_card(instant, to_component_theme(theme), mut v)
 }
 
-/// Horizontal preference row with label + description and a sharp 2px toggle switch.
+/// Horizontal preference row with label, description, and toggle switch.
 pub fn zen_toggle_row(
     key: str,
     label: str,
@@ -221,74 +63,10 @@ pub fn zen_toggle_row(
     theme: ArteryTheme,
     mut v: ui.View<ChromeAction>,
 ) {
-    let row_style = v.style(ui.Style {
-        bg: .Some(theme.surface_base)
-        hover_bg: .Some(theme.surface_overlay)
-        pressed_bg: .Some(theme.surface_selected)
-        border: .Some(theme.border_hairline)
-        border_w: HAIRLINE_H
-        radius: 2.0
-        corners: .Rounded
-        pressed_opacity: .Some(0.88)
-        transition: .Curve(SPRING_CONTROL)
-    })
-    let title_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(12.5) })
-    let desc_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(11.0) })
-    let track_style = v.style(ui.Style {
-        bg: .Some(if checked { theme.accent_pulse } else { theme.surface_sunken })
-        border: .Some(if checked { theme.accent_pulse } else { theme.border_strong })
-        border_w: HAIRLINE_H
-        radius: 2.0
-        corners: .Rounded
-        transition: .Curve(SPRING_CONTROL)
-    })
-    let knob_style = v.style(ui.Style {
-        bg: .Some(if checked { theme.accent_ink } else { theme.ink_quiet })
-        radius: 1.0
-        corners: .Rounded
-    })
-    v.row(key, ui.Box {
-        w: .Fill
-        h: .Hug
-        min_h: 36.0
-        gap: 10.0
-        align: .Center
-        justify: .SpaceBetween
-        pad: ui.Insets.xy(12.0, 5.0)
-        style: row_style
-    }) { mut v =>
-        v.on_click(move action)
-        v.col("meta", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>
-            v.text("label", label, title_style)
-            if !desc.is_empty() {
-                v.text("desc", desc, desc_style)
-            }
-        }
-        v.row("switch", ui.Box {
-            w: .Fixed { pt: 36.0 }
-            h: .Fixed { pt: 20.0 }
-            align: .Center
-            justify: if checked { .End } else { .Start }
-            pad: ui.Insets.xy(3.0, 0.0)
-            style: track_style
-        }) { mut v =>
-            v.rect("knob", ui.Box {
-                w: .Fixed { pt: 14.0 }
-                h: .Fixed { pt: 14.0 }
-                style: knob_style
-            })
-            v.decorative()
-        }
-    }
+    artery.components.toggle_row(key, label, desc, checked, move action, to_component_theme(theme), mut v)
 }
 
-/// Shared sunken sharp track style for segmented controls.
+/// Shared sunken track style for segmented controls.
 pub fn zen_segment_track(theme: ArteryTheme, mut v: ui.View<ChromeAction>) -> ui.StyleId {
-    v.style(ui.Style {
-        bg: .Some(theme.surface_sunken)
-        border: .Some(theme.border_hairline)
-        border_w: HAIRLINE_H
-        radius: 2.0
-        corners: .Rounded
-    })
+    artery.components.segment_track(to_component_theme(theme), mut v)
 }

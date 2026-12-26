@@ -1,0 +1,87 @@
+namespace artery.components
+
+priv fn to_upper_text(s: str) -> str {
+    let out = std.text.with_capacity(s.len())
+    for c: u32 in s.chars() {
+        if c < 1114112u32 && (c < 55296u32 || c > 57343u32) {
+            std.text.push_char(mut out, std.text.upper_char(std.text.Char(c)))
+        } else {
+            std.text.push_scalar(mut out, c)
+        }
+    }
+    out
+}
+
+/// Crisp Blood Press ink-stamp pill with 2px corners and uppercase label text.
+pub fn stamp_badge<Msg>(
+    key: str,
+    label: str,
+    accent: bool,
+    theme: ArteryTheme,
+    mut v: ui.View<Msg>,
+) {
+    let bg = if accent { theme.accent_soft } else { theme.surface_overlay }
+    let border = if accent { theme.accent_pulse } else { theme.border_strong }
+    let fg = if accent { theme.accent_pulse } else { theme.ink_quiet }
+    let chip_style = v.style(ui.Style {
+        bg: .Some(bg)
+        border: .Some(border)
+        border_w: HAIRLINE_H
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        pad: ui.Insets.xy(5.0, 2.0)
+        color: .Some(fg)
+        font: font_bold(9.5)
+        text_trim: .Cap
+    })
+    let txt_style = v.style(ui.Style {
+        color: .Some(fg)
+        font: font_bold(9.5)
+        text_trim: .Cap
+    })
+    v.row(key, ui.Box {
+        w: .Hug
+        h: .Fixed { pt: 18.0 }
+        align: .Center
+        justify: .Center
+        pad: ui.Insets.xy(5.0, 0.0)
+        style: chip_style
+    }) { mut v =>
+        v.text("lbl", to_upper_text(label), txt_style)
+    }
+}
+
+/// Sharp 2px keycap chip (e.g. `Ctrl+K`, `Ctrl+T`, `Esc`).
+pub fn kbd_chip<Msg>(
+    key: str,
+    label: str,
+    theme: ArteryTheme,
+    mut v: ui.View<Msg>,
+) {
+    let chip_style = v.style(ui.Style {
+        bg: .Some(theme.surface_overlay)
+        border: .Some(theme.border_hairline)
+        border_w: HAIRLINE_H
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        pad: ui.Insets.xy(5.0, 2.0)
+        color: .Some(theme.ink_faint)
+        font: font_medium(10.0)
+        text_trim: .Cap
+    })
+    let txt_style = v.style(ui.Style {
+        color: .Some(theme.ink_faint)
+        font: font_medium(10.0)
+        text_trim: .Cap
+    })
+    v.row(key, ui.Box {
+        w: .Hug
+        h: .Fixed { pt: 18.0 }
+        align: .Center
+        justify: .Center
+        pad: ui.Insets.xy(5.0, 0.0)
+        style: chip_style
+    }) { mut v =>
+        v.text("k", label, txt_style)
+    }
+}

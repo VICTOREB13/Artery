@@ -1,0 +1,109 @@
+namespace artery.components
+
+/// Tactile Blood Press icon button with hover/press feedback and optional status dot.
+pub fn icon_btn<Msg>(
+    key: str,
+    icon_id: ui.ImageId,
+    glyph: str,
+    size_pt: f32,
+    box_pt: f32,
+    enabled: bool,
+    active: bool,
+    accent: bool,
+    badge_dot: bool,
+    move action: Msg,
+    theme: ArteryTheme,
+    mut v: ui.View<Msg>,
+) {
+    let bg = if active { theme.accent_soft } else { ui.Color.clear() }
+    let border_c = if active { theme.accent_pulse } else { ui.Color.clear() }
+    let fg = if !enabled {
+        theme.ink_faint
+    } else if accent || active {
+        theme.accent_pulse
+    } else {
+        theme.ink_quiet
+    }
+    let btn_style = if enabled {
+        v.style(ui.Style {
+            bg: .Some(bg)
+            hover_bg: .Some(theme.surface_overlay)
+            pressed_bg: .Some(theme.surface_selected)
+            border: .Some(border_c)
+            border_w: if active { HAIRLINE_H } else { 0.0 }
+            radius: CONTROL_RADIUS
+            corners: .Rounded
+            pressed_opacity: .Some(0.82)
+            transition: .Curve(SPRING_CONTROL)
+            opacity: 1.0
+        })
+    } else {
+        v.style(ui.Style {
+            bg: .Some(ui.Color.clear())
+            radius: CONTROL_RADIUS
+            corners: .Rounded
+            opacity: 0.45
+        })
+    }
+    let dot_style = v.style(ui.Style { bg: .Some(theme.accent_pulse), corners: .Circle })
+    v.row(key, ui.Box {
+        w: .Fixed { pt: box_pt }
+        h: .Fixed { pt: box_pt }
+        align: .Center
+        justify: .Center
+        style: btn_style
+    }) { mut v =>
+        if enabled {
+            v.on_click(move action)
+        }
+        icon_or_glyph("ic", icon_id, glyph, size_pt, fg, mut v)
+        if badge_dot {
+            v.rect("dot", ui.Box {
+                w: .Fixed { pt: 5.0 }
+                h: .Fixed { pt: 5.0 }
+                style: dot_style
+            })
+            v.decorative()
+        }
+    }
+}
+
+/// Shared primary or secondary Blood Press action button style.
+pub fn action_btn_style<Msg>(
+    primary: bool,
+    theme: ArteryTheme,
+    mut v: ui.View<Msg>,
+) -> ui.StyleId {
+    if primary {
+        v.style(ui.Style {
+            bg: .Some(theme.accent_pulse)
+            hover_bg: .Some(theme.accent_blood)
+            pressed_bg: .Some(theme.accent_blood)
+            radius: CONTROL_RADIUS
+            corners: .Rounded
+            pad: ui.Insets.xy(12.0, 6.0)
+            pressed_opacity: .Some(0.84)
+            transition: .Curve(SPRING_CONTROL)
+            color: .Some(theme.accent_ink)
+            font: font_medium(12.0)
+            text_trim: .Cap
+        })
+    } else {
+        v.style(ui.Style {
+            bg: .Some(theme.surface_raised)
+            hover_bg: .Some(theme.surface_overlay)
+            pressed_bg: .Some(theme.surface_selected)
+            border: .Some(theme.border_hairline)
+            hover_border: .Some(theme.border_strong)
+            border_w: HAIRLINE_H
+            radius: CONTROL_RADIUS
+            corners: .Rounded
+            pad: ui.Insets.xy(12.0, 6.0)
+            pressed_opacity: .Some(0.84)
+            transition: .Curve(SPRING_CONTROL)
+            color: .Some(theme.ink_text)
+            font: font_medium(12.0)
+            text_trim: .Cap
+        })
+    }
+}

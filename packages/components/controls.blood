@@ -1,0 +1,119 @@
+namespace artery.components
+
+/// Shared sunken track style for segmented controls.
+pub fn segment_track<Msg>(theme: ArteryTheme, mut v: ui.View<Msg>) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(theme.surface_sunken)
+        border: .Some(theme.border_hairline)
+        border_w: HAIRLINE_H
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+    })
+}
+
+/// Elevated active segment inside a sunken segmented control track.
+pub fn segmented_chip<Msg>(
+    key: str,
+    label: str,
+    active: bool,
+    move action: Msg,
+    theme: ArteryTheme,
+    mut v: ui.View<Msg>,
+) {
+    let style = v.style(ui.Style {
+        bg: .Some(if active { theme.surface_raised } else { ui.Color.clear() })
+        hover_bg: .Some(if active { theme.surface_overlay } else { theme.surface_base })
+        pressed_bg: .Some(theme.surface_selected)
+        border: .Some(if active { theme.border_strong } else { ui.Color.clear() })
+        border_w: if active { HAIRLINE_H } else { 0.0 }
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        glass_rim: if active { .Some(zen_rim(1.0, 0.05, 0.45, 0.04)) } else { .None }
+        shadow_blur: if active { 8.0 } else { 0.0 }
+        shadow_dy: if active { 2.0 } else { 0.0 }
+        shadow_alpha: if active { 0.22 } else { 0.0 }
+        pressed_opacity: .Some(0.82)
+        transition: .Curve(SPRING_CONTROL)
+        color: .Some(if active { theme.ink_text } else { theme.ink_quiet })
+        font: font_medium_aligned(12.0, .Center)
+        text_align: .Some(.Center)
+        text_trim: .Cap
+    })
+    v.button_box(key, label, .Fill, .Fixed { pt: 28.0 }, style, move action)
+}
+
+/// Horizontal preference row with label, description, and crisp 2px toggle switch.
+pub fn toggle_row<Msg>(
+    key: str,
+    label: str,
+    desc: str,
+    checked: bool,
+    move action: Msg,
+    theme: ArteryTheme,
+    mut v: ui.View<Msg>,
+) {
+    let row_style = v.style(ui.Style {
+        bg: .Some(theme.surface_base)
+        hover_bg: .Some(theme.surface_overlay)
+        pressed_bg: .Some(theme.surface_selected)
+        border: .Some(theme.border_hairline)
+        border_w: HAIRLINE_H
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        pressed_opacity: .Some(0.86)
+        transition: .Curve(SPRING_CONTROL)
+    })
+    let title_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(12.5) })
+    let desc_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(11.0) })
+    let track_bg = if checked { theme.accent_pulse } else { theme.surface_selected }
+    let track_border = if checked { theme.accent_pulse } else { theme.border_strong }
+    let track_style = v.style(ui.Style {
+        bg: .Some(track_bg)
+        border: .Some(track_border)
+        border_w: HAIRLINE_H
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        transition: .Curve(SPRING_CONTROL)
+    })
+    let knob_style = v.style(ui.Style {
+        bg: .Some(if checked { theme.accent_ink } else { theme.ink_text })
+        radius: 1.0
+        corners: .Rounded
+        shadow_blur: 4.0
+        shadow_dy: 1.0
+        shadow_alpha: 0.28
+    })
+    v.row(key, ui.Box {
+        w: .Fill
+        h: .Hug
+        min_h: 36.0
+        gap: 10.0
+        align: .Center
+        justify: .SpaceBetween
+        pad: ui.Insets.xy(12.0, 5.0)
+        style: row_style
+    }) { mut v =>
+        v.on_click(move action)
+        v.col("meta", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>
+            v.text("label", label, title_style)
+            if !desc.is_empty() {
+                v.text("desc", desc, desc_style)
+            }
+        }
+        v.row("switch", ui.Box {
+            w: .Fixed { pt: 36.0 }
+            h: .Fixed { pt: 20.0 }
+            align: .Center
+            justify: if checked { .End } else { .Start }
+            pad: ui.Insets.xy(3.0, 0.0)
+            style: track_style
+        }) { mut v =>
+            v.rect("knob", ui.Box {
+                w: .Fixed { pt: 14.0 }
+                h: .Fixed { pt: 14.0 }
+                style: knob_style
+            })
+            v.decorative()
+        }
+    }
+}

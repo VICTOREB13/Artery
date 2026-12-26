@@ -1,0 +1,74 @@
+namespace artery.components
+
+/// Subtle optical rim preset for elevated cards and omniboxes.
+pub fn zen_rim(width: f32, glow: f32, sheen: f32, wash: f32) -> ui.GlassRim {
+    ui.GlassRim {
+        width: width
+        glow_spread: 12.0
+        glow: glow
+        prism: 0.0
+        sheen: sheen
+        corner: 0.45
+        wash: wash
+    }
+}
+
+/// Elevated overlay card style. Pass `instant: true` for keyboard overlays
+/// like Command Palette (`Ctrl+K`) so they land on frame 0 with `.Snap`.
+pub fn overlay_card<Msg>(
+    instant: bool,
+    theme: ArteryTheme,
+    mut v: ui.View<Msg>,
+) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(theme.surface_overlay)
+        gradient: .Some(ui.Gradient {
+            r#from: theme.surface_overlay
+            to: theme.surface_base
+            vertical: true
+            rim_alpha: 0.14
+        })
+        border: .Some(theme.border_strong)
+        border_w: HAIRLINE_H
+        radius: OVERLAY_RADIUS
+        corners: .Rounded
+        glass_rim: .Some(zen_rim(1.0, 0.10, 0.55, 0.05))
+        shadow_blur: 28.0
+        shadow_dy: 12.0
+        shadow_alpha: theme.shadow_alpha
+        fade_enter: !instant
+        enter_dy: if instant { 0.0 } else { 8.0 }
+        transition: if instant { .Snap } else { .Curve(SPRING_PANEL) }
+        clip_children: true
+    })
+}
+
+/// Elevated content panel card style with optional accent border highlight.
+pub fn panel_card<Msg>(
+    highlight: bool,
+    theme: ArteryTheme,
+    mut v: ui.View<Msg>,
+) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(theme.surface_raised)
+        border: .Some(if highlight { theme.accent_pulse } else { theme.border_hairline })
+        border_w: HAIRLINE_H
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        glass_rim: .Some(zen_rim(1.0, if highlight { 0.08 } else { 0.03 }, 0.38, 0.02))
+    })
+}
+
+/// Decorative 1px hairline rule oriented horizontally or vertically.
+pub fn hairline<Msg>(
+    key: str,
+    vertical: bool,
+    theme: ArteryTheme,
+    mut v: ui.View<Msg>,
+) {
+    let sep_style = v.style(ui.Style { bg: .Some(theme.border_hairline) })
+    let w: ui.Sizing = if vertical { .Fixed { pt: HAIRLINE_H } } else { .Fill }
+    let h: ui.Sizing = if vertical { .Fill } else { .Fixed { pt: HAIRLINE_H } }
+    v.rect(key, ui.Box { w: w, h: h, style: sep_style })
+    v.decorative()
+}
