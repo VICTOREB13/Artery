@@ -189,37 +189,68 @@ void artery_cef_refresh_tab_allowlists(void) {
     ReleaseSRWLockExclusive(&g_cef.tab_lock);
 }
 
-void artery_cef_schedule_pump(int64_t delay_ms) {
-    if (!InterlockedCompareExchange(&g_cef.initialized, 0, 0) &&
-        InterlockedCompareExchange(&g_cef.shutting_down, 0, 0)) return;
-    int64_t clamped = delay_ms;
-    if (clamped < 0) clamped = 0;
-    if (clamped > 120) clamped = 120;
-    LONGLONG due = (LONGLONG)GetTickCount64() + (LONGLONG)clamped;
-    for (;;) {
-        LONGLONG cur = InterlockedCompareExchange64(&g_cef.next_pump_ms, 0, 0);
-        if (cur > 0 && cur <= due) return;
-        if (InterlockedCompareExchange64(&g_cef.next_pump_ms, due, cur) == cur) return;
+uint32_t artery_cef_is_active_browser(cef_browser_t *browser) {
+    if (!browser) return 0u;
+    int bid = browser->get_identifier(browser);
+    AcquireSRWLockShared(&g_cef.tab_lock);
+    uint32_t ok = 0u;
+    if (g_cef.has_active && g_cef.active_slot < ARTERY_CEF_MAX_TABS) {
+        ArteryCefTab *t = &g_cef.tabs[g_cef.active_slot];
+        ok = (t->used && !t->closing && t->browser && t->browser_id == bid) ? 1u : 0u;
     }
+    ReleaseSRWLockShared(&g_cef.tab_lock);
+    return ok;
 }
 
-uint32_t artery_cef_needs_pump(void) {
-    if (!InterlockedCompareExchange(&g_cef.initialized, 0, 0) || g_cef.mt_loop != 0u) return 0u;
-    if (g_cef.close_pending_mask != 0u) return 1u;
-    LONGLONG now = (LONGLONG)GetTickCount64();
-    LONGLONG next_ms = InterlockedCompareExchange64(&g_cef.next_pump_ms, 0, 0);
-    if (next_ms > 0 && now >= next_ms) return 1u;
-    if (artery_cef_any_tab_alive()) {
-        LONGLONG last = InterlockedCompareExchange64(&g_cef.last_pump_ms, 0, 0);
-        if (now - last >= 100) return 1u;
-    }
-    return 0u;
+uint32_t artery_cef_any_tab_alive(void) {
+    AcquireSRWLockShared(&g_cef.tab_lock);
+    uint32_t alive = 0u;
+    for (uint32_t i = 0u; i < ARTERY_CEF_MAX_TABS; i++)
+        if (g_cef.tabs[i].browser || g_cef.tabs[i].creating) { alive = 1u; break; }
+    ReleaseSRWLockShared(&g_cef.tab_lock);
+    return alive;
 }
 
-void artery_cef_pump(void) {
-    if (g_cef.mt_loop != 0u || !artery_cef_needs_pump()) return;
-    InterlockedExchange64(&g_cef.next_pump_ms, 0);
-    InterlockedExchange64(&g_cef.last_pump_ms, (LONGLONG)GetTickCount64());
-    artery_cef_drain_deferred_closes();
-    if (g_cef.fn.do_message_loop_work) g_cef.fn.do_message_loop_work();
+static uint64_t clamp_utf8_len(const uint8_t *buf, uint64_t full_len, uint64_t cap) {
+    if (full_len <= cap) return full_len;
+    uint64_t n = cap;
+    while (n > 0u && (buf[n] & 0xC0u) == 0x80u) n--;
+    return n;
+}
+
+void artery_cef_update_tab_favicon(int browser_id, const cef_string_t *url) {
+    char fav[ARTERY_CEF_TEXT_MAX];
+    fav[0] = '\0';
+    if (url && url->str && url->length > 0u && g_cef.fn.utf16_to_utf8 && g_cef.fn.utf8_clear) {
+        cef_string_utf8_t u8 = { 0 };
+        if (g_cef.fn.utf16_to_utf8(url->str, url->length, &u8) && u8.str && u8.length > 0u) {
+            uint64_t n = clamp_utf8_len((const uint8_t *)u8.str, (uint64_t)u8.length,
+                                        ARTERY_CEF_TEXT_MAX - 1u);
+            memcpy(fav, u8.str, (size_t)n);
+            fav[n] = '\0';
+        }
+        g_cef.fn.utf8_clear(&u8);
+    }
+    AcquireSRWLockExclusive(&g_cef.tab_lock);
+    int32_t idx = find_slot_by_bid_locked(browser_id);
+    if (idx >= 0) {
+        memcpy(g_cef.tabs[(uint32_t)idx].favicon_url, fav, strlen(fav) + 1u);
+    }
+    ReleaseSRWLockExclusive(&g_cef.tab_lock);
+}
+
+uint32_t artery_cef_active_favicon(uint8_t *buf, uint64_t cap) {
+    if (!buf || cap == 0u) return 0u;
+    uint32_t n = 0u;
+    AcquireSRWLockShared(&g_cef.tab_lock);
+    if (g_cef.has_active && g_cef.active_slot < ARTERY_CEF_MAX_TABS) {
+        ArteryCefTab *t = &g_cef.tabs[g_cef.active_slot];
+        if (t->used && !t->closing && t->favicon_url[0] != '\0') {
+            uint64_t flen = (uint64_t)strlen(t->favicon_url);
+            n = (uint32_t)clamp_utf8_len((const uint8_t *)t->favicon_url, flen, cap);
+            if (n > 0u) memcpy(buf, t->favicon_url, (size_t)n);
+        }
+    }
+    ReleaseSRWLockShared(&g_cef.tab_lock);
+    return n;
 }

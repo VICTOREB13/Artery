@@ -40,18 +40,30 @@ static void snap_vis_locked(ArteryCefTab *t, uint32_t active, int32_t mute, int3
 static void apply_vis_snap(TabVisSnap *s) {
     artery_cef_host_sync();
     if (s->hwnd && IsWindow(s->hwnd)) {
-        UINT f = SWP_NOZORDER | SWP_NOACTIVATE | (s->show ? SWP_SHOWWINDOW : SWP_HIDEWINDOW);
-        (void)SetWindowPos(s->hwnd, NULL, 0, 0, s->w, s->h, f);
+        if (s->show) {
+            (void)SetWindowPos(s->hwnd, HWND_TOP, 0, 0, s->w, s->h,
+                               SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            (void)RedrawWindow(s->hwnd, NULL, NULL,
+                               RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+        } else {
+            (void)SetWindowPos(s->hwnd, NULL, 0, 0, s->w, s->h,
+                               SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW);
+        }
     }
     if (s->browser) {
         cef_browser_host_t *h = s->browser->get_host(s->browser);
         if (h) {
             if (s->mute_val == 0 || s->mute_val == 1) h->set_audio_muted(h, s->mute_val);
             h->was_hidden(h, (s->hide_val >= 0) ? s->hide_val : (s->show ? 0 : 1));
+            if (s->show && h->is_window_rendering_disabled &&
+                h->is_window_rendering_disabled(h) && h->invalidate) {
+                h->invalidate(h, PET_VIEW);
+            }
             h->base.release(&h->base);
         }
         s->browser->base.release(&s->browser->base);
     }
+    if (s->show) artery_cef_schedule_pump(0);
 }
 
 static cef_browser_t *mark_closing_locked(uint32_t slot) {
@@ -80,19 +92,6 @@ static cef_browser_t *active_browser_ref(void) {
     }
     ReleaseSRWLockShared(&g_cef.tab_lock);
     return b;
-}
-
-uint32_t artery_cef_is_active_browser(cef_browser_t *browser) {
-    if (!browser) return 0u;
-    int bid = browser->get_identifier(browser);
-    AcquireSRWLockShared(&g_cef.tab_lock);
-    uint32_t ok = 0u;
-    if (g_cef.has_active && g_cef.active_slot < ARTERY_CEF_MAX_TABS) {
-        ArteryCefTab *t = &g_cef.tabs[g_cef.active_slot];
-        ok = (t->used && !t->closing && t->browser && t->browser_id == bid) ? 1u : 0u;
-    }
-    ReleaseSRWLockShared(&g_cef.tab_lock);
-    return ok;
 }
 
 void artery_cef_on_browser_created(uint32_t slot, uint32_t gen, cef_browser_t *browser) {
@@ -168,15 +167,6 @@ void artery_cef_exec_close_all_tabs(void) {
     for (uint32_t i = 0u; i < ARTERY_CEF_MAX_TABS; i++) close_browser_ref(b[i]);
 }
 
-uint32_t artery_cef_any_tab_alive(void) {
-    AcquireSRWLockShared(&g_cef.tab_lock);
-    uint32_t alive = 0u;
-    for (uint32_t i = 0u; i < ARTERY_CEF_MAX_TABS; i++)
-        if (g_cef.tabs[i].browser || g_cef.tabs[i].creating) { alive = 1u; break; }
-    ReleaseSRWLockShared(&g_cef.tab_lock);
-    return alive;
-}
-
 void artery_cef_exec_create_tab(uint64_t tab_id) {
     if (!InterlockedCompareExchange(&g_cef.initialized, 0, 0) || !g_cef.parent_hwnd ||
         InterlockedCompareExchange(&g_cef.shutting_down, 0, 0)) return;
@@ -216,14 +206,15 @@ void artery_cef_exec_select_tab(uint64_t tab_id) {
     TabVisSnap snaps[ARTERY_CEF_MAX_TABS]; uint32_t n = 0u;
     AcquireSRWLockExclusive(&g_cef.tab_lock);
     int32_t idx = find_slot_by_id_locked(tab_id);
-    if (idx < 0) { ReleaseSRWLockExclusive(&g_cef.tab_lock); return; }
-    uint32_t target = (uint32_t)idx;
-    g_cef.has_active = 1u; g_cef.active_slot = target;
+    if (idx >= 0) { g_cef.has_active = 1u; g_cef.active_slot = (uint32_t)idx; }
+    else { g_cef.has_active = 0u; g_cef.active_slot = 0u; }
     for (uint32_t i = 0u; i < ARTERY_CEF_MAX_TABS; i++)
-        if (g_cef.tabs[i].used && !g_cef.tabs[i].closing && i != target)
+        if (g_cef.tabs[i].used && !g_cef.tabs[i].closing && (int32_t)i != idx)
             snap_vis_locked(&g_cef.tabs[i], 0u, -1, -1, &snaps[n++]);
-    g_cef.tabs[target].suspended = 0u;
-    snap_vis_locked(&g_cef.tabs[target], 1u, 0, 0, &snaps[n++]);
+    if (idx >= 0) {
+        g_cef.tabs[(uint32_t)idx].suspended = 0u;
+        snap_vis_locked(&g_cef.tabs[(uint32_t)idx], 1u, 0, 0, &snaps[n++]);
+    }
     ReleaseSRWLockExclusive(&g_cef.tab_lock);
     for (uint32_t i = 0u; i < n; i++) apply_vis_snap(&snaps[i]);
 }
@@ -245,9 +236,13 @@ void artery_cef_exec_resume_tab(uint64_t id) { set_tab_suspended(id, 0u); }
 void artery_cef_exec_close_tab(uint64_t id) {
     AcquireSRWLockExclusive(&g_cef.tab_lock);
     int32_t idx = find_slot_by_id_locked(id);
+    uint32_t was_active = (idx >= 0 && g_cef.has_active && g_cef.active_slot == (uint32_t)idx) ? 1u : 0u;
+    HWND hide_hwnd = (idx >= 0) ? g_cef.tabs[(uint32_t)idx].child_hwnd : NULL;
     cef_browser_t *b = (idx >= 0) ? mark_closing_locked((uint32_t)idx) : NULL;
     ReleaseSRWLockExclusive(&g_cef.tab_lock);
+    if (hide_hwnd && IsWindow(hide_hwnd)) (void)ShowWindow(hide_hwnd, SW_HIDE);
     close_browser_ref(b);
+    if (b || was_active) artery_cef_schedule_pump(0);
 }
 void artery_cef_exec_discard_tab(uint64_t id) {
     if (InterlockedCompareExchange(&g_cef.shutting_down, 0, 0)) return;

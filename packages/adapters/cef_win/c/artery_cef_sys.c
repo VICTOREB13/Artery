@@ -169,6 +169,8 @@ static int resolve_cef_fns(HMODULE mod, ArteryCefFns *fn) {
     LOAD_SYM(userfree_utf16_free, "cef_string_userfree_utf16_free");
     LOAD_SYM(utf16_set, "cef_string_utf16_set");
 #undef LOAD_SYM
+    fn->str_list_size = (__typeof__(fn->str_list_size))(void *)GetProcAddress(mod, "cef_string_list_size");
+    fn->str_list_value = (__typeof__(fn->str_list_value))(void *)GetProcAddress(mod, "cef_string_list_value");
     return 1;
 }
 
@@ -216,6 +218,7 @@ int32_t artery_cef_init(uint64_t parent_hwnd_u64,
     g_cef.mt_loop = 0u;
     (void)artery_cef_host_init(parent);
     InterlockedExchange(&g_cef.shutting_down, 0);
+    InterlockedExchange(&g_cef.pump_posted, 0);
     InterlockedExchange64(&g_cef.next_pump_ms, 0);
     InterlockedExchange64(&g_cef.last_pump_ms, (LONGLONG)GetTickCount64());
     artery_cef_init_handlers();
@@ -264,6 +267,7 @@ void artery_cef_shutdown(void) {
         if (g_cef.fn.shutdown) g_cef.fn.shutdown();
     }
     InterlockedExchange(&g_cef.initialized, 0);
+    InterlockedExchange(&g_cef.pump_posted, 0);
     InterlockedExchange64(&g_cef.next_pump_ms, 0);
     InterlockedExchange64(&g_cef.last_pump_ms, 0);
     g_cef.mt_loop = 0u;

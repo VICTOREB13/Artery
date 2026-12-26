@@ -62,6 +62,9 @@ enum ArteryCefTaskKind {
 #define ARTERY_CEF_TEXT_MAX     2048u
 #define ARTERY_CEF_PENDING_MAX  4096u
 #define ARTERY_CEF_HOST_MAX     256u
+#define WM_ARTERY_CEF_PUMP      (WM_APP + 0x41)
+#define WM_ARTERY_CEF_ARM_TIMER (WM_APP + 0x42)
+#define ARTERY_CEF_PUMP_TIMER   0x4142u
 
 // Public C23 FFI surface exported for Blood `extern service`.
 uint32_t artery_cef_available(void);
@@ -97,6 +100,7 @@ void     artery_cef_set_allowlisted_host(const uint8_t *host_utf8,
                                          uint32_t allow);
 uint32_t artery_cef_blocklist_size(void);
 uint64_t artery_cef_blocked_count(void);
+uint32_t artery_cef_active_favicon(uint8_t *buf, uint64_t cap);
 int32_t  artery_cef_last_error(void);
 
 // Dynamic `libcef.dll` function pointers (zero link-time libcef.lib dep).
@@ -128,6 +132,10 @@ typedef int (CEF_EXPORT *CefStrUtf16SetFn)(const char16_t *src,
                                            size_t src_len,
                                            cef_string_utf16_t *out,
                                            int copy);
+typedef size_t (CEF_EXPORT *CefStrListSizeFn)(cef_string_list_t list);
+typedef int (CEF_EXPORT *CefStrListValueFn)(cef_string_list_t list,
+                                            size_t index,
+                                            cef_string_t *value);
 
 typedef struct ArteryCefFns {
     CefApiHashFn              api_hash;
@@ -143,6 +151,8 @@ typedef struct ArteryCefFns {
     CefStrUtf8ClearFn         utf8_clear;
     CefStrUserfreeUtf16FreeFn userfree_utf16_free;
     CefStrUtf16SetFn          utf16_set;
+    CefStrListSizeFn          str_list_size;
+    CefStrListValueFn         str_list_value;
 } ArteryCefFns;
 
 typedef struct ArteryCefEventSlot {
@@ -167,6 +177,7 @@ typedef struct ArteryCefTab {
     uint8_t        pending_url[ARTERY_CEF_PENDING_MAX];
     char           page_host[ARTERY_CEF_HOST_MAX];
     uint32_t       host_allowlisted;
+    char           favicon_url[ARTERY_CEF_TEXT_MAX];
 } ArteryCefTab;
 
 typedef struct ArteryCefState {
@@ -192,6 +203,7 @@ typedef struct ArteryCefState {
     volatile LONG64    blocked_count;
     volatile LONG64    next_pump_ms;
     volatile LONG64    last_pump_ms;
+    volatile LONG      pump_posted;
     SRWLOCK            tab_lock;
     ArteryCefTab       tabs[ARTERY_CEF_MAX_TABS];
     SRWLOCK            evt_lock;
@@ -211,6 +223,7 @@ void     artery_cef_push_cef_str_event(uint32_t kind, uint32_t flag,
                                        const cef_string_t *str);
 void     artery_cef_push_init_failed(int32_t code, const char *stage);
 void     artery_cef_schedule_pump(int64_t delay_ms);
+void     artery_cef_pump_now(void);
 void     artery_cef_init_handlers(void);
 cef_app_t    *artery_cef_get_app(void);
 cef_client_t *artery_cef_get_tab_client(uint32_t slot, uint32_t gen);
@@ -225,6 +238,7 @@ uint32_t artery_cef_is_host_allowlisted(const char *page_host);
 uint32_t artery_cef_is_blocked_host_str(const cef_string_t *req_url,
                                         const char *page_host);
 void     artery_cef_update_tab_host(int browser_id, const cef_string_t *url);
+void     artery_cef_update_tab_favicon(int browser_id, const cef_string_t *url);
 uint32_t artery_cef_lookup_tab_host(int browser_id,
                                     char out_host[ARTERY_CEF_HOST_MAX],
                                     uint32_t *allowlisted_out);
