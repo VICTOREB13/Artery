@@ -21,6 +21,8 @@ priv fn draw_quick_card(
     theme: ArteryTheme,
     mut v: ui.View<artery.navigation.NavMsg>,
 ) {
+    let hov = v.hover_within(v.scope_id().child(key))
+    let sc = v.spring("qk_$key", if hov { 1.035 } else { 1.0 }, artery.components.TOKEN_BOUNCE)
     let card_style = v.style(ui.Style {
         bg: .Some(theme.surface_raised)
         hover_bg: .Some(theme.surface_overlay)
@@ -30,8 +32,8 @@ priv fn draw_quick_card(
         border_w: HAIRLINE_H
         radius: CONTROL_RADIUS
         corners: .Rounded
+        scale: sc
         pressed_opacity: .Some(0.84)
-        transition: .Curve(SPRING_CONTROL)
     })
     let label_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(13.0) })
     let hint_style = v.style(ui.Style { color: .Some(theme.ink_faint), font: font_regular(10.5) })
@@ -55,7 +57,8 @@ priv fn draw_quick_card(
     }
 }
 
-/// Renders the signature Blood Press StartPage with optional brand mark and real SVG favicons.
+/// Renders the signature Blood Press StartPage with optional brand mark, tilting ink stamp,
+/// crimson IR submit button, and hover-bouncing SVG favicon quick cards.
 pub fn draw_startpage_v4(
     state: artery.navigation.NavState,
     theme: ArteryTheme,
@@ -63,9 +66,7 @@ pub fn draw_startpage_v4(
     artery_mark_id: ui.ImageId,
     mut v: ui.View<artery.navigation.NavMsg>,
 ) {
-    let bg_style = v.style(ui.Style {
-        bg: .Some(theme.surface_sunken)
-    })
+    let bg_style = v.style(ui.Style { bg: .Some(theme.surface_sunken) })
     let brand_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_bold(54.0) })
     let dot_accent_style = v.style(ui.Style { color: .Some(theme.accent_pulse), font: font_bold(54.0) })
     let subtitle_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(13.5) })
@@ -79,11 +80,6 @@ pub fn draw_startpage_v4(
         corners: .Rounded
         clip_children: true
     })
-    let search_dot_style = v.style(ui.Style {
-        bg: .Some(theme.accent_pulse)
-        radius: 1.0
-        corners: .Rounded
-    })
     let search_field_style = v.style(ui.Style {
         bg: .Some(ui.Color.clear())
         border_w: 0.0
@@ -92,7 +88,25 @@ pub fn draw_startpage_v4(
         pad: ui.Insets.xy(2.0, 0.0)
         font: font_regular(14.5)
     })
+    let go_style = v.style(ui.Style {
+        bg: .Some(theme.accent_pulse)
+        hover_bg: .Some(theme.accent_blood)
+        pressed_bg: .Some(theme.accent_blood)
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        pad: ui.Insets.xy(0.0, 0.0)
+        pressed_opacity: .Some(0.84)
+        transition: .Curve(SPRING_CONTROL)
+        color: .Some(theme.accent_ink)
+        font: font_bold(11.0)
+        text_align: .Some(.Center)
+        text_trim: .Cap
+    })
     let comp_theme = to_component_theme(theme)
+    let stamp_hov = v.hover_within(v.scope_id().child("brand_stamp"))
+    let stamp_sc = v.spring("stamp_sc", if stamp_hov { 1.05 } else { 1.0 }, artery.components.TOKEN_BOUNCE)
+    let stamp_rot = v.spring("stamp_rot", if stamp_hov { -1.5 } else { 0.0 }, artery.components.TOKEN_BOUNCE)
+    let stamp_wrap = v.style(ui.Style { scale: stamp_sc, rotation: stamp_rot, anchor_x: 0.5, anchor_y: 0.5 })
 
     v.col("startpage", ui.Box {
         w: .Fill
@@ -112,23 +126,20 @@ pub fn draw_startpage_v4(
                 v.text("brand_dot", BRAND_DOT, dot_accent_style)
             }
         }
-        artery.components.stamp_badge("brand_stamp", BRAND_STAMP, true, comp_theme, mut v)
+        v.row("brand_stamp", ui.Box { w: .Hug, h: .Hug, style: stamp_wrap }) { mut v =>
+            artery.components.stamp_badge("badge", BRAND_STAMP, true, comp_theme, mut v)
+        }
         v.text("brand_subtitle", START_SUBTITLE, subtitle_style)
         v.row("start_search_box", ui.Box {
             w: .Fill
             max_w: START_SEARCH_MAX_W
             h: .Fixed { pt: START_SEARCH_H }
-            gap: 10.0
+            gap: 8.0
             align: .Center
-            pad: ui.Insets.xy(16.0, 0.0)
+            pad: ui.Insets.xy(10.0, 0.0)
             style: search_box_style
         }) { mut v =>
-            v.rect("search_dot", ui.Box {
-                w: .Fixed { pt: PULSE_DOT_SIZE }
-                h: .Fixed { pt: PULSE_DOT_SIZE }
-                style: search_dot_style
-            })
-            v.decorative()
+            artery.components.pulse_dot("search_dot", false, theme.accent_pulse, mut v)
             v.field(
                 "start_search",
                 START_SEARCH_LABEL,
@@ -141,6 +152,7 @@ pub fn draw_startpage_v4(
                 { move next => .EditStartSearch(move next) },
             )
             v.on_key(.Enter, ui.Mods {}, .SubmitStartSearch(state.start_search_input.clone()))
+            v.button_box("start_go", "IR", .Fixed { pt: 44.0 }, .Fixed { pt: 30.0 }, go_style, .SubmitStartSearch(state.start_search_input.clone()))
         }
         v.row("quick_links", ui.Box { w: .Hug, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
             draw_quick_card("quick_google", "Google", "google.com", favicons.google, "G", 0x4285f4u32, QUICK_GOOGLE_URL, theme, mut v)

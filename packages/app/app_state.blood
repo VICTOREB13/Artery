@@ -80,6 +80,11 @@ pub struct AppState {
     pub last_rect: artery.core.ViewportRect = artery.core.ViewportRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
     pub has_last_rect: bool = false
     pub loaded_tab_ids: Vec<u64> = []
+    pub changelog_filter: artery.chrome_ui.ChangelogFilter = .All
+    pub toast_text: str = ""
+    pub toast_ticks: u64 = 0u64
+    pub home_bounce_ticks: u64 = 0u64
+    pub star_burst_ticks: u64 = 0u64
 }
 
 /// Returns true when `tab_id` has a live WebEngine tab loaded in this session.
@@ -137,7 +142,23 @@ pub fn build_perf_snapshot(state: AppState) -> artery.chrome_ui.PerfSnapshot {
 /// Increments spring animation nonces for reload and home navigation triggers.
 pub fn bump_nav_nonce(mut state: AppState, nav_msg: artery.navigation.NavMsg) {
     if nav_msg is .Reload { state.reload_nonce += 1u64 }
-    else if nav_msg is .GoHome { state.home_nonce += 1u64 }
+    else if nav_msg is .GoHome { state.home_nonce += 1u64; state.home_bounce_ticks = 4u64 }
+}
+
+/// Shows a transient Blood Press toast notification for `ticks` PollTicks.
+pub fn show_toast(mut state: AppState, text: str, ticks: u64) {
+    state.toast_text = text.clone()
+    state.toast_ticks = ticks
+}
+
+/// Advances transient animation impulse and toast countdowns on each PollTick.
+pub fn tick_ui_fx(mut state: AppState) {
+    if state.home_bounce_ticks > 0u64 { state.home_bounce_ticks -= 1u64 }
+    if state.star_burst_ticks > 0u64 { state.star_burst_ticks -= 1u64 }
+    if state.toast_ticks > 0u64 {
+        state.toast_ticks -= 1u64
+        if state.toast_ticks == 0u64 { state.toast_text = "" }
+    }
 }
 
 /// Projects `AppState` into the read-only `ChromeFrame` rendered by `draw_chrome_v3`.
@@ -172,6 +193,10 @@ pub fn build_chrome_frame(state: AppState) -> artery.chrome_ui.ChromeFrame {
         artery_mark_id: state.artery_mark_id
         reload_nonce: state.reload_nonce
         home_nonce: state.home_nonce
+        changelog_filter: state.changelog_filter
+        toast_text: state.toast_text.clone()
+        home_bouncing: state.home_bounce_ticks > 0u64
+        star_burst_on: state.star_burst_ticks > 0u64
     }
 }
 

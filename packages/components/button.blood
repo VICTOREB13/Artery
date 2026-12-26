@@ -30,10 +30,11 @@ pub fn icon_btn<Msg>(
             hover_bg: .Some(theme.surface_overlay)
             pressed_bg: .Some(theme.surface_selected)
             border: .Some(border_c)
-            border_w: if active { HAIRLINE_H } else { 0.0 }
+            hover_border: .Some(if accent || active { theme.accent_pulse } else { theme.border_strong })
+            border_w: HAIRLINE_H
             radius: CONTROL_RADIUS
             corners: .Rounded
-            pressed_opacity: .Some(0.82)
+            pressed_opacity: .Some(0.80)
             transition: .Curve(SPRING_CONTROL)
             opacity: 1.0
         })
@@ -82,7 +83,7 @@ pub fn action_btn_style<Msg>(
             radius: CONTROL_RADIUS
             corners: .Rounded
             pad: ui.Insets.xy(12.0, 6.0)
-            pressed_opacity: .Some(0.84)
+            pressed_opacity: .Some(0.80)
             transition: .Curve(SPRING_CONTROL)
             color: .Some(theme.accent_ink)
             font: font_medium(12.0)
@@ -99,7 +100,7 @@ pub fn action_btn_style<Msg>(
             radius: CONTROL_RADIUS
             corners: .Rounded
             pad: ui.Insets.xy(12.0, 6.0)
-            pressed_opacity: .Some(0.84)
+            pressed_opacity: .Some(0.80)
             transition: .Curve(SPRING_CONTROL)
             color: .Some(theme.ink_text)
             font: font_medium(12.0)

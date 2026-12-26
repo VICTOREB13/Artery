@@ -52,7 +52,7 @@ priv fn shell_app(s: AppState, mut sh: ui.app.Shell<u64, AppMsg>) {
     sh.on_close(.Close)
     let poll_dur = if s.smoke_mode || s.nav.is_loading || (!s.wv2_attached && needs_web_engine(s)) {
         std.time.millis(16)
-    } else if s.use_cef && s.wv2_attached && s.cef_needs_pump {
+    } else if s.home_bounce_ticks > 0u64 || s.star_burst_ticks > 0u64 || (s.use_cef && s.wv2_attached && s.cef_needs_pump) {
         std.time.millis(32)
     } else {
         std.time.millis(100)
@@ -83,6 +83,7 @@ priv fn on_msg(mut state: AppState, move msg: AppMsg, mut cmds: ui.Cmds<AppMsg>)
         }
         .PollTick => {
             state.smoke_ticks += 1u64
+            tick_ui_fx(mut state)
             if !state.wv2_attached && state.wv2_attach_attempts < MAX_ATTACH_ATTEMPTS && needs_web_engine(state) {
                 try_attach_webview2(mut state, mut cmds)
             }
@@ -147,6 +148,8 @@ priv fn run_app(
     mem.profile = cli.memory_profile
     mem.block_trackers = cli.block_trackers
     mem.max_live_override = cli.max_live_tabs
+    mem.runtime_mode = artery.core.WebEngine.runtime_mode()
+    mem.blocklist_size = artery.memory_guard.parse_blocklist_count(load_blocklist_text())
     let initial_url = if !cli.initial_url.is_empty() {
         cli.initial_url
     } else if !cli.multi_tab_urls.is_empty() {

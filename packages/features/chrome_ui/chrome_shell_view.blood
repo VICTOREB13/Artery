@@ -81,13 +81,23 @@ pub fn draw_chrome_v3(frame: ChromeFrame, mut v: ui.View<ChromeAction>) {
     } else {
         ui.Insets.all(VIEWPORT_INSET)
     }
+    let sb_t = v.spring("sidebar_open", if frame.tabs.sidebar_open { 1.0 } else { 0.0 }, TOKEN_SIDEBAR)
+    let sb_w = SIDEBAR_W * sb_t
+    let sb_style = v.style(ui.Style {
+        bg: .Some(theme.surface_base)
+        clip_children: true
+        opacity: sb_t
+    })
+    let toast_layer_style = v.style(ui.Style { overlay: true, blocks_input: false })
     v.row("chrome", ui.Box { w: .Fill, h: .Fill, style: root_style }) { mut v =>
         bind_v3_shortcuts(frame.overlay, mut v)
-        if frame.tabs.sidebar_open {
-            draw_sidebar_v4(frame.tabs, theme, name, update_ready, frame.icons, frame.favicons, frame.artery_mark_id, mut v)
+        if sb_w > 1.0 {
+            v.row("sidebar", ui.Box { w: .Fixed { pt: sb_w }, h: .Fill, style: sb_style }) { mut v =>
+                draw_sidebar_inner(frame.tabs, theme, name, update_ready, frame.icons, frame.favicons, frame.artery_mark_id, mut v)
+            }
         }
         v.col("main", ui.Box { w: .Fill, h: .Fill, style: shell_style }) { mut v =>
-            draw_topbar_v4(frame.nav, frame.tabs, is_saved, theme, frame.icons, frame.reload_nonce, frame.home_nonce, mut v)
+            draw_topbar_v4(frame.nav, frame.tabs, is_saved, theme, frame.icons, frame.reload_nonce, frame.home_bouncing, frame.star_burst_on, mut v)
             match frame.overlay {
                 .None => {
                     if frame.nav.mode is .StartPage {
@@ -117,11 +127,17 @@ pub fn draw_chrome_v3(frame: ChromeFrame, mut v: ui.View<ChromeAction>) {
                             .Bookmarks => draw_bookmarks_overlay(frame.bookmarks, theme, mut v)
                             .Importer => draw_importer_overlay(frame.importer, theme, mut v)
                             .Settings => draw_settings_overlay(frame, theme, mut v)
-                            .Changelog => draw_changelog_overlay(frame.releases, theme, mut v)
+                            .Changelog => draw_changelog_v4(frame.releases, frame.changelog_filter, theme, mut v)
                             .None => ()
                         }
                     }
                 }
+            }
+        }
+        if !frame.toast_text.is_empty() {
+            v.col("toast_layer", ui.Box { w: .Fill, h: .Fill, align: .End, justify: .End, pad: ui.Insets.all(18.0), style: toast_layer_style }) { mut v =>
+                v.decorative()
+                artery.components.toast_banner("toast", frame.toast_text.clone(), to_component_theme(theme), mut v)
             }
         }
     }

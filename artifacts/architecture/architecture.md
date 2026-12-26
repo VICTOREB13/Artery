@@ -44,6 +44,7 @@ flowchart TB
 | Paquete | Capacidades | Responsabilidad | Contrato de Frontera |
 | :--- | :--- | :--- | :--- |
 | `packages/core` | `caps: []` | Puertos hexagonales y geometría de layout | `service WebEngine`, `service BrowserChrome`, `service ReleaseGateway`, `ChromeLayout`, `NavError`, `EngineEvent` |
+| `packages/components` | `caps: []` | Kit visual puro reutilizable genérico (`<Msg>`) | Tokens **Blood Press**, `motion.blood`, `fx.blood`, `badge`, `button`, `controls`, `surface`, `media` |
 | `packages/features/omnibox` | `caps: []` | Clasificación URL vs búsqueda y encoding UTF-8 | `resolve_input(raw, provider) -> OmniboxTarget` |
 | `packages/features/navigation` | `caps: []` | Máquina de estados de navegación | `handle_msg(mut state, move msg) needs { WebEngine, BrowserChrome }` |
 | `packages/features/releases` | `caps: []` | Versionado SemVer, parser de `CHANGELOG.md` y máquina de estados de actualización | `handle_msg(mut state, move msg) -> bool needs { ReleaseGateway }` |
@@ -110,7 +111,13 @@ flowchart TB
   - **Sistema Arc/Zen nativo en Blood GPU:** `packages/features/chrome_ui/chrome_primitives.blood` aprovecha `Squircle`, `Capsule`, `ui.Gradient`, `ui.GlassRim`, sombras GPU, `ui.motion.Spring` (`0 ms` `.Snap` en `Command Palette`), toggles nativos, dock inferior de 1 fila y marco de viewport `VIEWPORT_INSET = 6.0` alineado con `compute_physical_metrics_inset`. Los 20 iconos vectoriales de `assets/icons/*.svg` se tintan y rasterizan a `32×32` (2× HiDPI) una sola vez al iniciar vía `pkg/svg` en `packages/app/app_icons.blood`, manteniendo `caps: []` en `artery.chrome_ui`.
   - **Host `WS_POPUP` propio sobre DirectComposition:** dado que la ventana de Blood usa `WS_EX_NOREDIRECTIONBITMAP` (el swapchain DXGI se compone sobre hijos `WS_CHILD`), tanto `artery_cef_host.c` como `artery_wv2_host.c` crean un contenedor `WS_POPUP` (`WS_EX_TOOLWINDOW`) propiedad de `parent_hwnd` y sincronizan su rectángulo de pantalla en `WM_MOVE`/`WM_SIZE`/`WM_WINDOWPOSCHANGED`/`WM_SHOWWINDOW`/`WM_ACTIVATE`, restaurando el `WNDPROC` al destruir. Así las páginas web reales en CEF y WebView2 se renderizan nítidamente dentro del marco `VIEWPORT_INSET = 6.0`.
 
-## Hoja de Ruta v0.4.0
+- **ADR-13 (Paquete `packages/components`, Blood Press × Arc Pulse UX, Pump CEF Win32 e Instalador Inno Setup 6 — v0.7.0):**
+  - **Extracción de `packages/components` (`artery.components`, `caps: []`):** separa primitivas visuales genéricas (`<Msg>`) del dominio de `chrome_ui` (`tokens`, `motion`, `fx`, `media`, `badge`, `button`, `controls`, `surface`), permitiendo iteración estética sin acoplar slices de navegación ni pestañas.
+  - **Fusión Blood Press × Arc Pulse UX en GPU nativa:** adopta la paleta editorial plana de **Blood Press** (`#090909` / `#e3e1dd` / `#ff2542`, bordes `1px`, radio `2px`, `VIEWPORT_INSET = 0.0`, cero halos difusos) junto con la mecánica de **Arc Pulse** (toggle de sidebar junto al logo `ARTERY` que aparece en topbar solo al colapsar, 2 fijadas grandes, `v.shared` para píldoras deslizantes, `v.hover_within` para dock amplificador, `ui.canvas.Drift` en `pulse_dot`/`loading_beam` y toasts flotantes `overlay: true, blocks_input: false`).
+  - **Pump Win32 dirigido por eventos y retorno instantáneo (`cef_win`):** `WM_ARTERY_CEF_PUMP` / `WM_ARTERY_CEF_ARM_TIMER` con guarda de reentrada `g_in_pump`, `--enable-smooth-scrolling`, `--enable-gpu-rasterization`, ocultación total en `select_tab` (`idx < 0`), `HWND_TOP` + `RedrawWindow` + `SW_HIDE` inmediato en `close_tab` y `on_favicon_urlchange`. En `chrome_ui`, `v.on_key(.Enter, ...)` se coloca inmediatamente tras cada `v.field` (`omnibox`, StartPage y `Ctrl+K`) para sincronización fiable de teclado.
+  - **Identidad Windows e instalador doble clic:** `assets/brand/artery.ico` (7 tamaños RGBA `16..256px`) se embebe en `dist/artery.exe` vía recurso PE `RT_ICON`/`RT_GROUP_ICON` (`scripts/embed-ico.py`) y se carga desde el frame 1 con `LoadImageW` y colores DWM Blood Press. `.github/workflows/release.yml` compila en `windows-latest` un instalador por usuario **Inno Setup 6** (`scripts/installer/artery.iss`, `PrivilegesRequired=lowest`, `Artery-Setup-vX.Y.Z-win-x64.exe`), un `.zip` portátil y `SHA256SUMS.txt`.
+
+## Hoja de Ruta v0.8.0
 
 - **Split View:** división simultánea de dos pestañas activas dentro del viewport administrado por el pool WebView2.
 - **Bloqueo básico de rastreadores:** filtrado de peticiones con `AddWebResourceRequestedFilter` en el adaptador WebView2.

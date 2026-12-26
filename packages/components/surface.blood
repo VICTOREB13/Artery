@@ -27,7 +27,8 @@ pub fn overlay_card<Msg>(
         radius: OVERLAY_RADIUS
         corners: .Rounded
         fade_enter: !instant
-        enter_dy: if instant { 0.0 } else { 6.0 }
+        fade_exit: !instant
+        enter_dy: if instant { 0.0 } else { 10.0 }
         transition: if instant { .Snap } else { .Curve(SPRING_PANEL) }
         clip_children: true
     })

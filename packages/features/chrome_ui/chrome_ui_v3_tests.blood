@@ -102,7 +102,7 @@ test "three Artery themes match design_system tokens and cycle cleanly" {
     assert SPRING_CONTROL.duration == 0.16
     assert SPRING_CONTROL.bounce == 0.18
     assert SPRING_BOUNCE_S.duration == 0.30
-    assert SPRING_BOUNCE_S.bounce == 0.44
+    assert SPRING_BOUNCE_S.bounce == 0.48
     assert SPRING_SPIN_S.duration == 0.46
     assert SPRING_SPIN_S.bounce == 0.16
 }
@@ -141,12 +141,12 @@ test "Zen sidebar renders at 240px with segmented workspaces, pinned grid, and i
 
     let dock_box = inner.child("sidebar_dock_box")
     let dock = dock_box.child("icon_dock")
-    assert w.rect_of(dock.child("btn_bookmarks")) is .Some(_)
-    assert w.rect_of(dock.child("btn_history")) is .Some(_)
-    assert w.rect_of(dock.child("btn_import")) is .Some(_)
-    assert w.rect_of(dock.child("btn_compact")) is .Some(_)
-    assert w.rect_of(dock.child("btn_changelog")) is .Some(_)
-    assert w.rect_of(dock.child("btn_settings")) is .Some(_)
+    assert w.rect_of(dock.child("slot_0").child("btn_bookmarks")) is .Some(_)
+    assert w.rect_of(dock.child("slot_1").child("btn_history")) is .Some(_)
+    assert w.rect_of(dock.child("slot_2").child("btn_import")) is .Some(_)
+    assert w.rect_of(dock.child("slot_3").child("btn_compact")) is .Some(_)
+    assert w.rect_of(dock.child("slot_4").child("btn_changelog")) is .Some(_)
+    assert w.rect_of(dock.child("slot_5").child("btn_settings")) is .Some(_)
     assert w.rect_of(dock_box.child("btn_theme")) is .Some(_)
 
     click_center(mut h, mut w, dock_box.child("btn_theme"))

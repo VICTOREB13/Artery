@@ -45,34 +45,6 @@ priv fn settings_card_style(highlight: bool, theme: ArteryTheme, mut v: ui.View<
     })
 }
 
-priv fn bp_perf_segment_chip(
-    key: str,
-    spring_key: str,
-    label: str,
-    active: bool,
-    move action: ChromeAction,
-    theme: ArteryTheme,
-    mut v: ui.View<ChromeAction>,
-) {
-    let target_sc = if active { 1.02 } else { 1.0 }
-    let sc = v.spring(spring_key, target_sc, TOKEN_BOUNCE)
-    let style = v.style(ui.Style {
-        bg: .Some(if active { theme.accent_pulse } else { ui.Color.clear() })
-        hover_bg: .Some(if active { theme.accent_blood } else { theme.surface_overlay })
-        pressed_bg: .Some(if active { theme.accent_blood } else { theme.surface_selected })
-        border: .Some(if active { theme.accent_pulse } else { ui.Color.clear() })
-        border_w: if active { HAIRLINE_H } else { 0.0 }
-        radius: CONTROL_RADIUS
-        corners: .Rounded
-        scale: sc
-        color: .Some(if active { theme.accent_ink } else { theme.ink_quiet })
-        font: font_medium_aligned(12.0, .Center)
-        text_align: .Some(.Center)
-        text_trim: .Cap
-    })
-    v.button_box(key, label, .Fill, .Fixed { pt: 28.0 }, style, move action)
-}
-
 priv fn theme_swatch_card(
     key: str,
     tid: artery.core.ThemeId,
@@ -82,17 +54,28 @@ priv fn theme_swatch_card(
 ) {
     let preview = ArteryTheme.for_id(tid)
     let active = tid == active_id
-    let target_sc = if active { 1.025 } else { 1.0 }
+    let target_sc = if active { 1.03 } else { 1.0 }
     let sc = v.spring("zoom_$key", target_sc, TOKEN_BOUNCE)
     let card_style = v.style(ui.Style {
         bg: .Some(if active { theme.surface_selected } else { theme.surface_base })
         hover_bg: .Some(theme.surface_overlay)
         border: .Some(if active { theme.accent_pulse } else { theme.border_hairline })
+        hover_border: .Some(if active { theme.accent_pulse } else { theme.border_strong })
         border_w: HAIRLINE_H
         radius: CONTROL_RADIUS
         corners: .Rounded
         scale: sc
     })
+    let stamp_style = v.style(ui.Style {
+        bg: .Some(theme.accent_pulse)
+        border: .Some(theme.accent_pulse)
+        border_w: HAIRLINE_H
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        pad: ui.Insets.xy(5.0, 2.0)
+        transition: .Curve(SPRING_PILL)
+    })
+    let stamp_txt = v.style(ui.Style { color: .Some(theme.accent_ink), font: font_bold(9.0), text_trim: .Cap })
     let bg_sq = v.style(ui.Style { bg: .Some(preview.surface_sunken), border: .Some(preview.border_hairline), border_w: HAIRLINE_H, radius: CONTROL_RADIUS, corners: .Rounded })
     let mid_sq = v.style(ui.Style { bg: .Some(preview.surface_raised), radius: CONTROL_RADIUS, corners: .Rounded })
     let acc_sq = v.style(ui.Style { bg: .Some(preview.accent_pulse), radius: CONTROL_RADIUS, corners: .Rounded })
@@ -109,7 +92,10 @@ priv fn theme_swatch_card(
                 v.decorative()
             }
             if active {
-                bp_stamp_badge("active_stamp", "ACTIVO", true, theme, mut v)
+                v.row("active_stamp", ui.Box { w: .Hug, h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center, style: stamp_style }) { mut v =>
+                    v.text("lbl", "ACTIVO", stamp_txt)
+                }
+                v.shared("active_theme_stamp")
             }
         }
         v.text("lbl", theme_label(tid), lbl_style)
@@ -221,9 +207,10 @@ priv fn draw_perf_section(perf: PerfSnapshot, theme: ArteryTheme, mut v: ui.View
     v.col("perf_section", ui.Box { w: .Fill, h: .Hug, gap: 6.0, pad: ui.Insets.all(10.0), style: card_style }) { mut v =>
         v.text("perf_heading", "RENDIMIENTO", section_style)
         v.text("perf_runtime", engine_lbl, meta_style)
+        let comp_theme = to_component_theme(theme)
         v.row("perf_profile_row", ui.Box { w: .Fill, h: .Hug, gap: 3.0, pad: ui.Insets.all(3.0), style: track_style }) { mut v =>
-            bp_perf_segment_chip("prof_eco", "prof_zoom_eco", "Eco", perf.profile == .Eco, .SetMemoryProfile(.Eco), theme, mut v)
-            bp_perf_segment_chip("prof_balanced", "prof_zoom_bal", "Balanceado", perf.profile == .Balanced, .SetMemoryProfile(.Balanced), theme, mut v)
+            artery.components.sliding_segment_item("prof_eco", "Eco", "perf_plate", 28.0, perf.profile == .Eco, ChromeAction.SetMemoryProfile(.Eco), comp_theme, mut v)
+            artery.components.sliding_segment_item("prof_balanced", "Balanceado", "perf_plate", 28.0, perf.profile == .Balanced, ChromeAction.SetMemoryProfile(.Balanced), comp_theme, mut v)
         }
         zen_toggle_row("btn_tracker_toggle", "Rastreadores", "Bloquea analítica y anuncios (${perf.blocklist_size} reglas)", perf.block_trackers, .ToggleTrackerBlock, theme, mut v)
         if !perf.current_host.is_empty() {

@@ -185,21 +185,22 @@ pub fn handle_chrome_action(mut state: AppState, move action: artery.chrome_ui.C
         .ToggleBookmark => {
             let url = state.nav.active_url.clone()
             let title = if state.nav.title.is_empty() { url.clone() } else { state.nav.title.clone() }
+            let was_saved = artery.chrome_ui.is_url_bookmarked(state.bookmarks, url)
             artery.bookmarks.handle_msg(mut state.bookmarks, .Toggle { url, title, folder: "Marcadores" })
+            state.star_burst_ticks = 5u64
+            show_toast(mut state, if was_saved { "Marcador quitado." } else { "Marcador guardado." }, 24u64)
         }
         .RemoveBookmark(url) => artery.bookmarks.handle_msg(mut state.bookmarks, .Remove { url }),
         .SearchHistory(q) => artery.history.handle_msg(mut state.history, .EditQuery(q)),
         .ClearHistory => artery.history.handle_msg(mut state.history, .ClearAll),
         .RunImport(profile_id) => run_import_profile(mut state, profile_id),
-        .CycleTheme => { state.theme_id = artery.chrome_ui.next_theme(state.theme_id) }
-        .SelectTheme(tid) => { state.theme_id = tid }
+        .CycleTheme => { state.theme_id = artery.chrome_ui.next_theme(state.theme_id); show_toast(mut state, "Tema: ${artery.chrome_ui.theme_label(state.theme_id)}", 20u64) }
+        .SelectTheme(tid) => { state.theme_id = tid; show_toast(mut state, "Tema: ${artery.chrome_ui.theme_label(tid)}", 20u64) }
         .SetMemoryProfile(prof) => apply_memory_profile(mut state, prof)
         .ToggleTrackerBlock => toggle_tracker_blocking(mut state)
-        .TrimMemory => run_trim_memory(mut state)
-        .DiscardInactiveTabs => {
-            discard_inactive_now(mut state)
-            unmark_discarded_tabs(mut state)
-        }
+        .TrimMemory => { run_trim_memory(mut state); show_toast(mut state, "Memoria RAM liberada.", 24u64) }
+        .DiscardInactiveTabs => { discard_inactive_now(mut state); unmark_discarded_tabs(mut state); show_toast(mut state, "Pestañas inactivas hibernadas.", 24u64) }
+        .SetChangelogFilter(f) => { state.changelog_filter = f }
         .ToggleSiteAllowlist => toggle_current_site_allowlist(mut state)
         .CheckUpdates => {
             state.overlay = .Settings

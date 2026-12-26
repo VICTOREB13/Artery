@@ -9,7 +9,7 @@ param(
     [ValidateSet("webview2", "cef", "both")]
     [string]$ArteryMode = "webview2",
     [string]$OutFile = "",
-    [string]$Title = "Benchmarks Imparciales 3-Vías: Artery v0.6.0 (CEF Minimal vs WebView2) vs. Chrome"
+    [string]$Title = "Benchmarks Imparciales 3-Vías: Artery v0.7.0 (CEF Minimal vs WebView2) vs. Chrome"
 )
 
 $ErrorActionPreference = "Stop"

@@ -41,6 +41,10 @@ priv fn draw_demo(s: DemoState, mut v: ui.View<TestMsg>) {
             segmented_chip("seg_b", "B", s.active, TestMsg.Toggle, theme, mut v)
             hairline("sep_v", true, theme, mut v)
         }
+        v.row("sliding_track", ui.Box { w: .Fill, h: .Hug, gap: 4.0, style: track_style }) { mut v =>
+            sliding_segment_item("sl_a", "Personal", "test_plate", 26.0, !s.active, TestMsg.Toggle, theme, mut v)
+            sliding_segment_item("sl_b", "Trabajo", "test_plate", 26.0, s.active, TestMsg.Toggle, theme, mut v)
+        }
         toggle_row("tgl", "Compact", "Hide top bar", s.checked, TestMsg.Toggle, theme, mut v)
     }
 }
@@ -128,7 +132,10 @@ test "favicon_for_url resolves host safely and falls back to globe" {
 test "motion tokens satisfy invariants and generic components render headlessly" {
     assert SPRING_CONTROL.duration == 0.16
     assert SPRING_CONTROL.bounce == 0.18
+    assert SPRING_SNAP.duration < SPRING_CONTROL.duration
     assert SPRING_PANEL.duration == 0.22
+    assert SPRING_PILL.bounce > SPRING_PANEL.bounce
+    assert SPRING_SIDEBAR.duration > SPRING_PANEL.duration
     assert SPRING_BOUNCE_S.duration > SPRING_CONTROL.duration
     assert SPRING_BOUNCE_S.bounce > 0.0
     assert SPRING_SPIN_S.duration > SPRING_PANEL.duration
@@ -136,6 +143,8 @@ test "motion tokens satisfy invariants and generic components render headlessly"
     assert TOKEN_BOUNCE.exit == SPRING_CONTROL
     assert TOKEN_SPIN.enter == SPRING_SPIN_S
     assert TOKEN_PANEL.enter == SPRING_PANEL
+    assert TOKEN_SIDEBAR.enter == SPRING_SIDEBAR
+    assert TOKEN_PILL.enter == SPRING_PILL
 
     let sh = ui.Window.headless(.Dark)
     let w = ui.Scene.open<TestMsg>(128u64, 640.0, 480.0)
@@ -146,5 +155,7 @@ test "motion tokens satisfy invariants and generic components render headlessly"
     assert w.rect_of(root.child("panel").child("ic_btn").child("dot")) is .Some(_)
     assert w.rect_of(root.child("panel").child("fav_box").child("mono")) is .Some(_)
     assert w.rect_of(root.child("track").child("seg_a")) is .Some(_)
-    assert w.rect_of(root.child("tgl").child("switch").child("knob")) is .Some(_)
+    assert w.rect_of(root.child("sliding_track").child("sl_a").child("plate")) is .Some(_)
+    assert w.rect_of(root.child("sliding_track").child("sl_a").child("btn")) is .Some(_)
+    assert w.rect_of(root.child("tgl").child("switch").child("rail").child("knob")) is .Some(_)
 }

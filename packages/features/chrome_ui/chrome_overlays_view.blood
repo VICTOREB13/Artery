@@ -127,6 +127,11 @@ pub fn draw_palette_overlay(
                     corners: .Rounded
                     transition: .Snap
                 })
+                let sel_bar_style = v.style(ui.Style {
+                    bg: .Some(theme.accent_pulse)
+                    corners: .Sharp
+                    transition: .Curve(SPRING_SNAP)
+                })
                 let title_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(13.0) })
                 let meta_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(11.0) })
                 v.row_at("pal_row", i, ui.Box {
@@ -139,7 +144,14 @@ pub fn draw_palette_overlay(
                     style: row_style
                 }) { mut v =>
                     v.on_click(.Palette(.ConfirmIndex { index: i }))
-                    v.text("title", entry.title.clone(), title_style)
+                    v.row("left", ui.Box { w: .Fill, h: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                        if selected {
+                            v.rect("pal_sel_bar", ui.Box { w: .Fixed { pt: 2.0 }, h: .Fixed { pt: 16.0 }, style: sel_bar_style })
+                            v.shared("pal_sel_bar")
+                            v.decorative()
+                        }
+                        v.text("title", entry.title.clone(), title_style)
+                    }
                     let hint = if entry.shortcut.is_empty() { entry.category.clone() } else { entry.shortcut.clone() }
                     v.text("shortcut", hint, meta_style)
                 }

@@ -98,9 +98,41 @@ priv fn draw_available_banner(
     }
 }
 
-/// Renders the Blood Press editorial broadsheet Novedades timeline and any pending update banner.
-pub fn draw_changelog_overlay(
+priv fn note_matches_filter(category: str, filter: ChangelogFilter) -> bool {
+    match filter {
+        .All => true
+        .Speed => category == "VELOCIDAD"
+        .Design => category == "DISEÑO"
+        .Stability => category == "ESTABILIDAD"
+    }
+}
+
+priv fn draw_cat_badge(key: str, category: str, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
+    let fg = if category == "VELOCIDAD" {
+        theme.state_ok
+    } else if category == "ESTABILIDAD" {
+        ui.Color.from_rgb(0x6ea8feu32, 1.0)
+    } else {
+        theme.accent_pulse
+    }
+    let st = v.style(ui.Style {
+        bg: .Some(fg.with_alpha(0.14))
+        border: .Some(fg.with_alpha(0.55))
+        border_w: HAIRLINE_H
+        radius: CONTROL_RADIUS
+        corners: .Rounded
+        pad: ui.Insets.xy(6.0, 2.0)
+    })
+    let txt_st = v.style(ui.Style { color: .Some(fg), font: font_bold(9.5), text_trim: .Cap })
+    v.row(key, ui.Box { w: .Fixed { pt: 88.0 }, h: .Fixed { pt: 20.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
+        v.text("lbl", category, txt_st)
+    }
+}
+
+/// Renders the Blood Press editorial broadsheet Novedades timeline with interactive category filters.
+pub fn draw_changelog_v4(
     releases: artery.releases.ReleasesState,
+    filter: ChangelogFilter,
     theme: ArteryTheme,
     mut v: ui.View<ChromeAction>,
 ) {
@@ -110,69 +142,53 @@ pub fn draw_changelog_overlay(
     let item_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(12.5) })
     let hint_style = v.style(ui.Style { color: .Some(theme.ink_faint), font: font_regular(11.0) })
     let comp_theme = to_component_theme(theme)
+    let track_style = artery.components.segment_track(comp_theme, mut v)
     let timeline = curated_releases()
-    v.col("changelog_overlay", ui.Box {
-        w: .Fill
-        max_w: OVERLAY_PANEL_W
-        h: .Hug
-        max_h: 660.0
-        gap: 10.0
-        pad: ui.Insets.all(16.0)
-        style: card_style
-    }) { mut v =>
+    v.col("changelog_overlay", ui.Box { w: .Fill, max_w: OVERLAY_PANEL_W, h: .Hug, max_h: 660.0, gap: 10.0, pad: ui.Insets.all(16.0), style: card_style }) { mut v =>
         overlay_header("Novedades", theme, mut v)
         if available_release_info(releases.status) is .Some(info) {
             draw_available_banner(info, theme, mut v)
         }
+        v.row("cl_filters", ui.Box { w: .Fill, h: .Hug, gap: 3.0, pad: ui.Insets.all(3.0), style: track_style }) { mut v =>
+            artery.components.sliding_segment_item("cl_f_all", "Todas", "cl_filter_plate", 26.0, filter == .All, ChromeAction.SetChangelogFilter(.All), comp_theme, mut v)
+            artery.components.sliding_segment_item("cl_f_spd", "Velocidad", "cl_filter_plate", 26.0, filter == .Speed, ChromeAction.SetChangelogFilter(.Speed), comp_theme, mut v)
+            artery.components.sliding_segment_item("cl_f_dsn", "Diseño", "cl_filter_plate", 26.0, filter == .Design, ChromeAction.SetChangelogFilter(.Design), comp_theme, mut v)
+            artery.components.sliding_segment_item("cl_f_stb", "Estabilidad", "cl_filter_plate", 26.0, filter == .Stability, ChromeAction.SetChangelogFilter(.Stability), comp_theme, mut v)
+        }
         artery.components.hairline("top_rule", false, comp_theme, mut v)
-        v.scroll("changelog_list", ui.Box {
-            w: .Fill
-            h: .Hug
-            max_h: 510.0
-            gap: 0.0
-        }) { mut v =>
+        v.scroll("changelog_list", ui.Box { w: .Fill, h: .Hug, max_h: 480.0, gap: 0.0 }) { mut v =>
             for i in 0..timeline.len() {
                 let rel = timeline[i]
-                v.col_at("cl_entry", i, ui.Box {
-                    w: .Fill
-                    h: .Hug
-                    gap: 8.0
-                    pad: ui.Insets.xy(2.0, 14.0)
-                }) { mut v =>
-                    v.row("entry_head", ui.Box {
-                        w: .Fill
-                        h: .Hug
-                        gap: 8.0
-                        align: .Center
-                        justify: .SpaceBetween
-                    }) { mut v =>
+                let shown: Vec<EditorialNote> = []
+                for n in rel.notes {
+                    if note_matches_filter(n.category, filter) { shown.push(n.clone()) }
+                }
+                if shown.is_empty() { continue }
+                v.col_at("cl_entry", i, ui.Box { w: .Fill, h: .Hug, gap: 8.0, pad: ui.Insets.xy(2.0, 12.0) }) { mut v =>
+                    v.row("entry_head", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
                         v.row("ver_meta", ui.Box { w: .Hug, h: .Hug, gap: 10.0, align: .Baseline }) { mut v =>
                             v.text("version", rel.version.clone(), ver_style)
                             v.text("date", rel.date.clone(), date_style)
                         }
-                        if rel.is_current {
-                            bp_stamp_badge("current_stamp", "ACTUAL", true, theme, mut v)
-                        }
+                        if rel.is_current { bp_stamp_badge("current_stamp", "ACTUAL", true, theme, mut v) }
                     }
-                    for s in 0..rel.notes.len() {
-                        let note = rel.notes[s]
-                        v.row("note_row_$s", ui.Box {
-                            w: .Fill
-                            h: .Hug
-                            gap: 10.0
-                            align: .Start
-                        }) { mut v =>
-                            bp_stamp_badge("badge_$s", note.category.clone(), note.accent, theme, mut v)
+                    for s in 0..shown.len() {
+                        let note = shown[s]
+                        v.row("note_row_$s", ui.Box { w: .Fill, h: .Hug, gap: 10.0, align: .Start }) { mut v =>
+                            draw_cat_badge("badge_$s", note.category.clone(), theme, mut v)
                             v.text("item_$s", note.text.clone(), item_style)
                         }
                     }
                 }
-                if i + 1u64 < timeline.len() {
-                    artery.components.hairline("sep_$i", false, comp_theme, mut v)
-                }
+                if i + 1u64 < timeline.len() { artery.components.hairline("sep_$i", false, comp_theme, mut v) }
             }
             v.spacer("changelog_tail", .Fill, .Fixed { pt: 16.0 })
         }
         v.text("changelog_hint", "Desliza para ver versiones anteriores.", hint_style)
     }
+}
+
+/// Compatibility wrapper calling `draw_changelog_v4` with `.All`.
+pub fn draw_changelog_overlay(releases: artery.releases.ReleasesState, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
+    draw_changelog_v4(releases, .All, theme, mut v)
 }

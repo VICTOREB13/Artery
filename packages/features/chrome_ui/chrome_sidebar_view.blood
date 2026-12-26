@@ -4,31 +4,13 @@ priv fn sidebar_section_label(label: str, key: str, theme: ArteryTheme, mut v: u
     v.text(key, label, v.style(ui.Style { color: .Some(theme.ink_faint), font: font_bold(9.5) }))
 }
 
-priv fn draw_sidebar_header(
-    tabs: artery.tabs.TabsState,
-    theme: ArteryTheme,
-    icons: ChromeIcons,
-    artery_mark_id: ui.ImageId,
-    mut v: ui.View<ChromeAction>,
-) {
+priv fn draw_sidebar_header(tabs: artery.tabs.TabsState, theme: ArteryTheme, icons: ChromeIcons, artery_mark_id: ui.ImageId, mut v: ui.View<ChromeAction>) {
+    let _ = tabs.active_tab_id
     let mark_style = v.style(ui.Style { bg: .Some(theme.accent_pulse), radius: 1.0, corners: .Rounded })
-    let pulse_a = v.spring("brand_pulse", if (tabs.active_tab_id % 2u64) == 0u64 { 0.70 } else { 1.0 }, TOKEN_PANEL)
-    let pulse_style = v.style(ui.Style { bg: .Some(theme.accent_pulse), corners: .Circle, opacity: pulse_a })
     let wordmark_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_bold(13.5) })
-    let toggle_style = v.style(ui.Style {
-        bg: .Some(ui.Color.clear())
-        hover_bg: .Some(theme.surface_overlay)
-        pressed_bg: .Some(theme.surface_selected)
-        border: .Some(theme.border_hairline)
-        hover_border: .Some(theme.accent_pulse)
-        border_w: HAIRLINE_H
-        radius: CONTROL_RADIUS
-        corners: .Rounded
-        pressed_opacity: .Some(0.82)
-        transition: .Curve(SPRING_CONTROL)
-    })
+    let toggle_style = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(theme.surface_overlay), pressed_bg: .Some(theme.surface_selected), border: .Some(theme.border_hairline), hover_border: .Some(theme.accent_pulse), border_w: HAIRLINE_H, radius: CONTROL_RADIUS, corners: .Rounded, pressed_opacity: .Some(0.82), transition: .Curve(SPRING_CONTROL) })
     v.row("sidebar_header", ui.Box { w: .Fill, h: .Fixed { pt: 30.0 }, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
-        v.row("brand", ui.Box { w: .Hug, h: .Hug, gap: 7.0, align: .Center }) { mut v =>
+        v.row("brand", ui.Box { w: .Hug, h: .Hug, gap: 6.0, align: .Center }) { mut v =>
             if !artery_mark_id.is_none() {
                 v.image("artery_mark", ui.Size { w: 20.0, h: 20.0 }, artery_mark_id)
             } else {
@@ -36,38 +18,23 @@ priv fn draw_sidebar_header(
                 v.decorative()
             }
             v.text("wordmark", "ARTERY", wordmark_style)
-            v.rect("pulse_dot", ui.Box { w: .Fixed { pt: 6.0 }, h: .Fixed { pt: 6.0 }, style: pulse_style })
-            v.decorative()
+            artery.components.pulse_dot("pulse_dot", false, theme.accent_pulse, mut v)
         }
         v.row("sidebar_toggle", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style: toggle_style }) { mut v =>
             v.on_click(.Tab(.ToggleSidebar))
             draw_icon_or_glyph("ic", icons.sidebar, "☰", 14.0, theme.ink_quiet, mut v)
         }
+        v.shared("sidebar_toggle_morph")
     }
 }
 
 priv fn draw_workspace_segmented(tabs: artery.tabs.TabsState, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
-    let track_style = zen_segment_track(theme, mut v)
+    let comp_theme = to_component_theme(theme)
+    let track_style = artery.components.segment_track(comp_theme, mut v)
     v.row("workspaces_box", ui.Box { w: .Fill, h: .Hug, gap: 3.0, pad: ui.Insets.all(3.0), align: .Center, style: track_style }) { mut v =>
         for ws in tabs.workspaces {
             let active = ws.id == tabs.active_workspace_id
-            let sc = artery.components.zoom_scale("ws_zoom_${ws.id}", active, 1.0, 1.0, mut v)
-            let seg_style = v.style(ui.Style {
-                bg: .Some(if active { theme.accent_pulse } else { ui.Color.clear() })
-                hover_bg: .Some(if active { theme.accent_blood } else { theme.surface_overlay })
-                pressed_bg: .Some(if active { theme.accent_blood } else { theme.surface_selected })
-                border: .Some(if active { theme.accent_pulse } else { ui.Color.clear() })
-                border_w: if active { HAIRLINE_H } else { 0.0 }
-                radius: CONTROL_RADIUS
-                corners: .Rounded
-                scale: sc
-                pressed_opacity: .Some(0.84)
-                color: .Some(if active { theme.accent_ink } else { theme.ink_quiet })
-                font: if active { font_bold(11.5) } else { font_medium_aligned(11.5, .Center) }
-                text_align: .Some(.Center)
-                text_trim: .Cap
-            })
-            v.button_box("ws_${ws.id}", ws.name.clone(), .Fill, .Fixed { pt: 26.0 }, seg_style, .Tab(.SelectWorkspace { workspace_id: ws.id }))
+            artery.components.sliding_segment_item("ws_${ws.id}", ws.name.clone(), "ws_plate", 26.0, active, ChromeAction.Tab(.SelectWorkspace { workspace_id: ws.id }), comp_theme, mut v)
         }
     }
 }
@@ -82,9 +49,22 @@ priv fn tab_display_title(tab: artery.tabs.TabItem) -> str {
     }
 }
 
+priv fn utf8_truncate(base: str, max_bytes: u64, with_ellipsis: bool) -> str {
+    if base.len() <= max_bytes { return base.clone() }
+    let cut: u64 = max_bytes
+    while cut > 0u64 && (base.byte(cut) & 0xc0u8) == 0x80u8 {
+        cut -= 1u64
+    }
+    let head = base[0..cut].clone()
+    if with_ellipsis { "${head}…" } else { head }
+}
+
 priv fn tab_short_label(tab: artery.tabs.TabItem) -> str {
-    let base = tab_display_title(tab)
-    if base.len() > 14u64 { base[0..14].clone() } else { base }
+    utf8_truncate(tab_display_title(tab), 14u64, false)
+}
+
+priv fn tab_row_label(tab: artery.tabs.TabItem) -> str {
+    utf8_truncate(tab_display_title(tab), 18u64, true)
 }
 
 priv fn monogram_for(label: str, fallback: str) -> str {
@@ -112,19 +92,9 @@ priv fn draw_featured_card(
     theme: ArteryTheme,
     mut v: ui.View<ChromeAction>,
 ) {
-    let sc = artery.components.zoom_scale("pin_zoom_${slot}", active, 1.02, 1.0, mut v)
-    let tile_style = v.style(ui.Style {
-        bg: .Some(theme.surface_raised)
-        hover_bg: .Some(theme.surface_overlay)
-        pressed_bg: .Some(theme.surface_selected)
-        border: .Some(if active { theme.accent_pulse } else { theme.border_hairline })
-        hover_border: .Some(theme.accent_pulse)
-        border_w: HAIRLINE_H
-        radius: CONTROL_RADIUS
-        corners: .Rounded
-        scale: sc
-        pressed_opacity: .Some(0.84)
-    })
+    let card_hov = v.hover_within(v.scope_id().child(key).index(slot))
+    let sc = artery.components.zoom_scale("pin_zoom_${slot}", active || card_hov, 1.035, 1.0, mut v)
+    let tile_style = v.style(ui.Style { bg: .Some(theme.surface_raised), hover_bg: .Some(theme.surface_overlay), pressed_bg: .Some(theme.surface_selected), border: .Some(if active { theme.accent_pulse } else { theme.border_hairline }), hover_border: .Some(theme.accent_pulse), border_w: HAIRLINE_H, radius: CONTROL_RADIUS, corners: .Rounded, scale: sc, pressed_opacity: .Some(0.84) })
     let lbl_style = v.style(ui.Style {
         color: .Some(if active { theme.ink_text } else { theme.ink_quiet })
         font: font_bold(12.5)
@@ -202,90 +172,78 @@ priv fn draw_pinned_grid(ordered: Vec<artery.tabs.TabItem>, active_id: u64, them
     }
 }
 
-priv fn draw_tab_row(tab: artery.tabs.TabItem, active: bool, theme: ArteryTheme, icons: ChromeIcons, favicons: ChromeFavicons, mut v: ui.View<ChromeAction>) {
-    let row_style = v.style(ui.Style {
-        bg: .Some(if active { theme.surface_selected } else { ui.Color.clear() })
-        hover_bg: .Some(theme.surface_overlay)
-        pressed_bg: .Some(theme.surface_selected)
-        border: .Some(if active { theme.border_strong } else { ui.Color.clear() })
-        border_w: if active { HAIRLINE_H } else { 0.0 }
-        radius: CONTROL_RADIUS
-        corners: .Rounded
-        pressed_opacity: .Some(0.86)
-        transition: .Curve(SPRING_CONTROL)
-        clip_children: true
-    })
-    let ind_style = v.style(ui.Style { bg: .Some(if active { theme.accent_pulse } else { ui.Color.clear() }), corners: .Sharp })
+priv fn fmt_tab_idx(idx: u64) -> str {
+    let n = idx + 1u64
+    if n < 10u64 { "0$n" } else { "$n" }
+}
+
+priv fn draw_tab_row(idx: u64, tab: artery.tabs.TabItem, active: bool, theme: ArteryTheme, icons: ChromeIcons, favicons: ChromeFavicons, mut v: ui.View<ChromeAction>) {
+    let row_hov = v.hover_within(v.scope_id().child("tab").index(tab.id))
+    let row_style = v.style(ui.Style { bg: .Some(if active { theme.surface_selected } else { ui.Color.clear() }), hover_bg: .Some(theme.surface_overlay), pressed_bg: .Some(theme.surface_selected), border: .Some(if active { theme.border_strong } else { ui.Color.clear() }), border_w: if active { HAIRLINE_H } else { 0.0 }, radius: CONTROL_RADIUS, corners: .Rounded, pressed_opacity: .Some(0.86), fade_enter: true, fade_exit: true, enter_dy: -6.0, transition: .Curve(SPRING_PANEL), clip_children: true })
+    let ind_style = v.style(ui.Style { bg: .Some(theme.accent_pulse), corners: .Sharp, transition: .Curve(SPRING_PILL) })
+    let idx_style = v.style(ui.Style { color: .Some(if active { theme.accent_pulse } else { theme.ink_faint }), font: font_bold(9.5), text_trim: .Cap })
     let title_color = if tab.discarded { theme.ink_faint } else if active { theme.ink_text } else { theme.ink_quiet }
     let title_style = v.style(ui.Style { color: .Some(title_color), font: if active { font_medium(12.0) } else { font_regular(12.0) } })
-    v.row_at("tab", tab.id, ui.Box { w: .Fill, h: .Fixed { pt: TAB_ROW_H }, gap: 6.0, align: .Center, pad: ui.Insets.xy(5.0, 0.0), style: row_style }) { mut v =>
-        v.rect("indicator", ui.Box { w: .Fixed { pt: TAB_INDICATOR_W }, h: .Fixed { pt: TAB_INDICATOR_H }, style: ind_style })
-        v.decorative()
-        v.row("select", ui.Box { w: .Fill, h: .Fill, gap: 7.0, align: .Center }) { mut v =>
+    let close_st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(theme.accent_soft), border_w: 0.0, radius: CONTROL_RADIUS, corners: .Rounded, opacity: if active || row_hov { 1.0 } else { 0.0 }, transition: .Curve(SPRING_SNAP) })
+    v.row_at("tab", tab.id, ui.Box { w: .Fill, h: .Fixed { pt: TAB_ROW_H }, gap: 5.0, align: .Center, pad: ui.Insets.xy(5.0, 0.0), style: row_style }) { mut v =>
+        if active {
+            v.rect("indicator", ui.Box { w: .Fixed { pt: TAB_INDICATOR_W }, h: .Fixed { pt: TAB_INDICATOR_H }, style: ind_style })
+            v.shared("active_tab_bar")
+            v.decorative()
+        } else {
+            v.spacer("ind_gap", .Fixed { pt: TAB_INDICATOR_W }, .Fixed { pt: TAB_INDICATOR_H })
+        }
+        v.row("select", ui.Box { w: .Fill, h: .Fill, gap: 6.0, align: .Center }) { mut v =>
             v.on_click(.Tab(.SelectTab { tab_id: tab.id }))
+            v.text("idx", fmt_tab_idx(idx), idx_style)
             if tab.discarded {
                 draw_icon_or_glyph("moon", icons.moon, "☾", 13.0, theme.ink_faint, mut v)
             } else {
-                let fav = favicon_for_url(tab.url, favicons)
-                draw_favicon_or_monogram("fav", fav, monogram_for(tab_display_title(tab), "A"), 15.0, theme.surface_overlay, theme.ink_text, mut v)
+                draw_favicon_or_monogram("fav", favicon_for_url(tab.url, favicons), monogram_for(tab_display_title(tab), "A"), 15.0, theme.surface_overlay, theme.ink_text, mut v)
             }
-            v.text("title", tab_display_title(tab), title_style)
+            v.text("title", tab_row_label(tab), title_style)
         }
-        zen_icon_btn("close", icons.close, "×", 12.0, 22.0, true, false, false, false, .Tab(.CloseTab { tab_id: tab.id }), theme, mut v)
+        v.row("close", ui.Box { w: .Fixed { pt: 22.0 }, h: .Fixed { pt: 22.0 }, align: .Center, justify: .Center, style: close_st }) { mut v =>
+            v.on_click(.Tab(.CloseTab { tab_id: tab.id }))
+            draw_icon_or_glyph("ic", icons.close, "×", 12.0, if row_hov { theme.accent_pulse } else { theme.ink_faint }, mut v)
+        }
     }
 }
 
-/// Renders the 240px Blood Press × Arc Pulse vertical sidebar with brand header,
-/// crimson ink-stamp workspace switcher, 2 large featured pinned tiles, and favicon tab rows.
-pub fn draw_sidebar_v4(
-    tabs: artery.tabs.TabsState,
-    theme: ArteryTheme,
-    theme_name: str,
-    update_available: bool,
-    icons: ChromeIcons,
-    favicons: ChromeFavicons,
-    artery_mark_id: ui.ImageId,
-    mut v: ui.View<ChromeAction>,
-) {
-    let shell_style = v.style(ui.Style { bg: .Some(theme.surface_base) })
-    let new_tab_style = v.style(ui.Style {
-        bg: .Some(theme.surface_raised)
-        hover_bg: .Some(theme.surface_overlay)
-        pressed_bg: .Some(theme.surface_selected)
-        border: .Some(theme.border_hairline)
-        hover_border: .Some(theme.accent_pulse)
-        border_w: HAIRLINE_H
-        radius: CONTROL_RADIUS
-        corners: .Rounded
-        pressed_opacity: .Some(0.84)
-        transition: .Curve(SPRING_CONTROL)
-    })
+/// Renders the inner sidebar column and hairline border inside an animated sidebar container.
+pub fn draw_sidebar_inner(tabs: artery.tabs.TabsState, theme: ArteryTheme, theme_name: str, update_available: bool, icons: ChromeIcons, favicons: ChromeFavicons, artery_mark_id: ui.ImageId, mut v: ui.View<ChromeAction>) {
+    let new_tab_style = v.style(ui.Style { bg: .Some(theme.surface_raised), hover_bg: .Some(theme.surface_overlay), pressed_bg: .Some(theme.surface_selected), border: .Some(theme.border_hairline), hover_border: .Some(theme.accent_pulse), border_w: HAIRLINE_H, radius: CONTROL_RADIUS, corners: .Rounded, pressed_opacity: .Some(0.84), transition: .Curve(SPRING_CONTROL) })
     let new_lbl_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_bold(11.0) })
     let ordered = artery.tabs.active_workspace_tabs(tabs)
-    v.row("sidebar", ui.Box { w: .Fixed { pt: SIDEBAR_W }, h: .Fill, style: shell_style }) { mut v =>
-        v.col("sidebar_inner", ui.Box { w: .Fill, h: .Fill, gap: 10.0, pad: ui.Insets.xy(10.0, 10.0) }) { mut v =>
-            draw_sidebar_header(tabs, theme, icons, artery_mark_id, mut v)
-            draw_workspace_segmented(tabs, theme, mut v)
-            v.row("new_tab", ui.Box { w: .Fill, h: .Fixed { pt: 32.0 }, gap: 7.0, align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(10.0, 0.0), style: new_tab_style }) { mut v =>
-                v.on_click(.Tab(.NewTab { url: "", title: "" }))
-                v.row("left", ui.Box { w: .Hug, h: .Hug, gap: 6.0, align: .Center }) { mut v =>
-                    draw_icon_or_glyph("plus_ic", icons.plus, "+", 13.0, theme.accent_pulse, mut v)
-                    v.text("label", "NUEVA PESTAÑA", new_lbl_style)
-                }
-                zen_kbd_chip("kbd_t", "Ctrl+T", theme, mut v)
+    v.col("sidebar_inner", ui.Box { w: .Fixed { pt: SIDEBAR_W - HAIRLINE_H }, h: .Fill, gap: 10.0, pad: ui.Insets.xy(10.0, 10.0) }) { mut v =>
+        draw_sidebar_header(tabs, theme, icons, artery_mark_id, mut v)
+        draw_workspace_segmented(tabs, theme, mut v)
+        v.row("new_tab", ui.Box { w: .Fill, h: .Fixed { pt: 32.0 }, gap: 7.0, align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(10.0, 0.0), style: new_tab_style }) { mut v =>
+            v.on_click(.Tab(.NewTab { url: "", title: "" }))
+            v.row("left", ui.Box { w: .Hug, h: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                draw_icon_or_glyph("plus_ic", icons.plus, "+", 13.0, theme.accent_pulse, mut v)
+                v.text("label", "NUEVA PESTAÑA", new_lbl_style)
             }
-            v.scroll("tabs_scroll", ui.Box { w: .Fill, h: .Fill, gap: 5.0 }) { mut v =>
-                draw_pinned_grid(ordered, tabs.active_tab_id, theme, icons, favicons, mut v)
-                sidebar_section_label("PESTAÑAS", "tabs_heading", theme, mut v)
-                for tab in ordered {
-                    if !tab.pinned {
-                        draw_tab_row(tab, tab.id == tabs.active_tab_id, theme, icons, favicons, mut v)
-                    }
-                }
-            }
-            draw_sidebar_dock(tabs, theme, theme_name, update_available, icons, mut v)
+            zen_kbd_chip("kbd_t", "Ctrl+T", theme, mut v)
         }
-        artery.components.hairline("sidebar_border", true, to_component_theme(theme), mut v)
+        v.scroll("tabs_scroll", ui.Box { w: .Fill, h: .Fill, gap: 5.0 }) { mut v =>
+            draw_pinned_grid(ordered, tabs.active_tab_id, theme, icons, favicons, mut v)
+            sidebar_section_label("PESTAÑAS", "tabs_heading", theme, mut v)
+            let tab_idx: u64 = 0u64
+            for tab in ordered {
+                if !tab.pinned { draw_tab_row(tab_idx, tab, tab.id == tabs.active_tab_id, theme, icons, favicons, mut v); tab_idx += 1u64 }
+            }
+        }
+        draw_sidebar_dock(tabs, theme, theme_name, update_available, icons, mut v)
+    }
+    artery.components.hairline("sidebar_border", true, to_component_theme(theme), mut v)
+}
+
+/// Renders the fixed 240px sidebar (wraps `draw_sidebar_inner`).
+pub fn draw_sidebar_v4(tabs: artery.tabs.TabsState, theme: ArteryTheme, theme_name: str, update_available: bool, icons: ChromeIcons, favicons: ChromeFavicons, artery_mark_id: ui.ImageId, mut v: ui.View<ChromeAction>) {
+    let shell_style = v.style(ui.Style { bg: .Some(theme.surface_base) })
+    v.row("sidebar", ui.Box { w: .Fixed { pt: SIDEBAR_W }, h: .Fill, style: shell_style }) { mut v =>
+        draw_sidebar_inner(tabs, theme, theme_name, update_available, icons, favicons, artery_mark_id, mut v)
     }
 }
 

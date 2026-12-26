@@ -17,13 +17,13 @@ test "Arc/Zen topbar omits Go/Min boxes and embeds Ctrl+K inside elevated omnibo
     let sb_header = ui.key("chrome").child("sidebar").child("sidebar_inner").child("sidebar_header")
     assert w.rect_of(bar.child("sidebar_toggle")) is .None
     assert w.rect_of(sb_header.child("sidebar_toggle")) is .Some(_)
-    assert w.rect_of(bar.child("bookmark_star")) is .Some(_)
+    assert w.rect_of(bar.child("star_slot").child("bookmark_star")) is .Some(_)
     assert w.rect_of(bar.child("omnibox_box").child("sec_badge")) is .Some(_)
     assert w.rect_of(bar.child("omnibox_box").child("palette_btn")) is .Some(_)
     assert w.rect_of(bar.child("go")) is .None
     assert w.rect_of(bar.child("compact_toggle")) is .None
 
-    click_center(mut h, mut w, bar.child("bookmark_star"))
+    click_center(mut h, mut w, bar.child("star_slot").child("bookmark_star"))
     click_center(mut h, mut w, bar.child("omnibox_box").child("palette_btn"))
     assert h.actions.len() == 2u64
     assert h.actions[0] is .ToggleBookmark

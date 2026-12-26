@@ -107,16 +107,16 @@ test "sidebar dock shows update dot only when update is available and footer ope
     let w_clean = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w_clean.step_with(f_clean, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
     let dock = ui.key("chrome").child("sidebar").child("sidebar_inner").child("sidebar_dock_box").child("icon_dock")
-    assert w_clean.rect_of(dock.child("btn_changelog")) is .Some(_)
-    assert w_clean.rect_of(dock.child("btn_settings")) is .Some(_)
-    assert w_clean.rect_of(dock.child("btn_settings").child("dot")) is .None
+    assert w_clean.rect_of(dock.child("slot_4").child("btn_changelog")) is .Some(_)
+    assert w_clean.rect_of(dock.child("slot_5").child("btn_settings")) is .Some(_)
+    assert w_clean.rect_of(dock.child("slot_5").child("btn_settings").child("dot")) is .None
 
     let f_upd = make_frame()
     f_upd.releases.status = .Available(sample_release())
     let h_upd = V3Harness { frame: f_upd }
     let w_upd = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w_upd.step_with(h_upd.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
-    assert w_upd.rect_of(dock.child("btn_settings").child("dot")) is .Some(_)
+    assert w_upd.rect_of(dock.child("slot_5").child("btn_settings").child("dot")) is .Some(_)
 
     let footer = ui.key("chrome").child("main").child("viewport_frame_host").child("viewport_frame").child("brand_footer_host").child("brand_footer")
     assert w_upd.rect_of(footer) is .Some(_)
@@ -146,8 +146,8 @@ test "settings overlay renders perf card toggle rows and emits profile, tracker,
 
     let perf = ui.key("chrome").child("main").child("overlay_host").child("settings_overlay").child("settings_scroll").child("perf_section")
     assert w.rect_of(perf.child("perf_runtime")) is .Some(_)
-    assert w.rect_of(perf.child("btn_tracker_toggle").child("switch").child("knob")) is .Some(_)
-    assert w.rect_of(perf.child("btn_site_allowlist").child("switch").child("knob")) is .Some(_)
+    assert w.rect_of(perf.child("btn_tracker_toggle").child("switch").child("rail").child("knob")) is .Some(_)
+    assert w.rect_of(perf.child("btn_site_allowlist").child("switch").child("rail").child("knob")) is .Some(_)
     let stats = perf.child("perf_stats_row")
     assert w.rect_of(stats.child("perf_counters")) is .Some(_)
     let actions = stats.child("perf_actions_row")
