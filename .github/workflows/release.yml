@@ -116,6 +116,8 @@ jobs:
 
       - name: Check, lint, test, and build Artery
         run: |
+          blood pkg fetch
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           blood check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           blood lint
