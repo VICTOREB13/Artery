@@ -29,26 +29,21 @@ priv fn v3_record(
     move cmds
 }
 
-priv fn click_center(
-    mut h: V3Harness,
-    mut w: ui.Scene<ChromeAction>,
-    target: ui.Id,
-) {
+priv fn send_ev(mut h: V3Harness, mut w: ui.Scene<ChromeAction>, ev: ui.Input) {
+    w.input_with(
+        mut h,
+        ev,
+        { st, mut v => draw_chrome_v3(st.frame, mut v) },
+        { mut st, move m, move cmds => v3_record(mut st, move m, move cmds) },
+    )
+}
+
+priv fn click_center(mut h: V3Harness, mut w: ui.Scene<ChromeAction>, target: ui.Id) {
     if w.rect_of(target) is .Some(r) {
         let cx = r.x + r.w * 0.5
         let cy = r.y + r.h * 0.5
-        w.input_with(
-            mut h,
-            .Down { x: cx, y: cy },
-            { st, mut v => draw_chrome_v3(st.frame, mut v) },
-            { mut st, move m, move cmds => v3_record(mut st, move m, move cmds) },
-        )
-        w.input_with(
-            mut h,
-            .Up { x: cx, y: cy },
-            { st, mut v => draw_chrome_v3(st.frame, mut v) },
-            { mut st, move m, move cmds => v3_record(mut st, move m, move cmds) },
-        )
+        send_ev(mut h, mut w, .Down { x: cx, y: cy })
+        send_ev(mut h, mut w, .Up { x: cx, y: cy })
     } else {
         assert false
     }
@@ -199,14 +194,45 @@ test "command palette overlay respects 560px max width, 8 row cap, and Esc chip"
     assert w.rect_of(rows.child("pal_row").index(7u64)) is .Some(_)
     assert w.rect_of(rows.child("pal_row").index(8u64)) is .None
 
-    w.input_with(
-        mut h,
-        .Key { key: .Escape, mods: ui.Mods {} },
-        { st, mut v => draw_chrome_v3(st.frame, mut v) },
-        { mut st, move m, move cmds => v3_record(mut st, move m, move cmds) },
-    )
+    send_ev(mut h, mut w, .Key { key: .Escape, mods: ui.Mods {} })
     assert h.actions.len() == 1u64
     assert h.actions[0] is .CloseOverlay
+}
+
+test "focused omnibox and palette_input dispatch v.on_key actions and row click index" {
+    let sh = ui.Window.headless(.Dark)
+    let f_omni = make_frame()
+    let h_omni = V3Harness { frame: f_omni }
+    let w_omni = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w_omni.step_with(h_omni.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+    let omni = ui.key("chrome").child("main").child("topbar").child("bar").child("omnibox_box").child("omnibox")
+    send_ev(mut h_omni, mut w_omni, .Focus { id: omni })
+    send_ev(mut h_omni, mut w_omni, .Key { key: .Enter, mods: ui.Mods {} })
+    send_ev(mut h_omni, mut w_omni, .Key { key: .Escape, mods: ui.Mods {} })
+    assert h_omni.actions.len() == 2u64
+    assert h_omni.actions[0] is .Nav(.SubmitAddress)
+    assert h_omni.actions[1] is .CloseOverlay
+
+    let f_pal = make_frame()
+    f_pal.overlay = .Palette
+    f_pal.palette.open = true
+    let h_pal = V3Harness { frame: f_pal }
+    let w_pal = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w_pal.step_with(h_pal.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+    let card = ui.key("chrome").child("main").child("overlay_host").child("palette_overlay")
+    let pal_input = card.child("palette_input_box").child("palette_input")
+    send_ev(mut h_pal, mut w_pal, .Focus { id: pal_input })
+    send_ev(mut h_pal, mut w_pal, .Key { key: .Down, mods: ui.Mods {} })
+    send_ev(mut h_pal, mut w_pal, .Key { key: .Up, mods: ui.Mods {} })
+    send_ev(mut h_pal, mut w_pal, .Key { key: .Enter, mods: ui.Mods {} })
+    send_ev(mut h_pal, mut w_pal, .Key { key: .Escape, mods: ui.Mods {} })
+    click_center(mut h_pal, mut w_pal, card.child("palette_rows").child("pal_row").index(2u64))
+    assert h_pal.actions.len() == 5u64
+    assert h_pal.actions[0] is .Palette(.SelectNext)
+    assert h_pal.actions[1] is .Palette(.SelectPrev)
+    assert h_pal.actions[2] is .Palette(.Confirm)
+    assert h_pal.actions[3] is .CloseOverlay
+    assert h_pal.actions[4] is .Palette(.ConfirmIndex { index: 2u64 })
 }
 
 // Overlays: Suggestions, History, Bookmarks, Importer

@@ -68,6 +68,7 @@ pub fn try_attach_webview2(mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
     sync_runtime_mode(mut state)
     artery.core.WebEngine.create_tab(state.tabs.active_tab_id)
     artery.core.WebEngine.select_tab(state.tabs.active_tab_id)
+    mark_tab_loaded(mut state, state.tabs.active_tab_id)
     note_active_tab_mem(mut state)
     sync_physical_bounds(mut state, true)
     sync_visibility(mut state, true)
@@ -78,10 +79,13 @@ pub fn try_attach_webview2(mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
     } else if state.nav.mode is .Web { state.nav.active_url.clone() } else { "" }
     if !target.is_empty() {
         artery.navigation.handle_msg(mut state.nav, .QuickOpen(target.clone()))
+        let _ = sync_active_tab_meta(mut state)
         sync_physical_bounds(mut state, false)
         sync_visibility(mut state, false)
     }
+    let before_multi = state.tabs.tabs.len()
     open_multi_tabs(mut state, target)
+    mark_new_tabs_loaded(mut state, before_multi)
 }
 
 priv fn run_palette_cmd(cmd: artery.command_palette.PaletteCommand, mut state: AppState, mut cmds: ui.Cmds<AppMsg>)
@@ -116,7 +120,8 @@ pub fn handle_chrome_action(mut state: AppState, move action: artery.chrome_ui.C
     match move action {
         .Nav(nav_msg) => {
             let is_edit = nav_msg is .EditAddress(_)
-            let closes_sug = (nav_msg is .SubmitAddress) || (nav_msg is .SubmitStartSearch(_)) || (nav_msg is .QuickOpen(_)) || (nav_msg is .GoHome)
+            let is_nav_commit = (nav_msg is .SubmitAddress) || (nav_msg is .SubmitStartSearch(_)) || (nav_msg is .QuickOpen(_)) || (nav_msg is .GoHome)
+            if is_nav_commit && nav_will_navigate(state, nav_msg) { ensure_active_tab_created(mut state) }
             artery.navigation.handle_msg(mut state.nav, move nav_msg)
             if is_edit {
                 let q = state.nav.address_input.trim()
@@ -127,22 +132,34 @@ pub fn handle_chrome_action(mut state: AppState, move action: artery.chrome_ui.C
                     state.suggestions = artery.omnibox.rank_suggestions(q, state.bookmarks.entries.view_of(), state.history.entries.view_of(), SUGGESTION_LIMIT)
                     state.overlay = .Suggestions
                 }
-            } else if closes_sug && (state.overlay is .Suggestions) {
-                state.suggestions = []
-                state.overlay = .None
+            } else if is_nav_commit {
+                if state.overlay is .Suggestions {
+                    state.suggestions = []
+                    state.overlay = .None
+                }
+                persist_active_nav_tab(mut state)
             }
         }
         .Tab(tab_msg) => {
             let layout_only = (tab_msg is .ToggleSidebar) || (tab_msg is .ToggleCompact) || (tab_msg is .SetToolbarRevealed { .. })
             let closed_id: Option<u64> = match tab_msg { .CloseTab { tab_id } => .Some(tab_id), _ => .None }
             let new_url = match tab_msg { .NewTab { url, .. } => url.clone(), _ => "" }
+            let prev_active = state.tabs.active_tab_id
+            let is_switch = (tab_msg is .SelectTab { .. }) || (tab_msg is .SelectWorkspace { .. }) || (tab_msg is .NextWorkspace)
             let wake_id = target_discarded_tab(state, tab_msg)
+            unmark_discarded_tabs(mut state)
             artery.tabs.handle_msg(mut state.tabs, move tab_msg)
             if !layout_only {
-                if closed_id is .Some(cid) { note_closed_tab_mem(mut state, cid) }
+                let switched = is_switch || (state.tabs.active_tab_id != prev_active)
+                if closed_id is .Some(cid) { note_closed_tab_mem(mut state, cid); unmark_tab_loaded(mut state, cid) }
+                unmark_discarded_tabs(mut state)
                 sync_nav_from_active_tab(mut state)
-                if wake_id is .Some(wid) { wake_tab_if_discarded(mut state, wid) }
-                else if !new_url.is_empty() { artery.navigation.handle_msg(mut state.nav, .QuickOpen(new_url)) }
+                if !new_url.is_empty() {
+                    artery.navigation.handle_msg(mut state.nav, .QuickOpen(new_url))
+                    if state.wv2_attached { mark_tab_loaded(mut state, state.tabs.active_tab_id) }
+                } else if switched {
+                    sync_tab_switch_engine(mut state, wake_id)
+                }
                 note_active_tab_mem(mut state)
                 persist_tabs(state)
             }
@@ -178,7 +195,10 @@ pub fn handle_chrome_action(mut state: AppState, move action: artery.chrome_ui.C
         .SetMemoryProfile(prof) => apply_memory_profile(mut state, prof)
         .ToggleTrackerBlock => toggle_tracker_blocking(mut state)
         .TrimMemory => run_trim_memory(mut state)
-        .DiscardInactiveTabs => discard_inactive_now(mut state)
+        .DiscardInactiveTabs => {
+            discard_inactive_now(mut state)
+            unmark_discarded_tabs(mut state)
+        }
         .ToggleSiteAllowlist => toggle_current_site_allowlist(mut state)
         .CheckUpdates => {
             state.overlay = .Settings
@@ -194,7 +214,15 @@ pub fn handle_chrome_action(mut state: AppState, move action: artery.chrome_ui.C
                 cmds.quit()
             }
         }
-        .OpenUrl(url) => { state.overlay = .None; state.suggestions = []; artery.navigation.handle_msg(mut state.nav, .QuickOpen(url)) }
+        .OpenUrl(url) => {
+            state.overlay = .None
+            state.suggestions = []
+            if !url.trim().is_empty() && url.trim() != "artery://newtab" {
+                ensure_active_tab_created(mut state)
+            }
+            artery.navigation.handle_msg(mut state.nav, .QuickOpen(url))
+            persist_active_nav_tab(mut state)
+        }
     }
     sync_physical_bounds(mut state, false)
     sync_visibility(mut state, false)

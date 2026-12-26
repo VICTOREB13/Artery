@@ -106,12 +106,42 @@ test "clamp_selection handles empty and out-of-range indices" {
     assert clamp_selection(99, 3) == 2
 }
 
+test "SelectIndex and ConfirmIndex select and execute exact clamped rows" {
+    let state = PaletteState.new()
+    assert handle_msg(mut state, .ConfirmIndex { index: 2 }) is .None
+
+    let _ = handle_msg(mut state, .Open)
+    let target2 = state.filtered[2].command
+    let _ = handle_msg(mut state, .SelectIndex { index: 2 })
+    assert state.selected == 2
+    let _ = handle_msg(mut state, .SelectIndex { index: 99 })
+    assert state.selected == state.filtered.len() - 1
+
+    let picked = handle_msg(mut state, .ConfirmIndex { index: 2 })
+    assert picked == .Some(target2)
+    assert !state.open
+    assert state.selected == 2
+
+    let _ = handle_msg(mut state, .Open)
+    let last_cmd = state.filtered[state.filtered.len() - 1].command
+    assert handle_msg(mut state, .ConfirmIndex { index: 50 }) == .Some(last_cmd)
+    assert !state.open
+
+    let _ = handle_msg(mut state, .Open)
+    let _ = handle_msg(mut state, .QueryChanged { query: "zzzz_no_match" })
+    assert state.filtered.is_empty()
+    let _ = handle_msg(mut state, .SelectIndex { index: 3 })
+    assert state.selected == 0
+    assert handle_msg(mut state, .ConfirmIndex { index: 0 }) is .None
+    assert state.open
+}
+
 test "property: palette invariants hold under arbitrary tape sequences" (seed: u64, mut t: std.Tape) {
     let _ = seed
     let state = PaletteState.new()
     let steps = t.uint_span(1, 20)
     for _ in 0..steps {
-        let op = t.pick(7)
+        let op = t.pick(9)
         let res = match op {
             0 => handle_msg(mut state, .Open)
             1 => handle_msg(mut state, .Close)
@@ -122,6 +152,8 @@ test "property: palette invariants hold under arbitrary tape sequences" (seed: u
             }
             4 => handle_msg(mut state, .SelectNext)
             5 => handle_msg(mut state, .SelectPrev)
+            6 => handle_msg(mut state, .SelectIndex { index: t.uint_span(0, 20) })
+            7 => handle_msg(mut state, .ConfirmIndex { index: t.uint_span(0, 20) })
             _ => handle_msg(mut state, .Confirm)
         }
         assert state.filtered.len() <= MAX_RESULTS

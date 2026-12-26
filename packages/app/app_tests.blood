@@ -1,63 +1,7 @@
 namespace artery.app
 
-// Boundary / Contract
-test "parse_cli_args handles url, smoke-test, theme, compact, and no-sidebar flags" {
-    let empty_args: Vec<str> = []
-    let empty = parse_cli_args(empty_args.view_of())
-    assert empty.initial_url == ""
-    assert !empty.smoke_mode
-    assert empty.theme_id == .EditorialDark
-    assert !empty.compact_mode
-    assert empty.sidebar_open
-    assert !empty.open_settings
-    assert !empty.open_changelog
-
-    let full_args: Vec<str> = [
-        "--url", "https://blood-lang.org",
-        "--theme", "light",
-        "--compact",
-        "--no-sidebar",
-        "--open-settings",
-    ]
-    let full = parse_cli_args(full_args.view_of())
-    assert full.initial_url == "https://blood-lang.org"
-    assert !full.smoke_mode
-    assert full.theme_id == .EditorialLight
-    assert full.compact_mode
-    assert !full.sidebar_open
-    assert full.open_settings
-    assert !full.open_changelog
-
-    let cl_args: Vec<str> = ["--open-changelog"]
-    assert parse_cli_args(cl_args.view_of()).open_changelog
-
-    let hemo_args: Vec<str> = ["--theme=hemo", "--smoke-test=https://github.com"]
-    let hemo = parse_cli_args(hemo_args.view_of())
-    assert hemo.theme_id == .HemoNight
-    assert hemo.initial_url == "https://github.com"
-    assert hemo.smoke_mode
-
-    let dark_args: Vec<str> = ["--theme", "unknown"]
-    assert parse_cli_args(dark_args.view_of()).theme_id == .EditorialDark
-}
-
-test "parse_cli_args handles perf flags and needs_web_engine enforces lazy init" {
-    let def_args: Vec<str> = []
-    let def = parse_cli_args(def_args.view_of())
-    assert def.memory_profile == .Eco
-    assert def.block_trackers
-    assert !def.fresh_start
-
-    let perf_args: Vec<str> = ["--balanced", "--no-tracker-block", "--fresh"]
-    let perf = parse_cli_args(perf_args.view_of())
-    assert perf.memory_profile == .Balanced
-    assert !perf.block_trackers
-    assert perf.fresh_start
-
-    let eco_args: Vec<str> = ["--balanced", "--eco"]
-    assert parse_cli_args(eco_args.view_of()).memory_profile == .Eco
-
-    let st = AppState {
+priv fn make_test_app_state() -> AppState {
+    AppState {
         nav: artery.navigation.NavState.new(1280.0, 820.0)
         tabs: artery.tabs.TabsState.new()
         palette: artery.command_palette.PaletteState.new()
@@ -67,6 +11,65 @@ test "parse_cli_args handles perf flags and needs_web_engine enforces lazy init"
         releases: artery.releases.ReleasesState.new()
         mem: artery.memory_guard.MemoryGuardState.new()
     }
+}
+
+priv struct FakeEng {
+    created: Vec<u64> = []
+    selected: Vec<u64> = []
+    navigated: Vec<str> = []
+}
+
+priv layer WebEngine.Test(eng: view Shared<Mutex<FakeEng>>): artery.core.WebEngine {
+    fn navigate(url: str) -> () fails { artery.core.NavError } { eng.with_mutex { e => e.navigated.push(url.clone()) } }
+    fn go_back() -> () { () }
+    fn go_forward() -> () { () }
+    fn reload() -> () { () }
+    fn set_bounds(_r: artery.core.ViewportRect) -> () { () }
+    fn set_visible(_v: bool) -> () { () }
+    fn poll_events() -> Vec<artery.core.EngineEvent> { [] }
+    fn create_tab(id: u64) -> () { eng.with_mutex { e => e.created.push(id) } }
+    fn select_tab(id: u64) -> () { eng.with_mutex { e => e.selected.push(id) } }
+    fn close_tab(_id: u64) -> () { () }
+    fn suspend_tab(_id: u64) -> () { () }
+    fn resume_tab(_id: u64) -> () { () }
+    fn discard_tab(_id: u64) -> () { () }
+    fn trim_memory() -> () { () }
+    fn set_tracker_blocking(_e: bool) -> () { () }
+    fn load_blocklist(_h: str) -> u32 { 0u32 }
+    fn set_allowlisted_host(_h: str, _a: bool) -> () { () }
+    fn blocked_requests_count() -> u64 { 0u64 }
+    fn runtime_mode() -> artery.core.RuntimeMode { .SystemEvergreen }
+}
+
+// Boundary / Contract
+test "parse_cli_args handles url, smoke-test, theme, compact, and no-sidebar flags" {
+    let empty_args: Vec<str> = []
+    let empty = parse_cli_args(empty_args.view_of())
+    assert empty.initial_url == "" && !empty.smoke_mode && empty.theme_id == .EditorialDark
+    assert !empty.compact_mode && empty.sidebar_open && !empty.open_settings && !empty.open_changelog
+    let full_args: Vec<str> = ["--url", "https://blood-lang.org", "--theme", "light", "--compact", "--no-sidebar", "--open-settings"]
+    let full = parse_cli_args(full_args.view_of())
+    assert full.initial_url == "https://blood-lang.org" && !full.smoke_mode && full.theme_id == .EditorialLight
+    assert full.compact_mode && !full.sidebar_open && full.open_settings && !full.open_changelog
+    let cl_args: Vec<str> = ["--open-changelog"]
+    assert parse_cli_args(cl_args.view_of()).open_changelog
+    let hemo_args: Vec<str> = ["--theme=hemo", "--smoke-test=https://github.com"]
+    let hemo = parse_cli_args(hemo_args.view_of())
+    assert hemo.theme_id == .HemoNight && hemo.initial_url == "https://github.com" && hemo.smoke_mode
+    let dark_args: Vec<str> = ["--theme", "unknown"]
+    assert parse_cli_args(dark_args.view_of()).theme_id == .EditorialDark
+}
+
+test "parse_cli_args handles perf flags and needs_web_engine enforces lazy init" {
+    let def_args: Vec<str> = []
+    let def = parse_cli_args(def_args.view_of())
+    assert def.memory_profile == .Eco && def.block_trackers && !def.fresh_start
+    let perf_args: Vec<str> = ["--balanced", "--no-tracker-block", "--fresh"]
+    let perf = parse_cli_args(perf_args.view_of())
+    assert perf.memory_profile == .Balanced && !perf.block_trackers && perf.fresh_start
+    let eco_args: Vec<str> = ["--balanced", "--eco"]
+    assert parse_cli_args(eco_args.view_of()).memory_profile == .Eco
+    let st = make_test_app_state()
     assert !needs_web_engine(st)
     st.initial_url = "https://blood-lang.org"
     assert needs_web_engine(st)
@@ -100,29 +103,15 @@ test "resolve paths use LOCALAPPDATA when present and fall back cleanly" {
 test "decode_arig decodes valid ARIG gzip RGBA8 and rejects bad magic or short input" {
     let raw_rgba: Vec<u8> = [239u8, 68u8, 68u8, 255u8]
     let gz = std.compress.gzip.compress(raw_rgba.view_of())
-    let buf: Vec<u8> = [
-        'A', 'R', 'I', 'G',
-        1u8, 0u8, 0u8, 0u8,
-        1u8, 0u8, 0u8, 0u8,
-    ]
-    for b in gz {
-        buf.push(b)
-    }
+    let buf: Vec<u8> = ['A', 'R', 'I', 'G', 1u8, 0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8]
+    for b in gz { buf.push(b) }
     let ok = decode_arig(buf.view_of())
     assert ok is .Some(_)
     if ok is .Some(img) {
-        assert img.w == 1u64
-        assert img.h == 1u64
-        assert img.rgba.len() == 4u64
-        assert img.rgba[0] == 239u8
-        assert img.rgba[3] == 255u8
+        assert img.w == 1u64 && img.h == 1u64 && img.rgba.len() == 4u64
+        assert img.rgba[0] == 239u8 && img.rgba[3] == 255u8
     }
-
-    let bad_magic: Vec<u8> = [
-        'X', 'R', 'I', 'G',
-        1u8, 0u8, 0u8, 0u8,
-        1u8, 0u8, 0u8, 0u8,
-    ]
+    let bad_magic: Vec<u8> = ['X', 'R', 'I', 'G', 1u8, 0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8]
     assert decode_arig(bad_magic.view_of()) is .None
     let short_buf: Vec<u8> = ['A', 'R', 'I', 'G']
     assert decode_arig(short_buf.view_of()) is .None
@@ -178,16 +167,7 @@ test "parse_cli_args parses multi-tab and max-live-tabs flags" {
 }
 
 test "build_perf_snapshot projects discarded, blocklist_size, current_host, and site_allowlisted" {
-    let st = AppState {
-        nav: artery.navigation.NavState.new(1280.0, 820.0)
-        tabs: artery.tabs.TabsState.new()
-        palette: artery.command_palette.PaletteState.new()
-        history: artery.history.HistoryState.new()
-        bookmarks: artery.bookmarks.BookmarksState.new()
-        importer: artery.importer.ImporterState.new()
-        releases: artery.releases.ReleasesState.new()
-        mem: artery.memory_guard.MemoryGuardState.new()
-    }
+    let st = make_test_app_state()
     st.nav.active_url = "https://Example.COM/docs/page"
     st.mem.discarded_count = 3u64
     st.mem.blocklist_size = 3571u32
@@ -263,5 +243,42 @@ test "tint_svg_hex substitutes currentColor and render_svg_icon produces visible
             assert img.h == 32u64
             assert has_visible_pixel(img.rgba.view_of())
         }
+    }
+}
+
+test "loaded_tab_ids helpers and tab switch navigation sync prevent stale pages" {
+    let eng = Shared.new_mutex(FakeEng {})
+    defer Shared.release_mutex(move eng)
+    let st = make_test_app_state()
+    st.wv2_attached = true
+    assert !is_tab_loaded(st, 1u64)
+    mark_tab_loaded(mut st, 1u64)
+    mark_tab_loaded(mut st, 1u64)
+    assert is_tab_loaded(st, 1u64) && st.loaded_tab_ids.len() == 1u64
+    unmark_tab_loaded(mut st, 99u64)
+    assert is_tab_loaded(st, 1u64)
+    provide { WebEngine.Test(eng), BrowserChrome.Ui } {
+        st.nav.active_url = "https://github.com"
+        assert sync_active_tab_meta(mut st)
+        assert st.tabs.tabs[0].url == "https://github.com" && st.tabs.tabs[0].title == "https://github.com"
+        st.tabs.tabs[1].url = "https://google.com"
+        st.tabs.active_tab_id = 2u64
+        sync_nav_from_active_tab(mut st)
+        sync_tab_switch_engine(mut st, .None)
+        assert is_tab_loaded(st, 2u64) && st.nav.active_url == "https://google.com"
+        sync_tab_switch_engine(mut st, .None)
+        st.tabs.tabs[1].discarded = true
+        unmark_discarded_tabs(mut st)
+        assert !is_tab_loaded(st, 2u64)
+        sync_tab_switch_engine(mut st, .Some(2u64))
+        assert is_tab_loaded(st, 2u64) && !st.tabs.tabs[1].discarded
+        st.tabs.tabs[1].url = ""
+        sync_nav_from_active_tab(mut st)
+        assert st.nav.mode == .StartPage
+    }
+    eng.with_mutex { e =>
+        assert e.created == [2u64, 2u64]
+        assert e.selected == [2u64, 2u64]
+        assert e.navigated == ["https://google.com", "https://google.com"]
     }
 }

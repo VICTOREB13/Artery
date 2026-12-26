@@ -89,11 +89,11 @@ pub fn draw_palette_overlay(
                 ui.FieldSpec { w: .Fill, h: .Fixed { pt: 36.0 }, style: field_style },
                 { move next => .Palette(.QueryChanged { query: move next }) },
             )
-            zen_kbd_chip("kbd_esc", "Esc", theme, mut v)
             v.on_key(.Down, ui.Mods {}, .Palette(.SelectNext))
             v.on_key(.Up, ui.Mods {}, .Palette(.SelectPrev))
             v.on_key(.Enter, ui.Mods {}, .Palette(.Confirm))
             v.on_key(.Escape, ui.Mods {}, .CloseOverlay)
+            zen_kbd_chip("kbd_esc", "Esc", theme, mut v)
         }
         v.col("palette_rows", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
             if count == 0u64 {
@@ -122,7 +122,7 @@ pub fn draw_palette_overlay(
                     pad: ui.Insets.xy(10.0, 0.0)
                     style: row_style
                 }) { mut v =>
-                    v.on_click(.Palette(.Confirm))
+                    v.on_click(.Palette(.ConfirmIndex { index: i }))
                     v.text("title", entry.title.clone(), title_style)
                     let hint = if entry.shortcut.is_empty() { entry.category.clone() } else { entry.shortcut.clone() }
                     v.text("shortcut", hint, meta_style)

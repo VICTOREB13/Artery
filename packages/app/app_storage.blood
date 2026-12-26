@@ -27,6 +27,100 @@ pub fn sync_nav_from_active_tab(mut state: AppState) {
     }
 }
 
+/// Removes any discarded tabs from `state.loaded_tab_ids`.
+pub fn unmark_discarded_tabs(mut state: AppState) {
+    let ids: Vec<u64> = []
+    for tab in state.tabs.tabs {
+        if tab.discarded { ids.push(tab.id) }
+    }
+    for id in ids {
+        unmark_tab_loaded(mut state, id)
+    }
+}
+
+/// Marks tabs appended starting at `start_idx` as loaded in WebEngine.
+pub fn mark_new_tabs_loaded(mut state: AppState, start_idx: u64) {
+    let ids: Vec<u64> = []
+    for i in start_idx..state.tabs.tabs.len() {
+        ids.push(state.tabs.tabs[i].id)
+    }
+    for id in ids {
+        mark_tab_loaded(mut state, id)
+    }
+}
+
+/// Returns true when `nav_msg` attempts to load a non-StartPage URL.
+pub fn nav_will_navigate(state: AppState, nav_msg: artery.navigation.NavMsg) -> bool {
+    let raw = match nav_msg {
+        .SubmitAddress => state.nav.address_input.trim()
+        .SubmitStartSearch(s) => s.trim()
+        .QuickOpen(s) => s.trim()
+        _ => ""
+    }
+    !raw.is_empty() && raw != "artery://newtab"
+}
+
+/// Ensures `state.tabs.active_tab_id` exists in WebEngine before navigating.
+pub fn ensure_active_tab_created(mut state: AppState) needs { artery.core.WebEngine } {
+    let active_id = state.tabs.active_tab_id
+    if state.wv2_attached && !is_tab_loaded(state, active_id) {
+        artery.core.WebEngine.create_tab(active_id)
+        artery.core.WebEngine.select_tab(active_id)
+        mark_tab_loaded(mut state, active_id)
+    }
+}
+
+/// Updates the active tab metadata from `state.nav`; returns true when persisted state changed.
+pub fn sync_active_tab_meta(mut state: AppState) -> bool needs { artery.core.WebEngine } {
+    let .Some(tab) = artery.tabs.active_tab(state.tabs) else { return false }
+    let next_url = state.nav.active_url.clone()
+    let changed = tab.url != next_url
+    if !changed && !state.nav.error_banner.is_empty() { return false }
+    let next_title = if next_url.is_empty() {
+        artery.tabs.START_PAGE_TITLE
+    } else if changed || tab.title.is_empty() {
+        next_url.clone()
+    } else {
+        tab.title.clone()
+    }
+    artery.tabs.handle_msg(mut state.tabs, .UpdateTabMeta {
+        tab_id: tab.id,
+        url: next_url.clone(),
+        title: next_title,
+    })
+    if state.wv2_attached && !next_url.is_empty() {
+        mark_tab_loaded(mut state, tab.id)
+    }
+    true
+}
+
+/// Immediately updates the active tab URL/title from `state.nav` and persists tabs.
+pub fn persist_active_nav_tab(mut state: AppState)
+    needs { artery.core.WebEngine, artery.core.WorkspaceStore, std.sys.Stdio }
+{
+    if sync_active_tab_meta(mut state) {
+        persist_tabs(state)
+    }
+}
+
+/// Ensures the active tab has a live WebEngine view when switching to a URL tab.
+pub fn sync_tab_switch_engine(mut state: AppState, wake_id: Option<u64>)
+    needs { artery.core.WebEngine, artery.core.BrowserChrome }
+{
+    let .Some(tab) = artery.tabs.active_tab(state.tabs) else { return }
+    if tab.url.is_empty() { return }
+    let should_wake = (wake_id is .Some(_)) || tab.discarded
+    if state.wv2_attached && (should_wake || !is_tab_loaded(state, tab.id)) {
+        if tab.discarded {
+            artery.tabs.handle_msg(mut state.tabs, .SetTabDiscarded { tab_id: tab.id, discarded: false })
+        }
+        artery.core.WebEngine.create_tab(tab.id)
+        artery.core.WebEngine.select_tab(tab.id)
+        artery.navigation.handle_msg(mut state.nav, .QuickOpen(tab.url.clone()))
+        mark_tab_loaded(mut state, tab.id)
+    }
+}
+
 /// Detects local Chrome/Edge profiles and optionally previews the first profile.
 pub fn refresh_importer(mut state: AppState, with_preview: bool) needs { artery.core.LocalImporterPort } {
     match try artery.core.LocalImporterPort.detect_profiles() {

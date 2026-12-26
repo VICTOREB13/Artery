@@ -4,6 +4,7 @@ priv struct FakeEngineState {
     created: Vec<u64> = []
     selected: Vec<u64> = []
     closed: Vec<u64> = []
+    ops: Vec<str> = []
 }
 
 priv layer WebEngine.Memory(eng: view Shared<Mutex<FakeEngineState>>): artery.core.WebEngine {
@@ -14,9 +15,9 @@ priv layer WebEngine.Memory(eng: view Shared<Mutex<FakeEngineState>>): artery.co
     fn set_bounds(_rect: artery.core.ViewportRect) -> () { () }
     fn set_visible(_visible: bool) -> () { () }
     fn poll_events() -> Vec<artery.core.EngineEvent> { [] }
-    fn create_tab(tab_id: u64) -> () { eng.with_mutex { e => e.created.push(tab_id) } }
-    fn select_tab(tab_id: u64) -> () { eng.with_mutex { e => e.selected.push(tab_id) } }
-    fn close_tab(tab_id: u64) -> () { eng.with_mutex { e => e.closed.push(tab_id) } }
+    fn create_tab(tab_id: u64) -> () { eng.with_mutex { e => e.created.push(tab_id); e.ops.push("create:$tab_id") } }
+    fn select_tab(tab_id: u64) -> () { eng.with_mutex { e => e.selected.push(tab_id); e.ops.push("select:$tab_id") } }
+    fn close_tab(tab_id: u64) -> () { eng.with_mutex { e => e.closed.push(tab_id); e.ops.push("close:$tab_id") } }
     fn suspend_tab(_tab_id: u64) -> () { () }
     fn resume_tab(_tab_id: u64) -> () { () }
     fn discard_tab(_tab_id: u64) -> () { () }
@@ -184,5 +185,34 @@ test "SetTabDiscarded marks tab discarded and selection auto-wakes it" {
         assert state.tabs[0].discarded
         handle_msg(mut state, .NextWorkspace)
         assert !state.tabs[0].discarded
+    }
+}
+
+test "CloseTab selects adjacent neighbor first, clears discarded, then closes tab" {
+    let eng = Shared.new_mutex(FakeEngineState {})
+    defer Shared.release_mutex(move eng)
+    let state = TabsState.new()
+    provide { WebEngine.Memory(eng) } {
+        handle_msg(mut state, .NewTab { url: "https://two.example", title: "Two" })
+        handle_msg(mut state, .NewTab { url: "https://three.example", title: "Three" })
+        handle_msg(mut state, .SetTabDiscarded { tab_id: 3, discarded: true })
+        eng.with_mutex { e => e.ops.clear() }
+        handle_msg(mut state, .CloseTab { tab_id: 4 })
+        assert state.active_tab_id == 3
+        assert state.workspaces[0].active_tab_id == 3
+        let .Some(cur) = active_tab(state) else { assert false; return }
+        assert cur.id == 3 && !cur.discarded
+
+        eng.with_mutex { e =>
+            assert e.ops == ["select:3", "close:4"]
+            e.ops.clear()
+        }
+        handle_msg(mut state, .SelectTab { tab_id: 1 })
+        eng.with_mutex { e => e.ops.clear() }
+        handle_msg(mut state, .CloseTab { tab_id: 1 })
+        assert state.active_tab_id == 3
+        eng.with_mutex { e =>
+            assert e.ops == ["select:3", "close:1"]
+        }
     }
 }

@@ -54,6 +54,23 @@ pub fn first_tab_in_workspace(state: TabsState, workspace_id: u64) -> Option<u64
     .None
 }
 
+priv fn neighbor_tab_in_workspace(state: TabsState, workspace_id: u64, tab_id: u64) -> Option<u64> {
+    let prev: Option<u64> = .None
+    let saw_target = false
+    for tab in state.tabs {
+        if tab.workspace_id != workspace_id { continue }
+        if tab.id == tab_id {
+            if prev is .Some(p) { return .Some(p) }
+            saw_target = true
+        } else if saw_target {
+            return .Some(tab.id)
+        } else {
+            prev = .Some(tab.id)
+        }
+    }
+    prev
+}
+
 priv fn set_workspace_active_tab(mut state: TabsState, workspace_id: u64, tab_id: u64) {
     for ws in mut state.workspaces {
         if ws.id == workspace_id {
@@ -111,24 +128,27 @@ priv fn handle_close_tab(mut state: TabsState, tab_id: u64) needs { artery.core.
         }
         return
     }
+    let fallback_opt = neighbor_tab_in_workspace(state, ws_id, tab_id)
     let remaining: Vec<TabItem> = []
     for tab in move std.mem.take(mut state.tabs) {
         if tab.id != tab_id { remaining.push(tab) }
     }
     state.tabs = remaining
+    if fallback_opt is .Some(fallback_id) {
+        let need_ws_update = false
+        for ws in state.workspaces {
+            if ws.id == ws_id && ws.active_tab_id == tab_id { need_ws_update = true }
+        }
+        if need_ws_update {
+            set_workspace_active_tab(mut state, ws_id, fallback_id)
+        }
+        if state.active_workspace_id == ws_id && state.active_tab_id == tab_id {
+            state.active_tab_id = fallback_id
+            set_tab_discarded(mut state, fallback_id, false)
+            artery.core.WebEngine.select_tab(fallback_id)
+        }
+    }
     artery.core.WebEngine.close_tab(tab_id)
-    let .Some(fallback_id) = first_tab_in_workspace(state, ws_id) else { return }
-    let need_ws_update = false
-    for ws in state.workspaces {
-        if ws.id == ws_id && ws.active_tab_id == tab_id { need_ws_update = true }
-    }
-    if need_ws_update {
-        set_workspace_active_tab(mut state, ws_id, fallback_id)
-    }
-    if state.active_workspace_id == ws_id && state.active_tab_id == tab_id {
-        state.active_tab_id = fallback_id
-        artery.core.WebEngine.select_tab(fallback_id)
-    }
 }
 
 priv fn handle_create_workspace(mut state: TabsState, move name: str) needs { artery.core.WebEngine } {

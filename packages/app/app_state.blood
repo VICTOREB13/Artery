@@ -74,6 +74,28 @@ pub struct AppState {
     pub last_visible: bool = false
     pub last_rect: artery.core.ViewportRect = artery.core.ViewportRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
     pub has_last_rect: bool = false
+    pub loaded_tab_ids: Vec<u64> = []
+}
+
+/// Returns true when `tab_id` has a live WebEngine tab loaded in this session.
+pub fn is_tab_loaded(state: AppState, tab_id: u64) -> bool {
+    state.loaded_tab_ids.contains(tab_id)
+}
+
+/// Records `tab_id` as having a live WebEngine tab loaded in this session.
+pub fn mark_tab_loaded(mut state: AppState, tab_id: u64) {
+    if !state.loaded_tab_ids.contains(tab_id) {
+        state.loaded_tab_ids.push(tab_id)
+    }
+}
+
+/// Removes `tab_id` from the live WebEngine tab registry.
+pub fn unmark_tab_loaded(mut state: AppState, tab_id: u64) {
+    let remaining: Vec<u64> = []
+    for id in move std.mem.take(mut state.loaded_tab_ids) {
+        if id != tab_id { remaining.push(id) }
+    }
+    state.loaded_tab_ids = remaining
 }
 
 /// Writes one diagnostic line to stdout without crashing on pipe errors.

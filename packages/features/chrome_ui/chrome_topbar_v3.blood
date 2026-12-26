@@ -93,6 +93,11 @@ priv fn draw_omnibox_v3(
             },
             { move next => .Nav(.EditAddress(move next)) },
         )
+        v.on_key(.Enter, ui.Mods {}, .Nav(.SubmitAddress))
+        v.on_key(.Escape, ui.Mods {}, .CloseOverlay)
+        v.on_key(.Left, ui.Mods { opt: true }, .Nav(.Back))
+        v.on_key(.Right, ui.Mods { opt: true }, .Nav(.Forward))
+        v.on_key(.Home, ui.Mods { opt: true }, .Nav(.GoHome))
         v.row("palette_btn", ui.Box {
             w: .Hug
             h: .Hug
@@ -103,10 +108,6 @@ priv fn draw_omnibox_v3(
             v.on_click(.OpenOverlay(.Palette))
             zen_kbd_chip("kbd_k", "Ctrl+K", theme, mut v)
         }
-        v.on_key(.Enter, ui.Mods {}, .Nav(.SubmitAddress))
-        v.on_key(.Left, ui.Mods { opt: true }, .Nav(.Back))
-        v.on_key(.Right, ui.Mods { opt: true }, .Nav(.Forward))
-        v.on_key(.Home, ui.Mods { opt: true }, .Nav(.GoHome))
     }
 }
 

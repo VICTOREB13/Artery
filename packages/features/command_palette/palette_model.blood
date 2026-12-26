@@ -37,7 +37,9 @@ pub enum PaletteMsg {
     QueryChanged { query: str }
     SelectNext
     SelectPrev
+    SelectIndex { index: u64 }
     Confirm
+    ConfirmIndex { index: u64 }
 }
 
 pub struct PaletteState {

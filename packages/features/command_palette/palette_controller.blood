@@ -48,11 +48,25 @@ pub fn handle_msg(mut state: PaletteState, move msg: PaletteMsg) -> Option<Palet
             }
             .None
         }
+        .SelectIndex { index } => {
+            state.selected = clamp_selection(index, state.filtered.len())
+            .None
+        }
         .Confirm => {
             if !state.open || state.filtered.is_empty() {
                 return .None
             }
             let idx = clamp_selection(state.selected, state.filtered.len())
+            let cmd = state.filtered[idx].command
+            state.open = false
+            .Some(cmd)
+        }
+        .ConfirmIndex { index } => {
+            if !state.open || state.filtered.is_empty() {
+                return .None
+            }
+            let idx = clamp_selection(index, state.filtered.len())
+            state.selected = idx
             let cmd = state.filtered[idx].command
             state.open = false
             .Some(cmd)
