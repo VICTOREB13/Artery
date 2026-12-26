@@ -37,6 +37,97 @@ pub fn ChromeIcons.none() -> ChromeIcons {
     ChromeIcons {}
 }
 
+/// Uploaded GPU icon textures rasterized from `assets/icons/*.svg` via `pkg/svg`.
+@derive(Copy)
+pub struct ChromeFavicons {
+    pub google: ui.ImageId = ui.ImageId.none()
+    pub github: ui.ImageId = ui.ImageId.none()
+    pub blood_lang: ui.ImageId = ui.ImageId.none()
+    pub globe: ui.ImageId = ui.ImageId.none()
+}
+
+/// Returns a `ChromeFavicons` instance with all texture slots set to `none()`.
+pub fn ChromeFavicons.none() -> ChromeFavicons {
+    ChromeFavicons {}
+}
+
+priv fn ascii_lower_byte(b: u8) -> u8 {
+    if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+}
+
+priv fn contains_ci(haystack: str, needle: str) -> bool {
+    let hlen = haystack.len()
+    let nlen = needle.len()
+    if nlen == 0u64 { return true }
+    if nlen > hlen { return false }
+    let limit = hlen - nlen + 1u64
+    for start in 0u64..limit {
+        let matched = for i in 0u64..nlen {
+            if ascii_lower_byte(haystack.byte(start + i)) != ascii_lower_byte(needle.byte(i)) {
+                break false
+            }
+        } else {
+            true
+        }
+        if matched { return true }
+    }
+    false
+}
+
+/// Maps a URL to its matching uploaded SVG favicon slot, defaulting to `globe`.
+pub fn favicon_for_url(url: str, favicons: ChromeFavicons) -> ui.ImageId {
+    if contains_ci(url, "google.") {
+        favicons.google
+    } else if contains_ci(url, "github.") {
+        favicons.github
+    } else if contains_ci(url, "blood-lang.org") {
+        favicons.blood_lang
+    } else {
+        favicons.globe
+    }
+}
+
+/// Draws an uploaded favicon when `fav_id` is set, otherwise a sharp 2px monogram badge.
+pub fn draw_favicon_or_monogram(
+    key: str,
+    fav_id: ui.ImageId,
+    fallback_char: str,
+    size_pt: f32,
+    badge_bg: ui.Color,
+    badge_fg: ui.Color,
+    mut v: ui.View<ChromeAction>,
+) {
+    if !fav_id.is_none() {
+        v.image_styled(key, ui.Size { w: size_pt, h: size_pt }, fav_id, v.style(ui.Style {
+            radius: 2.0
+            corners: .Rounded
+            opacity: 1.0
+        }))
+    } else {
+        let box_style = v.style(ui.Style {
+            bg: .Some(badge_bg)
+            radius: 2.0
+            corners: .Rounded
+        })
+        let text_size = if size_pt <= 14.0 { 9.0 } else if size_pt <= 18.0 { 10.5 } else { 12.0 }
+        let txt_style = v.style(ui.Style {
+            color: .Some(badge_fg)
+            font: font_bold(text_size)
+            text_align: .Some(.Center)
+            text_trim: .Cap
+        })
+        v.row(key, ui.Box {
+            w: .Fixed { pt: size_pt }
+            h: .Fixed { pt: size_pt }
+            align: .Center
+            justify: .Center
+            style: box_style
+        }) { mut v =>
+            v.text("m", fallback_char, txt_style)
+        }
+    }
+}
+
 /// Draws an uploaded rasterized SVG icon when `icon_id` is present, otherwise
 /// draws the compact fallback glyph tinted with `tint`.
 pub fn draw_icon_or_glyph(

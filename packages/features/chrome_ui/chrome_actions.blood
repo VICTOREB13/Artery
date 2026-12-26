@@ -68,6 +68,10 @@ pub struct ChromeFrame {
     pub brand_logo_light_id: ui.ImageId = ui.ImageId.none()
     pub brand_mark_id: ui.ImageId = ui.ImageId.none()
     pub icons: ChromeIcons = ChromeIcons.none()
+    pub favicons: ChromeFavicons = ChromeFavicons.none()
+    pub artery_mark_id: ui.ImageId = ui.ImageId.none()
+    pub reload_nonce: u64 = 0u64
+    pub home_nonce: u64 = 0u64
 }
 
 /// Returns true when `url` is non-empty and already saved in `bookmarks`.

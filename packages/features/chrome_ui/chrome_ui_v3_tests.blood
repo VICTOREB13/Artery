@@ -52,22 +52,31 @@ priv fn click_center(mut h: V3Harness, mut w: ui.Scene<ChromeAction>, target: ui
 // Boundary / Contract: 3 Arc/Zen themes, atmospheric tokens & geometry constants
 test "three Artery themes match design_system tokens and cycle cleanly" {
     let dark = ArteryTheme.for_id(.EditorialDark)
-    assert color_eq(dark.surface_sunken, ui.Color.from_rgb(0x080b0fu32, 1.0))
-    assert color_eq(dark.accent_pulse, ui.Color.from_rgb(0xff4057u32, 1.0))
+    assert color_eq(dark.surface_shell, ui.Color.from_rgb(0x050505u32, 1.0))
+    assert color_eq(dark.surface_sunken, ui.Color.from_rgb(0x090909u32, 1.0))
+    assert color_eq(dark.border_strong, ui.Color.from_rgb(0x38383du32, 1.0))
+    assert color_eq(dark.accent_pulse, ui.Color.from_rgb(0xff2542u32, 1.0))
+    assert color_eq(dark.accent_ink, ui.Color.from_rgb(0x090909u32, 1.0))
     assert dark.shadow_alpha > 0.3
 
     let light = ArteryTheme.for_id(.EditorialLight)
-    assert color_eq(light.surface_sunken, ui.Color.from_rgb(0xffffffu32, 1.0))
-    assert color_eq(light.surface_base, ui.Color.from_rgb(0xf4f7fbu32, 1.0))
-    assert color_eq(light.accent_pulse, ui.Color.from_rgb(0xc52b30u32, 1.0))
-    assert color_eq(light.ink_text, ui.Color.from_rgb(0x1e2227u32, 1.0))
+    assert color_eq(light.surface_shell, ui.Color.from_rgb(0xebe8e1u32, 1.0))
+    assert color_eq(light.surface_sunken, ui.Color.from_rgb(0xf5f2ebu32, 1.0))
+    assert color_eq(light.surface_base, ui.Color.from_rgb(0xfaf8f3u32, 1.0))
+    assert color_eq(light.border_strong, ui.Color.from_rgb(0xa9a295u32, 1.0))
+    assert color_eq(light.accent_pulse, ui.Color.from_rgb(0xd91c34u32, 1.0))
+    assert color_eq(light.accent_ink, ui.Color.from_rgb(0xffffffu32, 1.0))
+    assert color_eq(light.ink_text, ui.Color.from_rgb(0x111111u32, 1.0))
     assert light.shadow_alpha < dark.shadow_alpha
 
     let hemo = ArteryTheme.for_id(.HemoNight)
-    assert color_eq(hemo.surface_sunken, ui.Color.from_rgb(0x0c0917u32, 1.0))
-    assert color_eq(hemo.surface_base, ui.Color.from_rgb(0x161127u32, 1.0))
-    assert color_eq(hemo.border_hairline, ui.Color.from_rgb(0x544061u32, 1.0))
-    assert color_eq(hemo.accent_pulse, ui.Color.from_rgb(0xff8fb1u32, 1.0))
+    assert color_eq(hemo.surface_shell, ui.Color.from_rgb(0x07050fu32, 1.0))
+    assert color_eq(hemo.surface_sunken, ui.Color.from_rgb(0x0d0919u32, 1.0))
+    assert color_eq(hemo.surface_base, ui.Color.from_rgb(0x120d22u32, 1.0))
+    assert color_eq(hemo.border_hairline, ui.Color.from_rgb(0x3a2b5eu32, 1.0))
+    assert color_eq(hemo.border_strong, ui.Color.from_rgb(0x554087u32, 1.0))
+    assert color_eq(hemo.accent_pulse, ui.Color.from_rgb(0xff5484u32, 1.0))
+    assert color_eq(hemo.accent_ink, ui.Color.from_rgb(0x0d0919u32, 1.0))
     assert hemo.shadow_alpha > dark.shadow_alpha
 
     assert next_theme(.EditorialDark) == .EditorialLight
@@ -78,7 +87,7 @@ test "three Artery themes match design_system tokens and cycle cleanly" {
     assert theme_label(.HemoNight) == "Hemo Night"
 
     assert SIDEBAR_W == 240.0
-    assert VIEWPORT_INSET == 6.0
+    assert VIEWPORT_INSET == 0.0
     assert COMPACT_STRIP_H == 6.0
     assert PALETTE_MAX_W == 560.0
     assert PALETTE_MAX_ROWS == 8u64
@@ -86,11 +95,16 @@ test "three Artery themes match design_system tokens and cycle cleanly" {
     assert START_SEARCH_H == 50.0
     assert START_SEARCH_MAX_W == 600.0
     assert TAB_ROW_H == 34.0
-    assert TAB_INDICATOR_W == 3.0
+    assert TAB_INDICATOR_W == 2.0
     assert TAB_INDICATOR_H == 14.0
     assert SPRING_PANEL.duration == 0.22
-    assert SPRING_CONTROL.duration == 0.15
-    assert SPRING_CONTROL.bounce == 0.0
+    assert SPRING_PANEL.bounce == 0.10
+    assert SPRING_CONTROL.duration == 0.16
+    assert SPRING_CONTROL.bounce == 0.18
+    assert SPRING_BOUNCE_S.duration == 0.30
+    assert SPRING_BOUNCE_S.bounce == 0.44
+    assert SPRING_SPIN_S.duration == 0.46
+    assert SPRING_SPIN_S.bounce == 0.16
 }
 
 // Business Happy Path: Zen sidebar 240px, 2-col pinned tiles, single-row 6-icon dock

@@ -71,3 +71,53 @@ test "ChromeIcons defaults all slots to none and supports fallback glyph renderi
     assert icons.moon.is_none()
     assert icons.panel_top.is_none()
 }
+
+test "Blood Press tokens, spring tokens, ChromeFavicons, and badge/monogram primitives" {
+    let empty_fav = ChromeFavicons.none()
+    assert empty_fav.google.is_none()
+    assert empty_fav.github.is_none()
+    assert empty_fav.blood_lang.is_none()
+    assert empty_fav.globe.is_none()
+
+    let s_google = ui.ExternalSlot.new(21u32) ?? return
+    let s_github = ui.ExternalSlot.new(22u32) ?? return
+    let s_blood = ui.ExternalSlot.new(23u32) ?? return
+    let s_globe = ui.ExternalSlot.new(24u32) ?? return
+    let favs = ChromeFavicons {
+        google: ui.ImageId.external(s_google)
+        github: ui.ImageId.external(s_github)
+        blood_lang: ui.ImageId.external(s_blood)
+        globe: ui.ImageId.external(s_globe)
+    }
+    assert favicon_for_url("https://www.GOOGLE.com/search?q=blood", favs) == favs.google
+    assert favicon_for_url("https://github.com/anomalyco/blood", favs) == favs.github
+    assert favicon_for_url("https://blood-lang.org/docs", favs) == favs.blood_lang
+    assert favicon_for_url("https://example.org", favs) == favs.globe
+
+    assert TOKEN_BOUNCE.enter == SPRING_BOUNCE_S
+    assert TOKEN_BOUNCE.exit == SPRING_CONTROL
+    assert TOKEN_SPIN.enter == SPRING_SPIN_S
+    assert TOKEN_SPIN.exit == SPRING_SPIN_S
+    assert TOKEN_PANEL.enter == SPRING_PANEL
+    assert TOKEN_PANEL.exit == SPRING_CONTROL
+
+    let f = make_frame()
+    assert f.favicons.globe.is_none()
+    assert f.artery_mark_id.is_none()
+    assert f.reload_nonce == 0u64
+    assert f.home_nonce == 0u64
+
+    let theme = ArteryTheme.editorial()
+    let sh = ui.Window.headless(.Dark)
+    let w = ui.Scene.open<ChromeAction>(64u64, 320.0, 120.0)
+    let _ = w.step_with(theme, mut sh, ui.OutlineText {}, { t, mut v =>
+        v.row("wrap", ui.Box { w: .Hug, h: .Hug, gap: 6.0, align: .Center }) { mut v =>
+            bp_stamp_badge("stamp", "live", true, t, mut v)
+            draw_favicon_or_monogram("mono", ui.ImageId.none(), "G", 16.0, t.surface_raised, t.ink_text, mut v)
+            draw_favicon_or_monogram("img", favs.github, "G", 16.0, t.surface_raised, t.ink_text, mut v)
+        }
+    })
+    assert w.rect_of(ui.key("wrap").child("stamp")) is .Some(_)
+    assert w.rect_of(ui.key("wrap").child("mono")) is .Some(_)
+    assert w.rect_of(ui.key("wrap").child("img")) is .Some(_)
+}
