@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Artery Design Lab — 3 Direcciones Blood-Style (#62)</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ff2542' d='M12 2C9 6.6 4.7 11.4 4.7 15.6a7.3 7.3 0 0 0 14.6 0C19.3 11.4 15 6.6 12 2Z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="shared.css">
+  <style>
+    html, body {
+      overflow-y: auto;
+      height: auto;
+      min-height: 100%;
+      background:
+        radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.045) 1px, transparent 0) 0 0 / 18px 18px,
+        #070709;
+      color: #e3e1dd;
+    }
+
+    .lab-wrap {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 28px clamp(16px, 3vw, 32px) 56px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* Header */
+    .lab-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+      padding-bottom: 18px;
+      border-bottom: 1px solid #232327;
+    }
+
+    .lab-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #989590;
+      margin-bottom: 8px;
+    }
+
+    .lab-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(28px, 4vw, 40px);
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1;
+    }
+
+    .lab-title em {
+      font-style: normal;
+      color: #ff2542;
+    }
+
+    .lab-sub {
+      margin: 8px 0 0;
+      color: #989590;
+      font-size: 14px;
+      max-width: 60ch;
+    }
+
+    .lab-stamp {
+      display: inline-block;
+      padding: 1px 7px;
+      background: #ff2542;
+      color: #09090b;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      border-radius: 3px;
+    }
+
+    /* Prototype Switcher Bar */
+    .switcher-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .proto-track {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      padding: 3px;
+      border-radius: 10px;
+      background: #0e0e11;
+      border: 1px solid #232327;
+      min-width: min(100%, 620px);
+    }
+
+    .proto-track .sliding-pill {
+      top: 3px;
+      left: 3px;
+      border-radius: 7px;
+      background: #1a1a20;
+      border: 1px solid #34343c;
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.09);
+    }
+
+    .proto-btn {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 9px 14px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #989590;
+      white-space: nowrap;
+      transition: color 140ms ease-out;
+    }
+
+    .proto-btn[aria-pressed="true"] { color: #e3e1dd; }
+
+    .proto-num {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: #ff2542;
+    }
+
+    .proto-rec {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 2px 5px;
+      border-radius: 3px;
+      background: rgb(255 37 66 / 0.16);
+      color: #ff4057;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .viewer-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .action-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      text-decoration: none;
+      font-size: 12.5px;
+      font-weight: 600;
+      background: #ff2542;
+      color: #09090b;
+      border: 1px solid #ff2542;
+      transition: background-color 140ms ease-out, scale 160ms ease-out;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .action-link:hover { background: #ff4057; border-color: #ff4057; }
+    }
+
+    .action-link:active { scale: 0.96; }
+
+    .size-btn {
+      padding: 7px 11px;
+      border-radius: 8px;
+      border: 1px solid #232327;
+      background: #0e0e11;
+      color: #989590;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      transition: border-color 140ms ease-out, color 140ms ease-out, scale 150ms ease-out;
+    }
+
+    .size-btn[aria-pressed="true"] {
+      border-color: #3a3a42;
+      color: #e3e1dd;
+      background: #17171c;
+    }
+
+    .size-btn:active { scale: 0.96; }
+
+    /* Live Preview Frame */
+    .stage-shell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .stage-frame-wrap {
+      width: 100%;
+      height: clamp(560px, 72vh, 760px);
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid #2a2a30;
+      background: #09090b;
+      box-shadow: 0 2px 6px rgb(0 0 0 / 0.55), 0 24px 60px rgb(0 0 0 / 0.65);
+      transition: width 300ms ease-out;
+      transition-timing-function: linear(0, 0.28 13%, 0.78 32%, 1.03 58%, 1);
+    }
+
+    .stage-frame-wrap[data-size="compact"] {
+      width: min(100%, 820px);
+    }
+
+    .stage-frame-wrap iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+      background: #09090b;
+    }
+
+    .stage-hint {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #706d68;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    /* Comparison Table + Interactive Micro-interaction Checklist */
+    .panel-grid {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .lab-card {
+      padding: 20px;
+      border-radius: 12px;
+      background: #0e0e11;
+      border: 1px solid #232327;
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+    }
+
+    .lab-card h2 {
+      margin: 0 0 14px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .cmp-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    .cmp-table th,
+    .cmp-table td {
+      padding: 10px 10px;
+      text-align: left;
+      border-bottom: 1px solid #1e1e23;
+      vertical-align: top;
+    }
+
+    .cmp-table thead th {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: #e3e1dd;
+      border-bottom-color: #2f2f36;
+    }
+
+    .cmp-table tbody tr:last-child td { border-bottom: none; }
+
+    .cmp-table td.dim {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #84817c;
+      white-space: nowrap;
+    }
+
+    .cmp-table td { color: #b7b4ae; }
+    .cmp-table td.hot { color: #e3e1dd; }
+    .cmp-table code { white-space: nowrap; font-family: var(--font-mono); font-size: 11.5px; color: #e3e1dd; }
+
+    .launch-links {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .launch-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #141418;
+      border: 1px solid #26262c;
+      color: #e3e1dd;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 600;
+      transition: border-color 140ms ease-out, transform 200ms ease-out;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .launch-card:hover {
+        border-color: #ff2542;
+        transform: translateY(-1px);
+      }
+    }
+
+    .check-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .check-item label {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 9px;
+      border-radius: 7px;
+      background: #141418;
+      border: 1px solid #202026;
+      font-size: 12.5px;
+      color: #c8c5bf;
+      cursor: pointer;
+      transition: border-color 130ms ease-out, color 130ms ease-out;
+    }
+
+    .check-item input[type="checkbox"] {
+      accent-color: #ff2542;
+      width: 15px;
+      height: 15px;
+      margin: 0;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .check-item input:checked + span {
+      color: #706d68;
+      text-decoration: line-through;
+    }
+
+    .check-count {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #ff4057;
+    }
+
+    @media (max-width: 960px) {
+      .panel-grid { grid-template-columns: 1fr; }
+      .proto-track { min-width: 100%; }
+      .proto-btn { padding: 8px 8px; font-size: 12px; }
+      .launch-links { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="lab-wrap">
+    <header class="lab-head">
+      <div>
+        <div class="lab-kicker">
+          <span class="pulse-dot"></span>
+          ARTERY · ISSUE #62 · HTML DESIGN LAB
+        </div>
+        <h1 class="lab-title">3 Direcciones <em>Vivas</em></h1>
+        <p class="lab-sub">Prototipos interactivos autocontenidos para elegir la estética y el tacto de <span class="lab-stamp">Artery v0.7</span> antes de portarlo a Blood GPU.</p>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;font-family:var(--font-mono);font-size:11.5px;color:#84817c">
+        <span id="ve-logo"></span>
+        <span>0 CDN · Offline</span>
+      </div>
+    </header>
+
+    <section class="switcher-bar" aria-label="Selector de prototipo">
+      <div id="proto-track" class="sliding-track proto-track" role="group" aria-label="Elegir dirección visual">
+        <div id="proto-pill" class="sliding-pill"></div>
+        <button type="button" class="proto-btn" data-proto="01-blood-press.html" aria-pressed="false">
+          <span class="proto-num">01</span> Blood Press
+        </button>
+        <button type="button" class="proto-btn" data-proto="02-arc-pulse.html" aria-pressed="false">
+          <span class="proto-num">02</span> Arc Pulse
+        </button>
+        <button type="button" class="proto-btn" data-proto="03-artery-kinetic.html" aria-pressed="true">
+          <span class="proto-num">03</span> Artery Kinetic <span class="proto-rec">Rec</span>
+        </button>
+      </div>
+
+      <div class="viewer-actions">
+        <button type="button" class="size-btn" data-size-btn="full" aria-pressed="true">Desktop</button>
+        <button type="button" class="size-btn" data-size-btn="compact" aria-pressed="false">820px</button>
+        <a id="open-full" class="action-link" href="03-artery-kinetic.html" target="_blank" rel="noopener">Pantalla completa ↗</a>
+      </div>
+    </section>
+
+    <section class="stage-shell" aria-label="Vista previa interactiva">
+      <div id="stage-wrap" class="stage-frame-wrap" data-size="full">
+        <iframe id="stage-frame" src="03-artery-kinetic.html" title="Vista previa interactiva del prototipo Artery"></iframe>
+      </div>
+      <div class="stage-hint">
+        <span>Haz clic dentro del visor para probar <span class="kbd">Ctrl+K</span>, <span class="kbd">Ctrl+T</span>, <span class="kbd">Ctrl+B</span> y <span class="kbd">F5</span></span>
+        <span>·</span>
+        <span>Abre <strong>Pantalla completa</strong> si prefieres probar sin marco</span>
+      </div>
+    </section>
+
+    <section class="panel-grid">
+      <div class="lab-card">
+        <h2>Comparativa de filosofía</h2>
+        <div style="overflow-x:auto">
+          <table class="cmp-table">
+            <thead>
+              <tr>
+                <th></th>
+                <th>01 · Blood Press</th>
+                <th>02 · Arc Pulse</th>
+                <th>03 · Artery Kinetic ★</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="dim">Carácter</td>
+                <td>Editorial brutalista tipo <code>blood-lang.org</code></td>
+                <td>Fluidez Arc / Zen con aura carmesí</td>
+                <td class="hot">Obsidiana pura Blood + gracia Arc</td>
+              </tr>
+              <tr>
+                <td class="dim">Esquinas</td>
+                <td>0–2 px (corte arquitectónico)</td>
+                <td>12–18 px (cápsulas suaves)</td>
+                <td class="hot">8–12 px (equilibrio nítido)</td>
+              </tr>
+              <tr>
+                <td class="dim">Viewport</td>
+                <td>A ras, dividido por líneas de 1 px</td>
+                <td>Flotante 8 px inset + borde especular</td>
+                <td class="hot">8 px inset + borde limpio sin halos</td>
+              </tr>
+              <tr>
+                <td class="dim">Dock inferior</td>
+                <td>Regla compacta dividida en celdas</td>
+                <td>Mini-dock con efecto lupa al pasar</td>
+                <td class="hot">Fila limpia con elevación táctil</td>
+              </tr>
+              <tr>
+                <td class="dim">Novedades</td>
+                <td>Pliego editorial con sellos mono</td>
+                <td>Línea de tiempo vertical con tarjetas</td>
+                <td class="hot">Cronología editorial legible</td>
+              </tr>
+              <tr>
+                <td class="dim">Port a Blood</td>
+                <td>Muy directo (rectas y hairlines)</td>
+                <td>Medio (sombras + lupa en dock)</td>
+                <td class="hot">Óptimo para v0.7.0</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="launch-links">
+          <a class="launch-card" href="01-blood-press.html" target="_blank" rel="noopener"><span>01 Blood Press</span><span>↗</span></a>
+          <a class="launch-card" href="02-arc-pulse.html" target="_blank" rel="noopener"><span>02 Arc Pulse</span><span>↗</span></a>
+          <a class="launch-card" href="03-artery-kinetic.html" target="_blank" rel="noopener"><span>03 Artery Kinetic</span><span>↗</span></a>
+        </div>
+      </div>
+
+      <div class="lab-card">
+        <h2>Checklist interactivo <span id="check-count" class="check-count">0/10</span></h2>
+        <ul id="check-list" class="check-list"></ul>
+      </div>
+    </section>
+  </div>
+
+  <script src="shared.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      document.getElementById('ve-logo').innerHTML = ArteryLab.LOGOS.ve(22);
+
+      const CHECKS = [
+        'Recargar: giro 360° + barra superior carmesí',
+        'Inicio: rebote sutil y vuelta a StartPage',
+        'Barra lateral: colapsa y expande suave',
+        'Personal | Trabajo: cápsula deslizante',
+        'Estrella: estallido + anillo + partículas',
+        'Pestañas: favicons SVG, luna reposo y + Nueva',
+        'Ctrl+K: abre en 0ms, filtra, ↑↓ Enter Esc',
+        'Ajustes: 3 temas vivos + Eco | Balanceado',
+        'Novedades: español humano sin jerga interna',
+        'StartPage: logos reales Google / GitHub / Blood'
+      ];
+
+      const STORAGE_KEY = 'artery-lab-checks-v1';
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}; } catch {}
+
+      const listEl = document.getElementById('check-list');
+      const countEl = document.getElementById('check-count');
+
+      function updateCount() {
+        const done = CHECKS.filter((_, i) => Boolean(saved[i])).length;
+        countEl.textContent = `${done}/${CHECKS.length}`;
+      }
+
+      listEl.innerHTML = CHECKS.map((label, i) => `
+        <li class="check-item">
+          <label>
+            <input type="checkbox" data-chk="${i}" ${saved[i] ? 'checked' : ''}>
+            <span>${label}</span>
+          </label>
+        </li>
+      `).join('');
+      updateCount();
+
+      listEl.addEventListener('change', (e) => {
+        const cb = e.target.closest('[data-chk]');
+        if (!cb) return;
+        saved[cb.dataset.chk] = cb.checked;
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch {}
+        updateCount();
+      });
+
+      const track = document.getElementById('proto-track');
+      const pill = document.getElementById('proto-pill');
+      const frame = document.getElementById('stage-frame');
+      const openFull = document.getElementById('open-full');
+      const stageWrap = document.getElementById('stage-wrap');
+      let currentProto = '03-artery-kinetic.html';
+
+      function syncPill() {
+        const active = track.querySelector(`[data-proto="${currentProto}"]`);
+        if (!active) return;
+        pill.style.width = `${active.offsetWidth}px`;
+        pill.style.height = `${active.offsetHeight}px`;
+        pill.style.transform = `translate3d(${active.offsetLeft - 3}px, ${active.offsetTop - 3}px, 0)`;
+      }
+
+      track.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-proto]');
+        if (!btn) return;
+        currentProto = btn.dataset.proto;
+        track.querySelectorAll('[data-proto]').forEach((b) => {
+          b.setAttribute('aria-pressed', String(b.dataset.proto === currentProto));
+        });
+        frame.src = currentProto;
+        openFull.href = currentProto;
+        syncPill();
+      });
+
+      document.querySelectorAll('[data-size-btn]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const sz = btn.dataset.sizeBtn;
+          stageWrap.dataset.size = sz;
+          document.querySelectorAll('[data-size-btn]').forEach((b) => {
+            b.setAttribute('aria-pressed', String(b.dataset.sizeBtn === sz));
+          });
+        });
+      });
+
+      window.addEventListener('resize', syncPill);
+      requestAnimationFrame(syncPill);
+      setTimeout(syncPill, 120);
+    })();
+  </script>
+</body>
+</html>

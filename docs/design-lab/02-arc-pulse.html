@@ -1,0 +1,908 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>02 · Arc Pulse — Artery Design Lab</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ff3b56' d='M12 2C9 6.6 4.7 11.4 4.7 15.6a7.3 7.3 0 0 0 14.6 0C19.3 11.4 15 6.6 12 2Z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="shared.css">
+  <style>
+    /* 02 · Arc Pulse — Arc/Zen fluidity × crimson energy:
+     * Atmospheric obsidian-slate shell, 8px inset framed floating viewport with
+     * subtle 1px specular top highlight (NO muddy blurs inside cards),
+     * gliding spring capsules on Workspaces AND Tabs, magnifying bottom mini-dock.
+     */
+    :root {
+      --bg-shell: #0b0e14;
+      --bg-void: #0e1118;
+      --bg-surface: #131720;
+      --bg-raised: #191e2a;
+      --bg-overlay: #202636;
+      --bg-hover: #252c3e;
+      --bg-sunken: #0a0d12;
+      --bg-selected: #2a3247;
+      --border: #252c3b;
+      --border-strong: #374054;
+      --rim: rgb(255 255 255 / 0.1);
+      --ink: #eaedf2;
+      --ink-muted: #98a2b3;
+      --ink-faint: #6f7a8c;
+      --accent: #ff3b56;
+      --accent-hover: #ff546c;
+      --accent-ink: #0b0e14;
+      --radius-chrome: 14px;
+      --radius-control: 10px;
+      --radius-pill: 999px;
+      --radius-dialog: 18px;
+      --sidebar-w: 256px;
+      --topbar-h: 52px;
+      --viewport-inset: 8px;
+    }
+
+    :root[data-theme="light"] {
+      --bg-shell: #e3e8f1;
+      --bg-void: #f9fafc;
+      --bg-surface: #f2f5fa;
+      --bg-raised: #e9eef6;
+      --bg-overlay: #dfe6f0;
+      --bg-hover: #d7e0ec;
+      --bg-sunken: #ecf0f6;
+      --border: #cad2df;
+      --border-strong: #b0bccf;
+      --rim: rgb(255 255 255 / 0.92);
+      --ink: #171b24;
+      --ink-muted: #4b5565;
+      --ink-faint: #636f82;
+      --accent: #d1223b;
+      --accent-ink: #ffffff;
+    }
+
+    :root[data-theme="hemo"] {
+      --bg-shell: #0e091b;
+      --bg-void: #140d26;
+      --bg-surface: #18102d;
+      --bg-raised: #20163b;
+      --bg-overlay: #2a1e4b;
+      --bg-hover: #33255a;
+      --bg-sunken: #0b0716;
+      --border: #3d2e63;
+      --border-strong: #574389;
+      --rim: rgb(255 190 218 / 0.16);
+      --accent: #ff6999;
+      --accent-ink: #130b24;
+    }
+
+    .ap-shell {
+      position: relative;
+      height: 100vh;
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+      background:
+        radial-gradient(ellipse 75% 40% at 65% -10%, rgb(255 59 86 / 0.08), transparent 65%),
+        var(--bg-shell);
+      transition: grid-template-columns 300ms ease-out;
+      transition-timing-function: linear(0, 0.24 12%, 0.72 30%, 1.04 56%, 0.99 78%, 1);
+    }
+
+    .ap-shell[data-sidebar="closed"] {
+      grid-template-columns: 0px minmax(0, 1fr);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .ap-shell { transition-duration: 0.01ms; }
+    }
+
+    /* Full-height Arc Sidebar */
+    .ap-sidebar {
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    .ap-sidebar-inner {
+      width: var(--sidebar-w);
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: 12px 6px 12px 12px;
+      gap: 12px;
+      transition: opacity 160ms ease-out, transform 280ms ease-out;
+      transition-timing-function: ease-out, linear(0, 0.28 14%, 0.76 34%, 1.03 60%, 1);
+    }
+
+    .ap-shell[data-sidebar="closed"] .ap-sidebar-inner {
+      opacity: 0;
+      transform: translateX(-22px);
+      pointer-events: none;
+    }
+
+    .ap-side-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 4px;
+    }
+
+    .ap-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 16px;
+      letter-spacing: -0.03em;
+    }
+
+    .ap-ws-track {
+      grid-template-columns: 1fr 1fr;
+      padding: 3px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-sunken);
+      border: 1px solid var(--border);
+    }
+
+    .ap-ws-track .sliding-pill {
+      top: 3px;
+      left: 3px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-overlay);
+      border: 1px solid var(--border-strong);
+      box-shadow: inset 0 1px 0 var(--rim), var(--shadow-contact);
+    }
+
+    .ap-ws-btn {
+      position: relative;
+      z-index: 1;
+      padding: 7px 10px;
+      border-radius: var(--radius-pill);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      transition: color 150ms ease-out;
+    }
+
+    .ap-ws-btn[aria-pressed="true"] {
+      color: var(--ink);
+    }
+
+    /* 2x2 Visual Favorites tiles */
+    .ap-pinned-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .pinned-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 13px 8px;
+      border-radius: 13px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 var(--rim);
+      color: var(--ink-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      transition: transform 240ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out, color 140ms ease-out;
+      transition-timing-function: linear(0, 0.36 14%, 1.09 42%, 0.98 72%, 1), ease-out, ease-out, ease-out;
+    }
+
+    .pinned-tile .pinned-title {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .pinned-tile:hover {
+        transform: translateY(-2px);
+        border-color: var(--border-strong);
+        background: var(--bg-raised);
+        color: var(--ink);
+      }
+    }
+
+    .pinned-tile:active { scale: 0.95; }
+
+    .pinned-tile[aria-selected="true"] {
+      background: var(--bg-raised);
+      border-color: var(--accent);
+      color: var(--ink);
+    }
+
+    .ap-new-tab {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 8px 11px;
+      border-radius: 11px;
+      background: var(--bg-surface);
+      border: 1px dashed var(--border-strong);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      transition: color 140ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out, scale 160ms ease-out;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .ap-new-tab:hover {
+        color: var(--ink);
+        border-style: solid;
+        border-color: var(--accent);
+        background: var(--bg-raised);
+      }
+    }
+
+    .ap-new-tab:active { scale: 0.97; }
+
+    .ap-tab-list {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    /* Gliding rounded capsule behind active tab */
+    .ap-tab-indicator {
+      position: absolute;
+      top: 0;
+      left: 0;
+      pointer-events: none;
+      border-radius: 11px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border-strong);
+      box-shadow: inset 0 1px 0 var(--rim), var(--shadow-contact);
+      transition: transform 300ms ease-out, opacity 160ms ease-out;
+      transition-timing-function: linear(0, 0.24 12%, 0.72 30%, 1.05 56%, 0.99 78%, 1), ease-out;
+    }
+
+    .tab-row {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 9px 8px 10px;
+      border-radius: 11px;
+      cursor: pointer;
+      color: var(--ink-muted);
+      font-size: 13px;
+      user-select: none;
+      transition: color 140ms ease-out;
+    }
+
+    .tab-row[aria-selected="true"] {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .tab-row[data-hibernated="true"] { opacity: 0.62; }
+
+    .tab-fav { display: inline-flex; flex-shrink: 0; }
+    .tab-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tab-moon { display: inline-flex; color: var(--ink-faint); }
+    .tab-moon svg.ico { width: 13px; height: 13px; }
+
+    .tab-close {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 21px;
+      height: 21px;
+      border-radius: 6px;
+      color: var(--ink-faint);
+      opacity: 0;
+      transition: opacity 120ms ease-out, background-color 120ms ease-out, color 120ms ease-out;
+    }
+
+    .tab-close svg.ico { width: 12px; height: 12px; }
+    .tab-row:hover .tab-close,
+    .tab-row:focus-within .tab-close,
+    .tab-row[aria-selected="true"] .tab-close { opacity: 1; }
+    @media (hover: none) { .tab-close { opacity: 1; } }
+
+    @media (hover: hover) and (pointer: fine) {
+      .tab-close:hover { background: var(--accent-soft); color: var(--accent); }
+    }
+
+    /* Magnifying Arc Bottom Mini-Dock */
+    .ap-dock-wrap {
+      margin-top: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .ap-dock {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding: 6px 8px;
+      border-radius: 16px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 var(--rim), var(--shadow-contact);
+    }
+
+    .ap-dock .dock-item {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      transform-origin: bottom center;
+      transition: transform 220ms ease-out, background-color 140ms ease-out, color 140ms ease-out;
+      transition-timing-function: linear(0, 0.34 14%, 1.11 46%, 0.98 76%, 1), ease-out, ease-out;
+    }
+
+    .dock-dot {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    .ap-theme-pill {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 7px 12px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      transition: border-color 140ms ease-out, color 140ms ease-out, scale 160ms ease-out;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .ap-theme-pill:hover {
+        border-color: var(--border-strong);
+        color: var(--ink);
+      }
+    }
+
+    /* Right column: Slim floating topbar + 8px inset framed viewport */
+    .ap-main-col {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      padding: var(--viewport-inset);
+      gap: var(--viewport-inset);
+    }
+
+    .ap-topbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 44px;
+      padding: 0 6px;
+      border-radius: 13px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 var(--rim), var(--shadow-contact);
+      transition: height 220ms ease-out, opacity 160ms ease-out, padding 220ms ease-out;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .ap-shell[data-compact="on"] .ap-topbar {
+      height: 0;
+      opacity: 0;
+      padding: 0;
+      border-width: 0;
+      margin-bottom: calc(var(--viewport-inset) * -1);
+    }
+
+    .compact-restore {
+      display: none;
+      position: fixed;
+      top: 12px;
+      right: 14px;
+      z-index: 50;
+      padding: 5px 12px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-overlay);
+      border: 1px solid var(--border-strong);
+      box-shadow: inset 0 1px 0 var(--rim), var(--shadow-contact);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .ap-shell[data-compact="on"] .compact-restore {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ap-omnibox {
+      flex: 1;
+      min-width: 0;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px 0 12px;
+      border-radius: 999px;
+      background: var(--bg-sunken);
+      border: 1px solid var(--border);
+      transition: border-color 140ms ease-out, box-shadow 140ms ease-out;
+    }
+
+    .ap-omnibox:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .ap-omnibox input {
+      flex: 1;
+      min-width: 0;
+      background: none;
+      border: none;
+      outline: none;
+      font-size: 13px;
+      color: var(--ink);
+    }
+
+    .ap-omnibox input::placeholder { color: var(--ink-faint); }
+
+    .ap-kbd-btn {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+      transition: background-color 130ms ease-out, color 130ms ease-out, scale 160ms ease-out;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .ap-kbd-btn:hover { background: var(--bg-hover); color: var(--ink); }
+    }
+
+    /* Framed floating viewport with crisp 1px specular top rim */
+    .ap-viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      border-radius: 15px;
+      background: var(--bg-void);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 var(--rim), var(--shadow-contact), var(--shadow-ambient);
+    }
+
+    /* StartPage — Atmospheric Arc Canvas */
+    .ap-start {
+      height: 100%;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      padding: 40px 24px 72px;
+      position: relative;
+      background:
+        radial-gradient(ellipse 52% 38% at 50% 34%, rgb(255 59 86 / 0.12), transparent 72%),
+        var(--bg-void);
+    }
+
+    .ap-wordmark-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      text-align: center;
+    }
+
+    .ap-shell[data-sidebar="open"] .ap-topbar .ap-sidebar-reopen {
+      display: none;
+    }
+
+    .ap-wordmark {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(46px, 6.2vw, 66px);
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      display: inline-flex;
+      align-items: baseline;
+      gap: 4px;
+    }
+
+    .ap-tagline {
+      margin: 0;
+      font-size: 15px;
+      color: var(--ink-muted);
+      letter-spacing: -0.01em;
+    }
+
+    .ap-search {
+      width: min(560px, 100%);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 16px 13px 18px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      box-shadow: inset 0 1px 0 var(--rim), var(--shadow-contact), 0 18px 42px rgb(0 0 0 / 0.28);
+      transition: border-color 150ms ease-out, box-shadow 150ms ease-out, transform 240ms ease-out;
+    }
+
+    .ap-search:focus-within {
+      border-color: var(--accent);
+      box-shadow: inset 0 1px 0 var(--rim), 0 0 0 3px var(--accent-soft), 0 18px 42px rgb(0 0 0 / 0.34);
+    }
+
+    .ap-search input {
+      flex: 1;
+      min-width: 0;
+      background: none;
+      border: none;
+      outline: none;
+      font-size: 14.5px;
+      color: var(--ink);
+    }
+
+    .ap-quick-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(150px, 180px));
+      gap: 12px;
+      width: min(560px, 100%);
+    }
+
+    .ap-quick-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 10px;
+      padding: 18px 14px;
+      border-radius: 15px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 var(--rim), var(--shadow-contact);
+      transition: transform 280ms ease-out, border-color 150ms ease-out, background-color 150ms ease-out;
+      transition-timing-function: linear(0, 0.36 14%, 1.1 44%, 0.98 74%, 1), ease-out, ease-out;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .ap-quick-card:hover {
+        transform: translateY(-4px);
+        border-color: var(--border-strong);
+        background: var(--bg-raised);
+      }
+    }
+
+    .ap-quick-card:active { scale: 0.96; }
+
+    .ap-icon-well {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+    }
+
+    .ap-quick-card strong { font-size: 13.5px; display: block; }
+    .ap-quick-card span { font-size: 11.5px; color: var(--ink-muted); }
+
+    .ap-ve-pill {
+      position: absolute;
+      bottom: 18px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 var(--rim), var(--shadow-contact);
+      font-size: 12px;
+      color: var(--ink-muted);
+      transition: border-color 140ms ease-out, color 140ms ease-out, transform 220ms ease-out;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .ap-ve-pill:hover {
+        border-color: var(--border-strong);
+        color: var(--ink);
+        transform: translateY(-1px);
+      }
+    }
+
+    /* Arc vertical timeline Novedades */
+    .ap-cl-wrap {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding-left: 20px;
+    }
+
+    .ap-cl-wrap::before {
+      content: "";
+      position: absolute;
+      left: 5px;
+      top: 10px;
+      bottom: 10px;
+      width: 2px;
+      background: linear-gradient(to bottom, var(--accent), var(--border) 65%, transparent);
+      border-radius: 2px;
+    }
+
+    .ap-cl-card {
+      position: relative;
+      padding: 16px;
+      border-radius: 14px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 var(--rim);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ap-cl-card::before {
+      content: "";
+      position: absolute;
+      left: -19px;
+      top: 20px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid var(--bg-surface);
+    }
+
+    .ap-cl-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .ap-cl-ver {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .ap-cl-date {
+      font-size: 11.5px;
+      color: var(--ink-faint);
+    }
+
+    .ap-cl-card h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .ap-cl-items {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    .ap-cl-items li {
+      display: flex;
+      align-items: baseline;
+      gap: 9px;
+    }
+
+    @media (max-width: 720px) {
+      .ap-quick-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="ap-shell" data-sidebar="open" data-compact="off"></div>
+  <script src="shared.js"></script>
+  <script>
+    ArteryLab.init({
+      shellMarkup(I, L) {
+        return `
+          <div id="load-bar" class="load-bar"></div>
+          <aside id="sidebar" class="ap-sidebar" aria-label="Espacios y pestañas">
+            <div class="ap-sidebar-inner">
+              <div class="ap-side-head">
+                <span class="ap-brand">${L.artery(20)} Artery <span class="pulse-dot"></span></span>
+                <button type="button" id="btn-sidebar" class="ctrl-btn" data-action="sidebar" aria-label="Ocultar barra lateral" aria-pressed="true" title="Barra lateral (Ctrl+B)">${I.sidebar}</button>
+              </div>
+
+              <div id="ws-track" class="sliding-track ap-ws-track" role="group" aria-label="Espacios de trabajo">
+                <div id="ws-pill" class="sliding-pill"></div>
+                <button type="button" class="ap-ws-btn" data-ws="personal" aria-pressed="true">Personal</button>
+                <button type="button" class="ap-ws-btn" data-ws="trabajo" aria-pressed="false">Trabajo</button>
+              </div>
+
+              <div id="tab-list-wrap" class="tab-list-wrap" style="display:flex;flex-direction:column;gap:12px;overflow-y:auto;flex:1;min-height:0">
+                <div id="pinned-grid" class="ap-pinned-grid"></div>
+                <button type="button" class="ap-new-tab" data-action="new-tab">
+                  <span style="display:inline-flex;align-items:center;gap:6px">${I.plus} Nueva pestaña</span>
+                  <span class="kbd">Ctrl+T</span>
+                </button>
+                <div id="tab-list" class="ap-tab-list" role="tablist" aria-label="Pestañas abiertas">
+                  <div id="tab-indicator" class="ap-tab-indicator"></div>
+                </div>
+              </div>
+
+              <div class="ap-dock-wrap">
+                <div id="ap-dock" class="ap-dock" role="toolbar" aria-label="Dock rápido">
+                  <button type="button" class="ctrl-btn dock-item" data-action="bookmarks" aria-label="Marcadores" title="Marcadores">${I.bookmark}</button>
+                  <button type="button" class="ctrl-btn dock-item" data-action="history" aria-label="Historial" title="Historial">${I.history}</button>
+                  <button type="button" class="ctrl-btn dock-item" data-action="import" aria-label="Importar" title="Importar">${I.download}</button>
+                  <button type="button" class="ctrl-btn dock-item" data-action="toggle-compact" aria-label="Modo compacto" title="Modo compacto">${I.panelTop}</button>
+                  <button type="button" class="ctrl-btn dock-item" data-action="open-changelog" aria-label="Novedades" title="Novedades">${I.sparkles}</button>
+                  <button type="button" class="ctrl-btn dock-item" data-action="open-settings" aria-label="Ajustes" title="Ajustes">${I.settings}<span id="update-dot" class="dock-dot" hidden></span></button>
+                </div>
+                <button type="button" class="ap-theme-pill" data-action="cycle-theme">
+                  ${I.palette}<span id="theme-pill-label">Editorial Dark</span>
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          <div class="ap-main-col">
+            <header class="ap-topbar" aria-label="Barra superior">
+              <button type="button" class="ctrl-btn ap-sidebar-reopen" data-action="sidebar" aria-label="Mostrar barra lateral" title="Barra lateral (Ctrl+B)">${I.sidebar}</button>
+              <button type="button" class="ctrl-btn" data-action="back" aria-label="Atrás" title="Atrás">${I.back}</button>
+              <button type="button" class="ctrl-btn" data-action="forward" aria-label="Adelante" title="Adelante">${I.forward}</button>
+              <button type="button" id="btn-reload" class="ctrl-btn" data-action="reload" aria-label="Recargar" title="Recargar (F5)">${I.reload}</button>
+              <button type="button" id="btn-home" class="ctrl-btn" data-action="home" aria-label="Inicio" title="Inicio (Alt+Home)">${I.home}</button>
+
+              <form class="ap-omnibox" data-omnibox-form="1">
+                <span id="omnibox-secure" style="display:inline-flex;align-items:center"></span>
+                <input id="omnibox-input" type="text" placeholder="Buscar o escribir URL..." aria-label="Barra de direcciones">
+                <button type="button" class="ap-kbd-btn" data-action="open-palette">Ctrl+K</button>
+              </form>
+
+              <button type="button" id="btn-star" class="ctrl-btn star-btn" data-action="star" aria-label="Guardar marcador" aria-pressed="false" title="Marcador">
+                <span class="star-ring"></span>
+                <span class="star-sparks">
+                  <i style="--a:0deg"></i><i style="--a:60deg"></i><i style="--a:120deg"></i>
+                  <i style="--a:180deg"></i><i style="--a:240deg"></i><i style="--a:300deg"></i>
+                </span>
+                <span class="star-icon">${I.star}</span>
+              </button>
+            </header>
+
+            <main id="viewport" class="ap-viewport"></main>
+          </div>
+
+          <button type="button" class="compact-restore" data-action="toggle-compact">${I.panelTop} Mostrar barra</button>
+
+          <dialog id="dlg-settings" class="lab-dialog" aria-labelledby="settings-title">
+            <div class="dlg-header">
+              <h2 id="settings-title" class="dlg-title">${I.settings} Ajustes</h2>
+              <button type="button" class="dlg-close-btn" data-action="close-settings">Cerrar <span class="kbd">Esc</span></button>
+            </div>
+            <div class="dlg-body"></div>
+          </dialog>
+
+          <dialog id="dlg-changelog" class="lab-dialog" aria-labelledby="changelog-title">
+            <div class="dlg-header">
+              <h2 id="changelog-title" class="dlg-title">${I.sparkles} Novedades</h2>
+              <button type="button" class="dlg-close-btn" data-action="close-changelog">Cerrar <span class="kbd">Esc</span></button>
+            </div>
+            <div class="dlg-body"></div>
+          </dialog>
+
+          <dialog id="dlg-palette" class="palette-dialog" aria-label="Paleta de comandos">
+            <div class="palette-head">
+              ${I.command}
+              <input id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" placeholder="Buscar acción, pestaña o espacio...">
+              <span class="kbd">Esc</span>
+            </div>
+            <ul id="palette-list" class="palette-list" role="listbox"></ul>
+            <div class="palette-foot">
+              <div class="palette-foot-hints">
+                <span><span class="kbd">↑↓</span> navegar</span>
+                <span><span class="kbd">↵</span> ejecutar</span>
+              </div>
+              <span>Arc Pulse · Instantáneo</span>
+            </div>
+          </dialog>
+
+          <div id="lab-toast" class="lab-toast" role="status" aria-live="polite" hidden></div>
+        `;
+      },
+
+      renderStartPage(state, { ICONS, LOGOS, QUICK_LINKS }) {
+        return `
+          <div class="ap-start">
+            <div class="ap-wordmark-wrap">
+              <h1 class="ap-wordmark">Artery<span class="pulse-dot" style="width:11px;height:11px"></span></h1>
+              <p class="ap-tagline">Ligero por defecto. Fluido al abrir diez pestañas.</p>
+            </div>
+
+            <form class="ap-search" data-start-form="1">
+              <span class="pulse-dot"></span>
+              <input type="text" placeholder="Buscar en la web o ir a un sitio..." aria-label="Buscar en la web">
+              <span class="kbd">Ctrl+K</span>
+            </form>
+
+            <div class="ap-quick-row">
+              ${QUICK_LINKS.map((ql) => `
+                <button type="button" class="ap-quick-card" data-quick="${ql.id}">
+                  <div class="ap-icon-well">${LOGOS[ql.logo](22)}</div>
+                  <div>
+                    <strong>${ql.title}</strong>
+                    <span>${ql.desc}</span>
+                  </div>
+                </button>
+              `).join('')}
+            </div>
+
+            <button type="button" class="ap-ve-pill" data-action="open-settings">
+              ${LOGOS.ve(20)}
+              <span>Artery v0.6.0 · Victor Engineer</span>
+            </button>
+          </div>
+        `;
+      },
+
+      renderChangelog(releases) {
+        return `<div class="ap-cl-wrap">${releases.map((r) => `
+          <article class="ap-cl-card">
+            <div class="ap-cl-meta">
+              <span class="ap-cl-ver">${r.version}</span>
+              <span class="ap-cl-date">${r.date}</span>
+              <span class="ap-cl-date">· ${r.tag}</span>
+            </div>
+            <h3>${r.headline}</h3>
+            <ul class="ap-cl-items">
+              ${r.items.map((it) => `<li><span class="cl-cat" data-cat="${it.cat}">${it.cat}</span><span>${it.text}</span></li>`).join('')}
+            </ul>
+          </article>
+        `).join('')}</div>`;
+      }
+    });
+
+    /* Signature Arc Pulse interaction: magnifying bottom mini-dock */
+    const dock = document.getElementById('ap-dock');
+    if (dock && window.matchMedia('(hover: hover) and (pointer: fine)').matches && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const items = [...dock.querySelectorAll('.dock-item')];
+      dock.addEventListener('pointermove', (e) => {
+        items.forEach((btn) => {
+          const r = btn.getBoundingClientRect();
+          const dist = Math.abs(e.clientX - (r.left + r.width / 2));
+          const mag = Math.max(0, 1 - dist / 90);
+          const scale = 1 + mag * 0.28;
+          const lift = mag * -6;
+          btn.style.transform = `translateY(${lift.toFixed(1)}px) scale(${scale.toFixed(2)})`;
+        });
+      });
+      dock.addEventListener('pointerleave', () => {
+        items.forEach((btn) => { btn.style.transform = ''; });
+      });
+    }
+  </script>
+</body>
+</html>
