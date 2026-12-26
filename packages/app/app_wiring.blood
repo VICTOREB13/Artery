@@ -119,6 +119,7 @@ pub fn handle_chrome_action(mut state: AppState, move action: artery.chrome_ui.C
 {
     match move action {
         .Nav(nav_msg) => {
+            bump_nav_nonce(mut state, nav_msg)
             let is_edit = nav_msg is .EditAddress(_)
             let is_nav_commit = (nav_msg is .SubmitAddress) || (nav_msg is .SubmitStartSearch(_)) || (nav_msg is .QuickOpen(_)) || (nav_msg is .GoHome)
             if is_nav_commit && nav_will_navigate(state, nav_msg) { ensure_active_tab_created(mut state) }

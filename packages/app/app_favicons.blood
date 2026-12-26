@@ -1,6 +1,7 @@
 namespace artery.app
 
 const FAVICON_RASTER_PX: u64 = 32u64
+const ARTERY_MARK_RASTER_PX: u64 = 64u64
 
 /// Uploaded GPU favicon textures rasterized from `assets/favicons/*.svg` at 32x32 HiDPI.
 @derive(Copy)
@@ -16,16 +17,15 @@ pub fn FaviconSet.none() -> FaviconSet {
     FaviconSet {}
 }
 
-/// Reads `assets/favicons/<name>.svg` and rasterizes it at 32x32 RGBA8 via `pkg/svg`.
-pub fn render_favicon_svg(name: str) -> Option<DecodedImage> needs { std.sys.Fs } {
-    let path = resolve_asset_path("favicons/$name.svg")
+priv fn render_svg_asset(rel_under_assets: str, px: u64) -> Option<DecodedImage> needs { std.sys.Fs } {
+    let path = resolve_asset_path(rel_under_assets)
     let raw_opt: Option<str> = try std.sys.Fs.read_text(path)
     let raw = match raw_opt {
         .Some(s) => s
         .None => return .None
     }
     let raw_bytes = std.bytes.of_str(raw)
-    let surf = match try svg.render(raw_bytes.view_of(), FAVICON_RASTER_PX, FAVICON_RASTER_PX) {
+    let surf = match try svg.render(raw_bytes.view_of(), px, px) {
         .Ok(s) => s
         .Err(_) => return .None
     }
@@ -37,6 +37,15 @@ pub fn render_favicon_svg(name: str) -> Option<DecodedImage> needs { std.sys.Fs 
         return .None
     }
     .Some(DecodedImage { w: surf.width, h: surf.height, rgba: surf.pixels })
+}
+
+/// Reads `assets/favicons/<name>.svg` and rasterizes it at 32x32 RGBA8 via `pkg/svg`.
+pub fn render_favicon_svg(name: str) -> Option<DecodedImage> needs { std.sys.Fs } {
+    render_svg_asset("favicons/$name.svg", FAVICON_RASTER_PX)
+}
+
+priv fn render_artery_mark_svg() -> Option<DecodedImage> needs { std.sys.Fs } {
+    render_svg_asset("brand/artery-icon.svg", ARTERY_MARK_RASTER_PX)
 }
 
 priv fn upload_one_favicon(
@@ -56,6 +65,36 @@ pub fn upload_favicon_set(mut sh: ui.Window) -> FaviconSet needs { ui.WindowHost
         github: upload_one_favicon(mut sh, "github")
         blood_lang: upload_one_favicon(mut sh, "blood-lang")
         globe: upload_one_favicon(mut sh, "globe")
+    }
+}
+
+/// Rasterizes and uploads the SVG favicon set and 64x64 Artery emblem once `MAIN_WIN` is open.
+pub fn try_upload_favicons_and_mark(
+    mut r: ui.app.Runner<u64, AppMsg>,
+    mut state: AppState,
+) needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } {
+    if state.favicons_uploaded { return }
+    let ix = match r.find_slot(MAIN_WIN) {
+        .Some(v) => v
+        .None => return
+    }
+    let mark_img = render_artery_mark_svg()
+    let leased = r.take_slot(ix)
+    if move leased is .Some(lw) {
+        defer r.restore_slot(ix, move lw)
+        state.favicons = upload_favicon_set(mut lw.sh)
+        if mark_img is .Some(img) {
+            state.artery_mark_id = lw.sh.upload_image(img.rgba.view_of(), img.w, img.h)
+        }
+        state.favicons_uploaded = true
+        if state.smoke_mode {
+            let ok = !state.favicons.google.is_none()
+                && !state.favicons.github.is_none()
+                && !state.favicons.blood_lang.is_none()
+                && !state.favicons.globe.is_none()
+                && !state.artery_mark_id.is_none()
+            log_line("[artery] favicons_uploaded=$ok")
+        }
     }
 }
 
@@ -80,5 +119,12 @@ test "render_favicon_svg rasterizes all bundled favicons with visible 32x32 pixe
             }
         }
         assert render_favicon_svg("missing-favicon-probe") is .None
+        let mark = render_artery_mark_svg()
+        assert mark is .Some(_)
+        if mark is .Some(img) {
+            assert img.w == ARTERY_MARK_RASTER_PX
+            assert img.h == ARTERY_MARK_RASTER_PX
+            assert has_visible_pixel(img.rgba.view_of())
+        }
     }
 }

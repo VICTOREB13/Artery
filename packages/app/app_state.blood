@@ -45,6 +45,11 @@ pub struct AppState {
     pub icons_dark: artery.chrome_ui.ChromeIcons = artery.chrome_ui.ChromeIcons.none()
     pub icons_light: artery.chrome_ui.ChromeIcons = artery.chrome_ui.ChromeIcons.none()
     pub icons_uploaded: bool = false
+    pub favicons: FaviconSet = FaviconSet.none()
+    pub favicons_uploaded: bool = false
+    pub artery_mark_id: ui.ImageId = ui.ImageId.none()
+    pub reload_nonce: u64 = 0u64
+    pub home_nonce: u64 = 0u64
     pub install_dir: str = "."
     pub updates_dir: str = "./artery-updates"
     pub updater_script: str = "scripts/apply-update.ps1"
@@ -129,8 +134,20 @@ pub fn build_perf_snapshot(state: AppState) -> artery.chrome_ui.PerfSnapshot {
     }
 }
 
+/// Increments spring animation nonces for reload and home navigation triggers.
+pub fn bump_nav_nonce(mut state: AppState, nav_msg: artery.navigation.NavMsg) {
+    if nav_msg is .Reload { state.reload_nonce += 1u64 }
+    else if nav_msg is .GoHome { state.home_nonce += 1u64 }
+}
+
 /// Projects `AppState` into the read-only `ChromeFrame` rendered by `draw_chrome_v3`.
 pub fn build_chrome_frame(state: AppState) -> artery.chrome_ui.ChromeFrame {
+    let favicons = artery.chrome_ui.ChromeFavicons {
+        google: state.favicons.google
+        github: state.favicons.github
+        blood_lang: state.favicons.blood_lang
+        globe: state.favicons.globe
+    }
     artery.chrome_ui.ChromeFrame {
         nav: state.nav.clone()
         tabs: state.tabs.clone()
@@ -147,6 +164,10 @@ pub fn build_chrome_frame(state: AppState) -> artery.chrome_ui.ChromeFrame {
         brand_logo_light_id: state.brand_logo_light_id
         brand_mark_id: state.brand_mark_id
         icons: if state.theme_id is .EditorialLight { state.icons_light } else { state.icons_dark }
+        favicons
+        artery_mark_id: state.artery_mark_id
+        reload_nonce: state.reload_nonce
+        home_nonce: state.home_nonce
     }
 }
 

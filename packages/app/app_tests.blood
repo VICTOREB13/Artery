@@ -87,14 +87,11 @@ test "resolve paths use LOCALAPPDATA when present and fall back cleanly" {
     assert resolve_user_data_dir(.Some(base.clone())) == "$base\\Artery\\WebView2"
     assert resolve_user_data_dir(.Some("")) == "./artery-webview2"
     assert resolve_user_data_dir(.None) == "./artery-webview2"
-
     assert resolve_db_path(.Some(base.clone())) == "$base\\Artery\\artery.db"
     assert resolve_db_path(.Some("")) == "./artery.db"
     assert resolve_db_path(.None) == "./artery.db"
-
     assert resolve_import_temp_dir(.Some(base.clone())) == "$base\\Artery\\import-tmp"
     assert resolve_import_temp_dir(.None) == "./artery-import-tmp"
-
     assert resolve_updates_dir(.Some(base.clone())) == "$base\\Artery\\updates"
     assert resolve_updates_dir(.Some("")) == "./artery-updates"
     assert resolve_updates_dir(.None) == "./artery-updates"
@@ -186,25 +183,17 @@ test "build_perf_snapshot projects discarded, blocklist_size, current_host, and 
 test "parse_cli_args handles engine flag, select_use_cef, and resolve_cef_cache_dir" {
     let def_args: Vec<str> = []
     assert parse_cli_args(def_args.view_of()).engine_choice == .Auto
-
     let cef_args: Vec<str> = ["--engine", "cef"]
     assert parse_cli_args(cef_args.view_of()).engine_choice == .Cef
-
     let wv2_args: Vec<str> = ["--engine", "webview2"]
     assert parse_cli_args(wv2_args.view_of()).engine_choice == .WebView2
-
     let auto_args: Vec<str> = ["--engine", "auto"]
     assert parse_cli_args(auto_args.view_of()).engine_choice == .Auto
-
     let eq_cef: Vec<str> = ["--engine=cef"]
     assert parse_cli_args(eq_cef.view_of()).engine_choice == .Cef
-
-    assert select_use_cef(.Cef, false)
-    assert select_use_cef(.Cef, true)
-    assert !select_use_cef(.WebView2, true)
-    assert !select_use_cef(.WebView2, false)
-    assert select_use_cef(.Auto, true)
-    assert !select_use_cef(.Auto, false)
+    assert select_use_cef(.Cef, false) && select_use_cef(.Cef, true)
+    assert !select_use_cef(.WebView2, true) && !select_use_cef(.WebView2, false)
+    assert select_use_cef(.Auto, true) && !select_use_cef(.Auto, false)
 
     let base = "C:\\Users\\alice\\AppData\\Local"
     assert resolve_cef_cache_dir(.Some(base.clone())) == "$base\\Artery\\CEF"
@@ -281,4 +270,23 @@ test "loaded_tab_ids helpers and tab switch navigation sync prevent stale pages"
         assert e.selected == [2u64, 2u64]
         assert e.navigated == ["https://google.com", "https://google.com"]
     }
+}
+
+test "build_chrome_frame propagates favicons, artery_mark_id, and nav spring nonces" {
+    let sg = ui.ExternalSlot.new(1u32) ?? return
+    let sh = ui.ExternalSlot.new(2u32) ?? return
+    let sb = ui.ExternalSlot.new(3u32) ?? return
+    let sx = ui.ExternalSlot.new(4u32) ?? return
+    let sm = ui.ExternalSlot.new(5u32) ?? return
+    let st = make_test_app_state()
+    st.favicons = FaviconSet { google: ui.ImageId.external(sg), github: ui.ImageId.external(sh), blood_lang: ui.ImageId.external(sb), globe: ui.ImageId.external(sx) }
+    st.artery_mark_id = ui.ImageId.external(sm)
+    bump_nav_nonce(mut st, .Back)
+    assert st.reload_nonce == 0u64 && st.home_nonce == 0u64
+    bump_nav_nonce(mut st, .Reload)
+    bump_nav_nonce(mut st, .GoHome)
+    let f = build_chrome_frame(st)
+    assert f.favicons.google == st.favicons.google && f.favicons.github == st.favicons.github
+    assert f.favicons.blood_lang == st.favicons.blood_lang && f.favicons.globe == st.favicons.globe
+    assert f.artery_mark_id == st.artery_mark_id && f.reload_nonce == 1u64 && f.home_nonce == 1u64
 }

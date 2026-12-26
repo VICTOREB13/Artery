@@ -195,6 +195,7 @@ priv fn run_app(
     }) {
         try_upload_brand_textures(mut r, mut state)
         try_upload_chrome_icons(mut r, mut state)
+        try_upload_favicons_and_mark(mut r, mut state)
         if r.window(MAIN_WIN) is .Some(info) {
             state.last_win_w = info.w
             state.last_win_h = info.h
