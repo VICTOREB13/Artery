@@ -1,25 +1,25 @@
 namespace artery.memory_guard
 
-/// Idle ticks before suspending an unpinned tab under Eco profile.
-pub const ECO_IDLE_TICKS: u64 = 60u64
+/// Idle ticks before suspending an unpinned tab under Eco profile (~30s at 100ms idle tick).
+pub const ECO_IDLE_TICKS: u64 = 300u64
 
-/// Idle ticks before suspending a pinned tab under Eco profile.
-pub const ECO_PINNED_IDLE_TICKS: u64 = 600u64
+/// Idle ticks before suspending a pinned tab under Eco profile (~2m at 100ms idle tick).
+pub const ECO_PINNED_IDLE_TICKS: u64 = 1200u64
 
-/// Idle ticks before suspending an unpinned tab under Balanced profile.
-pub const BALANCED_IDLE_TICKS: u64 = 450u64
+/// Idle ticks before suspending an unpinned tab under Balanced profile (~90s at 100ms idle tick).
+pub const BALANCED_IDLE_TICKS: u64 = 900u64
 
-/// Idle ticks before suspending a pinned tab under Balanced profile.
-pub const BALANCED_PINNED_IDLE_TICKS: u64 = 1800u64
+/// Idle ticks before suspending a pinned tab under Balanced profile (~6m at 100ms idle tick).
+pub const BALANCED_PINNED_IDLE_TICKS: u64 = 3600u64
 
-/// Minimum ticks between idle working-set trims under Eco profile.
-pub const ECO_TRIM_INTERVAL_TICKS: u64 = 300u64
+/// Minimum ticks between idle working-set trims under Eco profile (~60s at 100ms idle tick).
+pub const ECO_TRIM_INTERVAL_TICKS: u64 = 600u64
 
-/// Idle ticks before discarding an unpinned tab under Eco profile (~12s at 80ms tick).
-pub const ECO_DISCARD_IDLE_TICKS: u64 = 150u64
+/// Idle ticks before discarding an unpinned tab under Eco profile (~3m at 100ms idle tick).
+pub const ECO_DISCARD_IDLE_TICKS: u64 = 1800u64
 
-/// Idle ticks before discarding an unpinned tab under Balanced profile (~72s at 80ms tick).
-pub const BALANCED_DISCARD_IDLE_TICKS: u64 = 900u64
+/// Idle ticks before discarding an unpinned tab under Balanced profile (~9m at 100ms idle tick).
+pub const BALANCED_DISCARD_IDLE_TICKS: u64 = 5400u64
 
 /// Maximum live (non-discarded) tabs kept resident under Eco profile.
 pub const ECO_MAX_LIVE_TABS: u64 = 3u64
