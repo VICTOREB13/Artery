@@ -20,8 +20,10 @@ priv fn draw_brand_footer(frame: ChromeFrame, theme: ArteryTheme, mut v: ui.View
         bg: .Some(theme.surface_raised)
         hover_bg: .Some(theme.surface_overlay)
         border: .Some(theme.border_hairline)
+        hover_border: .Some(theme.border_strong)
         border_w: HAIRLINE_H
-        corners: .Capsule
+        radius: CONTROL_RADIUS
+        corners: .Rounded
         pressed_opacity: .Some(0.84)
         transition: .Curve(SPRING_CONTROL)
     })
@@ -53,8 +55,8 @@ priv fn draw_brand_footer(frame: ChromeFrame, theme: ArteryTheme, mut v: ui.View
     }
 }
 
-/// Renders the Arc/Zen v0.6.0 framed GPU chrome: Zen sidebar, top bar / compact strip,
-/// squircle framed viewport shell, atmospheric StartPage, and GPU overlays.
+/// Renders the Blood Press v0.7.0 GPU chrome shell: sidebar, top bar / compact strip,
+/// crisp hairline viewport frame, Blood Press StartPage, and flat GPU overlays.
 pub fn draw_chrome_v3(frame: ChromeFrame, mut v: ui.View<ChromeAction>) {
     let theme = ArteryTheme.for_id(frame.theme_id)
     let name = theme_label(frame.theme_id)
@@ -68,17 +70,11 @@ pub fn draw_chrome_v3(frame: ChromeFrame, mut v: ui.View<ChromeAction>) {
         border: .Some(theme.border_hairline)
         border_w: HAIRLINE_H
         radius: SHELL_RADIUS
-        corners: .Squircle
+        corners: .Rounded
         clip_children: true
     })
     let backdrop_style = v.style(ui.Style {
         bg: .Some(theme.surface_sunken)
-        gradient: .Some(ui.Gradient {
-            r#from: theme.surface_grad_top
-            to: theme.surface_grad_bot
-            vertical: true
-            rim_alpha: 0.0
-        })
     })
     let inset_pad = if frame.tabs.compact_mode && frame.nav.mode is .Web {
         ui.Insets.zero()
@@ -98,7 +94,7 @@ pub fn draw_chrome_v3(frame: ChromeFrame, mut v: ui.View<ChromeAction>) {
                         v.col("viewport_frame_host", ui.Box { w: .Fill, h: .Fill, pad: inset_pad }) { mut v =>
                             v.col("viewport_frame", ui.Box { w: .Fill, h: .Fill, style: frame_style }) { mut v =>
                                 v.scope("start", { move m => .Nav(move m) }) { mut sv =>
-                                    draw_startpage_themed(frame.nav, theme, mut sv)
+                                    draw_startpage_v4(frame.nav, theme, frame.favicons, frame.artery_mark_id, mut sv)
                                 }
                                 draw_brand_footer(frame, theme, mut v)
                             }

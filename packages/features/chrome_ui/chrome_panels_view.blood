@@ -17,9 +17,10 @@ pub fn draw_history_overlay(
     let input_style = v.style(ui.Style {
         bg: .Some(theme.surface_sunken)
         border: .Some(theme.border_hairline)
+        hover_border: .Some(theme.border_strong)
         border_w: HAIRLINE_H
-        radius: 10.0
-        corners: .Squircle
+        radius: CONTROL_RADIUS
+        corners: .Rounded
         clip_children: true
     })
     let field_style = v.style(ui.Style {
@@ -33,13 +34,15 @@ pub fn draw_history_overlay(
         bg: .Some(theme.surface_raised)
         hover_bg: .Some(theme.accent_blood)
         border: .Some(theme.border_hairline)
+        hover_border: .Some(theme.accent_blood)
         border_w: HAIRLINE_H
-        radius: 9.0
-        corners: .Squircle
+        radius: CONTROL_RADIUS
+        corners: .Rounded
         pad: ui.Insets.xy(10.0, 5.0)
         pressed_opacity: .Some(0.84)
         transition: .Curve(SPRING_CONTROL)
         color: .Some(theme.ink_text)
+        hover_color: .Some(theme.accent_ink)
         font: font_medium(12.0)
         text_trim: .Cap
     })
@@ -87,9 +90,10 @@ pub fn draw_history_overlay(
                     bg: .Some(theme.surface_raised)
                     hover_bg: .Some(theme.surface_selected)
                     border: .Some(theme.border_hairline)
+                    hover_border: .Some(theme.border_strong)
                     border_w: HAIRLINE_H
-                    radius: 9.0
-                    corners: .Squircle
+                    radius: CONTROL_RADIUS
+                    corners: .Rounded
                     transition: .Curve(SPRING_CONTROL)
                 })
                 let visits = if entry.visit_count == 1u32 { "1 visita" } else { "${entry.visit_count} visitas" }
@@ -127,8 +131,8 @@ pub fn draw_bookmarks_overlay(
         hover_bg: .Some(theme.surface_overlay)
         color: .Some(theme.ink_faint)
         hover_color: .Some(theme.accent_pulse)
-        radius: 6.0
-        corners: .Squircle
+        radius: CONTROL_RADIUS
+        corners: .Rounded
         pressed_opacity: .Some(0.80)
         font: font_medium_aligned(13.0, .Center)
         text_align: .Some(.Center)
@@ -157,9 +161,10 @@ pub fn draw_bookmarks_overlay(
                     bg: .Some(theme.surface_raised)
                     hover_bg: .Some(theme.surface_selected)
                     border: .Some(theme.border_hairline)
+                    hover_border: .Some(theme.border_strong)
                     border_w: HAIRLINE_H
-                    radius: 9.0
-                    corners: .Squircle
+                    radius: CONTROL_RADIUS
+                    corners: .Rounded
                     transition: .Curve(SPRING_CONTROL)
                 })
                 let label = if bm.title.is_empty() { bm.url.clone() } else { bm.title.clone() }
@@ -197,12 +202,12 @@ pub fn draw_importer_overlay(
     let run_style = v.style(ui.Style {
         bg: .Some(theme.accent_pulse)
         hover_bg: .Some(theme.accent_blood)
-        radius: 9.0
-        corners: .Squircle
+        radius: CONTROL_RADIUS
+        corners: .Rounded
         pad: ui.Insets.xy(12.0, 5.0)
         pressed_opacity: .Some(0.84)
         transition: .Curve(SPRING_CONTROL)
-        color: .Some(ui.Color.from_rgb(0xffffffu32, 1.0))
+        color: .Some(theme.accent_ink)
         font: font_medium(12.0)
         text_trim: .Cap
     })
@@ -228,8 +233,8 @@ pub fn draw_importer_overlay(
                 bg: .Some(theme.surface_raised)
                 border: .Some(theme.border_hairline)
                 border_w: HAIRLINE_H
-                radius: 9.0
-                corners: .Squircle
+                radius: CONTROL_RADIUS
+                corners: .Rounded
             })
             v.row_at("prof_row", i, ui.Box {
                 w: .Fill

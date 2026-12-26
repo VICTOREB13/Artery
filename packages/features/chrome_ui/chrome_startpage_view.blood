@@ -2,7 +2,8 @@ namespace artery.chrome_ui
 
 const BRAND_NAME: str = "Artery"
 const BRAND_DOT: str = "."
-const START_SUBTITLE: str = "Motor Chromium. Interfaz nativa en Blood."
+const BRAND_STAMP: str = "CHROMIUM · BLOOD"
+const START_SUBTITLE: str = "Web nativa. Cero lastre."
 const START_SEARCH_LABEL: str = "Buscar o escribir URL"
 
 const QUICK_GOOGLE_URL: str = "https://www.google.com"
@@ -13,6 +14,8 @@ priv fn draw_quick_card(
     key: str,
     label: str,
     hint: str,
+    fav_id: ui.ImageId,
+    monogram: str,
     badge_hex: u32,
     href: str,
     theme: ArteryTheme,
@@ -23,38 +26,27 @@ priv fn draw_quick_card(
         hover_bg: .Some(theme.surface_overlay)
         pressed_bg: .Some(theme.surface_selected)
         border: .Some(theme.border_hairline)
-        hover_border: .Some(theme.rim_glow)
+        hover_border: .Some(theme.accent_pulse)
         border_w: HAIRLINE_H
-        radius: 12.0
-        corners: .Squircle
-        glass_rim: .Some(zen_rim(1.0, 0.05, 0.45, 0.03))
-        shadow_blur: 14.0
-        shadow_dy: 4.0
-        shadow_alpha: theme.shadow_alpha * 0.55
+        radius: CONTROL_RADIUS
+        corners: .Rounded
         pressed_opacity: .Some(0.84)
         transition: .Curve(SPRING_CONTROL)
     })
-    let dot_style = v.style(ui.Style {
-        bg: .Some(ui.Color.from_rgb(badge_hex, 1.0))
-        corners: .Squircle
-        radius: 5.0
-    })
     let label_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(13.0) })
     let hint_style = v.style(ui.Style { color: .Some(theme.ink_faint), font: font_regular(10.5) })
+    let mono_bg = ui.Color.from_rgb(badge_hex, 1.0)
+    let mono_fg = ui.Color.from_rgb(0xffffffu32, 1.0)
     v.row(key, ui.Box {
-        w: .Fixed { pt: 148.0 }
-        h: .Fixed { pt: 50.0 }
+        w: .Fixed { pt: 160.0 }
+        h: .Fixed { pt: 52.0 }
         gap: 10.0
         align: .Center
         pad: ui.Insets.xy(12.0, 0.0)
         style: card_style
     }) { mut v =>
         v.on_click(.QuickOpen(href.clone()))
-        v.rect("badge", ui.Box {
-            w: .Fixed { pt: 10.0 }
-            h: .Fixed { pt: 10.0 }
-            style: dot_style
-        })
+        artery.components.favicon_or_monogram("badge", fav_id, monogram, 20.0, mono_bg, mono_fg, mut v)
         v.decorative()
         v.col("meta", ui.Box { w: .Fill, h: .Hug, gap: 1.0 }) { mut v =>
             v.text("label", label, label_style)
@@ -63,44 +55,35 @@ priv fn draw_quick_card(
     }
 }
 
-priv fn draw_startpage_themed(
+/// Renders the signature Blood Press StartPage with optional brand mark and real SVG favicons.
+pub fn draw_startpage_v4(
     state: artery.navigation.NavState,
     theme: ArteryTheme,
+    favicons: ChromeFavicons,
+    artery_mark_id: ui.ImageId,
     mut v: ui.View<artery.navigation.NavMsg>,
 ) {
     let bg_style = v.style(ui.Style {
         bg: .Some(theme.surface_sunken)
-        gradient: .Some(ui.Gradient {
-            r#from: theme.surface_grad_top
-            to: theme.surface_grad_bot
-            vertical: true
-            rim_alpha: 0.0
-        })
     })
-    let brand_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_bold(52.0) })
-    let dot_accent_style = v.style(ui.Style { color: .Some(theme.accent_pulse), font: font_bold(52.0) })
+    let brand_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_bold(54.0) })
+    let dot_accent_style = v.style(ui.Style { color: .Some(theme.accent_pulse), font: font_bold(54.0) })
     let subtitle_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(13.5) })
     let search_box_style = v.style(ui.Style {
-        bg: .Some(theme.surface_raised)
-        gradient: .Some(ui.Gradient {
-            r#from: theme.surface_overlay
-            to: theme.surface_base
-            vertical: true
-            rim_alpha: 0.12
-        })
-        border: .Some(theme.rim_glow)
-        hover_border: .Some(theme.accent_blood)
+        bg: .Some(theme.surface_sunken)
+        border: .Some(theme.border_strong)
+        hover_border: .Some(theme.accent_pulse)
         pressed_border: .Some(theme.accent_pulse)
         border_w: HAIRLINE_H
         radius: START_SEARCH_RADIUS
-        corners: .Squircle
-        glass_rim: .Some(zen_rim(1.0, 0.10, 0.55, 0.04))
-        shadow_blur: 28.0
-        shadow_dy: 10.0
-        shadow_alpha: theme.shadow_alpha
+        corners: .Rounded
         clip_children: true
     })
-    let search_dot_style = v.style(ui.Style { bg: .Some(theme.accent_pulse), corners: .Circle })
+    let search_dot_style = v.style(ui.Style {
+        bg: .Some(theme.accent_pulse)
+        radius: 1.0
+        corners: .Rounded
+    })
     let search_field_style = v.style(ui.Style {
         bg: .Some(ui.Color.clear())
         border_w: 0.0
@@ -109,20 +92,27 @@ priv fn draw_startpage_themed(
         pad: ui.Insets.xy(2.0, 0.0)
         font: font_regular(14.5)
     })
+    let comp_theme = to_component_theme(theme)
 
     v.col("startpage", ui.Box {
         w: .Fill
         h: .Fill
-        gap: 20.0
+        gap: 18.0
         align: .Center
         justify: .Center
         pad: ui.Insets.xy(24.0, 40.0)
         style: bg_style
     }) { mut v =>
-        v.row("brand_row", ui.Box { w: .Hug, h: .Hug, gap: 0.0, align: .Baseline }) { mut v =>
-            v.text("brand_name", BRAND_NAME, brand_style)
-            v.text("brand_dot", BRAND_DOT, dot_accent_style)
+        v.row("brand_row", ui.Box { w: .Hug, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
+            if !artery_mark_id.is_none() {
+                v.image("artery_mark", ui.Size { w: 40.0, h: 40.0 }, artery_mark_id)
+            }
+            v.row("wordmark", ui.Box { w: .Hug, h: .Hug, gap: 0.0, align: .Baseline }) { mut v =>
+                v.text("brand_name", BRAND_NAME, brand_style)
+                v.text("brand_dot", BRAND_DOT, dot_accent_style)
+            }
         }
+        artery.components.stamp_badge("brand_stamp", BRAND_STAMP, true, comp_theme, mut v)
         v.text("brand_subtitle", START_SUBTITLE, subtitle_style)
         v.row("start_search_box", ui.Box {
             w: .Fill
@@ -153,11 +143,19 @@ priv fn draw_startpage_themed(
             v.on_key(.Enter, ui.Mods {}, .SubmitStartSearch(state.start_search_input.clone()))
         }
         v.row("quick_links", ui.Box { w: .Hug, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
-            draw_quick_card("quick_google", "Google", "google.com", 0x4f8ef7u32, QUICK_GOOGLE_URL, theme, mut v)
-            draw_quick_card("quick_github", "GitHub", "github.com", 0x8b949eu32, QUICK_GITHUB_URL, theme, mut v)
-            draw_quick_card("quick_blood", "Blood Lang", "blood-lang.org", 0xff4057u32, QUICK_BLOOD_URL, theme, mut v)
+            draw_quick_card("quick_google", "Google", "google.com", favicons.google, "G", 0x4285f4u32, QUICK_GOOGLE_URL, theme, mut v)
+            draw_quick_card("quick_github", "GitHub", "github.com", favicons.github, "GH", 0x24292fu32, QUICK_GITHUB_URL, theme, mut v)
+            draw_quick_card("quick_blood", "Blood Lang", "blood-lang.org", favicons.blood_lang, "B", 0xff2542u32, QUICK_BLOOD_URL, theme, mut v)
         }
     }
+}
+
+priv fn draw_startpage_themed(
+    state: artery.navigation.NavState,
+    theme: ArteryTheme,
+    mut v: ui.View<artery.navigation.NavMsg>,
+) {
+    draw_startpage_v4(state, theme, ChromeFavicons.none(), ui.ImageId.none(), mut v)
 }
 
 /// Renders the Artery editorial start page below the top bar.

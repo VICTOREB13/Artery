@@ -1,7 +1,21 @@
 namespace artery.chrome_ui
 
+priv fn bp_overlay_card(instant: bool, theme: ArteryTheme, mut v: ui.View<ChromeAction>) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(theme.surface_base)
+        border: .Some(theme.border_strong)
+        border_w: HAIRLINE_H
+        radius: OVERLAY_RADIUS
+        corners: .Rounded
+        fade_enter: !instant
+        enter_dy: if instant { 0.0 } else { 8.0 }
+        transition: if instant { .Snap } else { .Curve(SPRING_PANEL) }
+        clip_children: true
+    })
+}
+
 priv fn overlay_card_style(theme: ArteryTheme, mut v: ui.View<ChromeAction>) -> ui.StyleId {
-    zen_overlay_card(false, theme, mut v)
+    bp_overlay_card(false, theme, mut v)
 }
 
 priv fn overlay_header(title: str, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
@@ -10,9 +24,10 @@ priv fn overlay_header(title: str, theme: ArteryTheme, mut v: ui.View<ChromeActi
         bg: .Some(theme.surface_raised)
         hover_bg: .Some(theme.surface_selected)
         border: .Some(theme.border_hairline)
+        hover_border: .Some(theme.border_strong)
         border_w: HAIRLINE_H
-        radius: 8.0
-        corners: .Squircle
+        radius: CONTROL_RADIUS
+        corners: .Rounded
         pad: ui.Insets.xy(10.0, 4.0)
         pressed_opacity: .Some(0.82)
         transition: .Curve(SPRING_CONTROL)
@@ -40,20 +55,20 @@ priv fn kind_badge(kind: artery.omnibox.SuggestionKind) -> str {
 }
 
 /// Renders the centered Command Palette overlay (`Ctrl+K`).
-/// Uses `zen_overlay_card(true, ...)` -> `.Snap` (0 ms, zero animation — Raycast rule).
+/// Uses `bp_overlay_card(true, ...)` -> `.Snap` (0 ms open, zero animation — Raycast rule).
 pub fn draw_palette_overlay(
     palette: artery.command_palette.PaletteState,
     theme: ArteryTheme,
     icons: ChromeIcons,
     mut v: ui.View<ChromeAction>,
 ) {
-    let card_style = zen_overlay_card(true, theme, mut v)
+    let card_style = bp_overlay_card(true, theme, mut v)
     let input_box_style = v.style(ui.Style {
         bg: .Some(theme.surface_sunken)
         border: .Some(theme.accent_pulse)
         border_w: HAIRLINE_H
-        radius: 11.0
-        corners: .Squircle
+        radius: CONTROL_RADIUS
+        corners: .Rounded
         clip_children: true
     })
     let field_style = v.style(ui.Style {
@@ -106,9 +121,10 @@ pub fn draw_palette_overlay(
                     bg: .Some(if selected { theme.accent_soft } else { theme.surface_raised })
                     hover_bg: .Some(theme.surface_selected)
                     border: .Some(if selected { theme.accent_pulse } else { theme.border_hairline })
+                    hover_border: .Some(if selected { theme.accent_pulse } else { theme.border_strong })
                     border_w: HAIRLINE_H
-                    radius: 9.0
-                    corners: .Squircle
+                    radius: CONTROL_RADIUS
+                    corners: .Rounded
                     transition: .Snap
                 })
                 let title_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(13.0) })
@@ -163,9 +179,10 @@ pub fn draw_suggestions_overlay(
                 bg: .Some(theme.surface_raised)
                 hover_bg: .Some(theme.surface_selected)
                 border: .Some(theme.border_hairline)
+                hover_border: .Some(theme.border_strong)
                 border_w: HAIRLINE_H
-                radius: 9.0
-                corners: .Squircle
+                radius: CONTROL_RADIUS
+                corners: .Rounded
                 transition: .Curve(SPRING_CONTROL)
             })
             v.row_at("sug_row", i, ui.Box {

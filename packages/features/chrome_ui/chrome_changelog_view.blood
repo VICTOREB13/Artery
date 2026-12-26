@@ -1,5 +1,74 @@
 namespace artery.chrome_ui
 
+priv struct EditorialNote {
+    category: str
+    accent: bool
+    text: str
+}
+
+priv struct EditorialRelease {
+    version: str
+    date: str
+    is_current: bool
+    notes: Vec<EditorialNote>
+}
+
+priv fn curated_releases() -> Vec<EditorialRelease> {
+    [
+        EditorialRelease {
+            version: "v0.7.0"
+            date: "Hoy"
+            is_current: true
+            notes: [
+                EditorialNote { category: "DISEÑO", accent: true, text: "Interfaz Blood Press obsidiana con 2 fijadas grandes, favicons reales y animaciones con resorte." }
+                EditorialNote { category: "VELOCIDAD", accent: false, text: "Scroll fluido en páginas web y retorno instantáneo al cerrar una pestaña." }
+                EditorialNote { category: "ESTABILIDAD", accent: false, text: "Búsqueda con Enter, flechas en Ctrl+K y sincronización real entre pestañas. Icono propio de Artery en Windows." }
+            ]
+        }
+        EditorialRelease {
+            version: "v0.6.0"
+            date: "2026-12-25"
+            is_current: false
+            notes: [
+                EditorialNote { category: "VELOCIDAD", accent: false, text: "Menos consumo de CPU que Chrome en pruebas de 5 y 10 pestañas." }
+                EditorialNote { category: "DISEÑO", accent: true, text: "Iconografía vectorial propia y temas Editorial Dark, Light y Hemo Night." }
+            ]
+        }
+        EditorialRelease {
+            version: "v0.5.0"
+            date: "2026-12-24"
+            is_current: false
+            notes: [
+                EditorialNote { category: "VELOCIDAD", accent: false, text: "Motor Chromium propio (CEF) autocontenido, casi 30% más ligero en disco que Chrome." }
+            ]
+        }
+        EditorialRelease {
+            version: "v0.4.0"
+            date: "2026-12-23"
+            is_current: false
+            notes: [
+                EditorialNote { category: "VELOCIDAD", accent: false, text: "Hibernación inteligente de pestañas inactivas y bloqueador nativo de 3.571 rastreadores." }
+            ]
+        }
+        EditorialRelease {
+            version: "v0.3.1"
+            date: "2026-12-22"
+            is_current: false
+            notes: [
+                EditorialNote { category: "DISEÑO", accent: true, text: "Integración con GitHub para comprobar actualizaciones y presencia de Victor Engineer." }
+            ]
+        }
+        EditorialRelease {
+            version: "v0.3.0"
+            date: "2026-12-21"
+            is_current: false
+            notes: [
+                EditorialNote { category: "DISEÑO", accent: true, text: "Barra lateral vertical, espacios de trabajo, paleta Ctrl+K, historial, marcadores e importador en 1 clic." }
+            ]
+        }
+    ]
+}
+
 priv fn draw_available_banner(
     info: artery.core.ReleaseInfo,
     theme: ArteryTheme,
@@ -29,22 +98,24 @@ priv fn draw_available_banner(
     }
 }
 
-/// Renders the dedicated Changelog overlay listing parsed release notes and any pending update.
+/// Renders the Blood Press editorial broadsheet Novedades timeline and any pending update banner.
 pub fn draw_changelog_overlay(
     releases: artery.releases.ReleasesState,
     theme: ArteryTheme,
     mut v: ui.View<ChromeAction>,
 ) {
     let card_style = overlay_card_style(theme, mut v)
-    let entry_style = settings_card_style(false, theme, mut v)
-    let ver_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_bold(13.0) })
-    let sec_style = v.style(ui.Style { color: .Some(theme.accent_blood), font: font_medium(12.0) })
-    let item_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(12.0) })
+    let ver_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_bold(16.0) })
+    let date_style = v.style(ui.Style { color: .Some(theme.ink_faint), font: font_regular(11.5) })
+    let item_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(12.5) })
+    let hint_style = v.style(ui.Style { color: .Some(theme.ink_faint), font: font_regular(11.0) })
+    let comp_theme = to_component_theme(theme)
+    let timeline = curated_releases()
     v.col("changelog_overlay", ui.Box {
         w: .Fill
         max_w: OVERLAY_PANEL_W
         h: .Hug
-        max_h: 650.0
+        max_h: 660.0
         gap: 10.0
         pad: ui.Insets.all(16.0)
         style: card_style
@@ -53,43 +124,55 @@ pub fn draw_changelog_overlay(
         if available_release_info(releases.status) is .Some(info) {
             draw_available_banner(info, theme, mut v)
         }
+        artery.components.hairline("top_rule", false, comp_theme, mut v)
         v.scroll("changelog_list", ui.Box {
             w: .Fill
             h: .Hug
-            max_h: 500.0
-            gap: 8.0
-            pad: ui.Insets.xy(0.0, 4.0)
+            max_h: 510.0
+            gap: 0.0
         }) { mut v =>
-            if releases.changelog_entries.is_empty() {
-                overlay_empty("Sin notas cargadas.", theme, mut v)
-            }
-            for i in 0..releases.changelog_entries.len() {
-                let entry = releases.changelog_entries[i]
-                let header = if entry.date.is_empty() {
-                    "v${entry.version}"
-                } else {
-                    "v${entry.version} · ${entry.date}"
-                }
+            for i in 0..timeline.len() {
+                let rel = timeline[i]
                 v.col_at("cl_entry", i, ui.Box {
                     w: .Fill
                     h: .Hug
-                    gap: 4.0
-                    pad: ui.Insets.all(10.0)
-                    style: entry_style
+                    gap: 8.0
+                    pad: ui.Insets.xy(2.0, 14.0)
                 }) { mut v =>
-                    v.text("version", header, ver_style)
-                    for s in 0..entry.sections.len() {
-                        let sec = entry.sections[s]
-                        v.text("sec_$s", sec.heading.clone(), sec_style)
-                        for b in 0..sec.items.len() {
-                            v.text("item_${s}_$b", "• ${sec.items[b]}", item_style)
+                    v.row("entry_head", ui.Box {
+                        w: .Fill
+                        h: .Hug
+                        gap: 8.0
+                        align: .Center
+                        justify: .SpaceBetween
+                    }) { mut v =>
+                        v.row("ver_meta", ui.Box { w: .Hug, h: .Hug, gap: 10.0, align: .Baseline }) { mut v =>
+                            v.text("version", rel.version.clone(), ver_style)
+                            v.text("date", rel.date.clone(), date_style)
+                        }
+                        if rel.is_current {
+                            bp_stamp_badge("current_stamp", "ACTUAL", true, theme, mut v)
                         }
                     }
+                    for s in 0..rel.notes.len() {
+                        let note = rel.notes[s]
+                        v.row("note_row_$s", ui.Box {
+                            w: .Fill
+                            h: .Hug
+                            gap: 10.0
+                            align: .Start
+                        }) { mut v =>
+                            bp_stamp_badge("badge_$s", note.category.clone(), note.accent, theme, mut v)
+                            v.text("item_$s", note.text.clone(), item_style)
+                        }
+                    }
+                }
+                if i + 1u64 < timeline.len() {
+                    artery.components.hairline("sep_$i", false, comp_theme, mut v)
                 }
             }
             v.spacer("changelog_tail", .Fill, .Fixed { pt: 16.0 })
         }
-        let hint_style = v.style(ui.Style { color: .Some(theme.ink_faint), font: font_regular(11.0) })
         v.text("changelog_hint", "Desliza para ver versiones anteriores.", hint_style)
     }
 }
