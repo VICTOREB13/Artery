@@ -43,8 +43,6 @@ static void apply_vis_snap(TabVisSnap *s) {
         if (s->show) {
             (void)SetWindowPos(s->hwnd, HWND_TOP, 0, 0, s->w, s->h,
                                SWP_NOACTIVATE | SWP_SHOWWINDOW);
-            (void)RedrawWindow(s->hwnd, NULL, NULL,
-                               RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
         } else {
             (void)SetWindowPos(s->hwnd, NULL, 0, 0, s->w, s->h,
                                SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW);
@@ -102,13 +100,16 @@ void artery_cef_on_browser_created(uint32_t slot, uint32_t gen, cef_browser_t *b
     if (h) h->base.release(&h->base);
     TabVisSnap snap = { 0 }; uint32_t reject = 0u, has_p = 0u;
     uint64_t plen = 0u; uint8_t pbuf[ARTERY_CEF_PENDING_MAX];
+    cef_browser_t *rejected = NULL;
     AcquireSRWLockExclusive(&g_cef.tab_lock);
     ArteryCefTab *t = &g_cef.tabs[slot];
-    if (!t->used || t->gen != gen || InterlockedCompareExchange(&g_cef.shutting_down, 0, 0) || t->closing) {
+    if (!t->used || t->gen != gen) {
+        browser->base.add_ref(&browser->base);
+        rejected = browser; reject = 1u;
+    } else if (InterlockedCompareExchange(&g_cef.shutting_down, 0, 0) || t->closing) {
         browser->base.add_ref(&browser->base);
         t->browser = browser; t->browser_id = bid; t->child_hwnd = child; t->creating = 0u; t->closing = 1u;
-        g_cef.close_pending_mask |= (1u << slot);
-        reject = 1u;
+        g_cef.close_pending_mask |= (1u << slot); reject = 1u;
     } else {
         browser->base.add_ref(&browser->base);
         t->browser = browser; t->browser_id = bid; t->child_hwnd = child; t->creating = 0u;
@@ -121,7 +122,7 @@ void artery_cef_on_browser_created(uint32_t slot, uint32_t gen, cef_browser_t *b
     ReleaseSRWLockExclusive(&g_cef.tab_lock);
     if (reject) {
         if (child && IsWindow(child)) ShowWindow(child, SW_HIDE);
-        artery_cef_schedule_pump(0);
+        if (rejected) close_browser_ref(rejected); else artery_cef_schedule_pump(0);
         return;
     }
     apply_vis_snap(&snap);

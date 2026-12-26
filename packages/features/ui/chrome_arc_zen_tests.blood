@@ -1,4 +1,4 @@
-namespace artery.chrome_ui
+namespace artery.ui
 
 // Topbar v3 Arc/Zen: no redundant Ir/Min, inline Ctrl+K inside omnibox, HTTPS shield
 test "Arc/Zen topbar omits Go/Min boxes and embeds Ctrl+K inside elevated omnibox" {
@@ -13,8 +13,8 @@ test "Arc/Zen topbar omits Go/Min boxes and embeds Ctrl+K inside elevated omnibo
     let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w.step_with(h.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
 
-    let bar = ui.key("chrome").child("main").child("topbar").child("bar")
-    let sb_header = ui.key("chrome").child("sidebar").child("sidebar_inner").child("sidebar_header")
+    let bar = ui.key("chrome").child("shell_row").child("main").child("topbar").child("bar")
+    let sb_header = ui.key("chrome").child("shell_row").child("sidebar").child("sidebar_inner").child("sidebar_header")
     assert w.rect_of(bar.child("sidebar_toggle")) is .None
     assert w.rect_of(sb_header.child("sidebar_toggle")) is .Some(_)
     assert w.rect_of(bar.child("star_slot").child("bookmark_star")) is .Some(_)
@@ -44,7 +44,7 @@ test "framed StartPage shell applies VIEWPORT_INSET and accepts uploaded ChromeI
     let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w.step_with(f, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
 
-    let host = ui.key("chrome").child("main").child("viewport_frame_host")
+    let host = ui.key("chrome").child("shell_row").child("main").child("viewport_frame_host")
     let frame_box = host.child("viewport_frame")
     assert w.rect_of(host) is .Some(_)
     assert w.rect_of(frame_box) is .Some(_)

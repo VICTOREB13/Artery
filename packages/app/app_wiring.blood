@@ -14,11 +14,10 @@ const VK_W: u32 = 0x57u32
 const VK_F5: u32 = 0x74u32
 
 pub fn omnibox_key() -> ui.Id {
-    ui.key("shell").child("chrome").child("main").child("topbar").child("bar").child("omnibox_box").child("omnibox")
+    ui.key("shell").child("chrome").child("shell_row").child("main").child("topbar").child("bar").child("omnibox_box").child("omnibox")
 }
-
 priv fn palette_key() -> ui.Id {
-    ui.key("shell").child("chrome").child("main").child("overlay_host").child("palette_overlay").child("palette_input_box").child("palette_input")
+    ui.key("shell").child("chrome").child("shell_row").child("main").child("overlay_host").child("palette_overlay").child("palette_input_box").child("palette_input")
 }
 
 /// Focuses the native Win32 host window and targets a specific GPU input key.
@@ -114,7 +113,7 @@ priv fn run_palette_cmd(cmd: artery.command_palette.PaletteCommand, mut state: A
 }
 
 /// Dispatches all v0.3.0 `ChromeAction` variants across feature controllers and stores.
-pub fn handle_chrome_action(mut state: AppState, move action: artery.chrome_ui.ChromeAction, mut cmds: ui.Cmds<AppMsg>)
+pub fn handle_chrome_action(mut state: AppState, move action: artery.ui.ChromeAction, mut cmds: ui.Cmds<AppMsg>)
     needs { artery.cef_win.ArteryCefRaw, artery.webview2_win.ArteryWv2Raw, artery.core.WebEngine, artery.core.BrowserChrome, artery.core.WorkspaceStore, artery.core.HistoryStore, artery.core.BookmarkStore, artery.core.LocalImporterPort, artery.core.ReleaseGateway, std.sys.Stdio }
 {
     match move action {
@@ -184,18 +183,21 @@ pub fn handle_chrome_action(mut state: AppState, move action: artery.chrome_ui.C
         .CloseOverlay => { state.overlay = .None; state.suggestions = []; artery.command_palette.handle_msg(mut state.palette, .Close) }
         .ToggleBookmark => {
             let url = state.nav.active_url.clone()
-            let title = if state.nav.title.is_empty() { url.clone() } else { state.nav.title.clone() }
-            let was_saved = artery.chrome_ui.is_url_bookmarked(state.bookmarks, url)
-            artery.bookmarks.handle_msg(mut state.bookmarks, .Toggle { url, title, folder: "Marcadores" })
-            state.star_burst_ticks = 5u64
-            show_toast(mut state, if was_saved { "Marcador quitado." } else { "Marcador guardado." }, 24u64)
+            if !url.trim().is_empty() {
+                let title = if state.nav.title.is_empty() { url.clone() } else { state.nav.title.clone() }
+                let was_saved = artery.ui.is_url_bookmarked(state.bookmarks, url)
+                artery.bookmarks.handle_msg(mut state.bookmarks, .Toggle { url, title, folder: "Marcadores" })
+                state.star_burst_ticks = if was_saved { 0u64 } else { 10u64 }
+                state.star_pop_ticks = if was_saved { 0u64 } else { 4u64 }
+                show_toast(mut state, if was_saved { "Marcador quitado." } else { "Marcador guardado." }, 24u64)
+            }
         }
         .RemoveBookmark(url) => artery.bookmarks.handle_msg(mut state.bookmarks, .Remove { url }),
         .SearchHistory(q) => artery.history.handle_msg(mut state.history, .EditQuery(q)),
         .ClearHistory => artery.history.handle_msg(mut state.history, .ClearAll),
         .RunImport(profile_id) => run_import_profile(mut state, profile_id),
-        .CycleTheme => { state.theme_id = artery.chrome_ui.next_theme(state.theme_id); show_toast(mut state, "Tema: ${artery.chrome_ui.theme_label(state.theme_id)}", 20u64) }
-        .SelectTheme(tid) => { state.theme_id = tid; show_toast(mut state, "Tema: ${artery.chrome_ui.theme_label(tid)}", 20u64) }
+        .CycleTheme => { state.theme_id = artery.ui.next_theme(state.theme_id); show_toast(mut state, "Tema: ${artery.ui.theme_label(state.theme_id)}", 20u64) }
+        .SelectTheme(tid) => { state.theme_id = tid; show_toast(mut state, "Tema: ${artery.ui.theme_label(tid)}", 20u64) }
         .SetMemoryProfile(prof) => apply_memory_profile(mut state, prof)
         .ToggleTrackerBlock => toggle_tracker_blocking(mut state)
         .TrimMemory => { run_trim_memory(mut state); show_toast(mut state, "Memoria RAM liberada.", 24u64) }
@@ -207,14 +209,7 @@ pub fn handle_chrome_action(mut state: AppState, move action: artery.chrome_ui.C
             let _ = artery.releases.handle_msg(mut state.releases, .CheckNow)
         }
         .ApplyUpdate => {
-            let msg = artery.releases.ReleasesMsg.ApplyAvailable {
-                install_dir: state.install_dir.clone()
-                dest_dir: state.updates_dir.clone()
-                updater_script: state.updater_script.clone()
-            }
-            if artery.releases.handle_msg(mut state.releases, move msg) {
-                cmds.quit()
-            }
+            if artery.releases.handle_msg(mut state.releases, .ApplyAvailable { install_dir: state.install_dir.clone(), dest_dir: state.updates_dir.clone(), updater_script: state.updater_script.clone() }) { cmds.quit() }
         }
         .OpenUrl(url) => {
             state.overlay = .None

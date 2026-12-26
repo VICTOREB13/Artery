@@ -61,11 +61,10 @@ static void CEF_CALLBACK app_on_before_cmd(cef_app_t *self, const cef_string_t *
     cmd_sw(cmd, "disable-features",
            "Translate,OptimizationHints,MediaRouter,CalculateNativeWinOcclusion,"
            "InterestFeedContentSuggestions");
-    cmd_sw(cmd, "enable-features", "IntensiveWakeUpThrottling");
     cmd_sw(cmd, "enable-smooth-scrolling", NULL);
     cmd_sw(cmd, "enable-gpu-rasterization", NULL);
-    cmd_sw(cmd, "disk-cache-size", "33554432");
-    cmd_sw(cmd, "media-cache-size", "16777216");
+    cmd_sw(cmd, "enable-accelerated-2d-canvas", NULL);
+    cmd_sw(cmd, "disk-cache-size", "268435456");
     if (g_cef.eco_profile != 0u) {
         cmd_sw(cmd, "renderer-process-limit", "2");
     } else {

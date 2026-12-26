@@ -1,7 +1,5 @@
 namespace artery.components
 
-pub const OVERLAY_RADIUS_DEFAULT: f32 = 2.0
-
 pub fn segment_track<Msg>(theme: DesignTheme, mut v: ui.View<Msg>) -> ui.StyleId {
     v.style(ui.Style {
         bg: .Some(theme.surface_sunken)
@@ -29,7 +27,6 @@ pub fn segmented_chip<Msg>(
         border_w: if active { HAIRLINE_H } else { 0.0 }
         radius: CONTROL_RADIUS
         corners: .Rounded
-        pressed_opacity: .Some(0.84)
         transition: .Curve(policy.scale_spring(SPRING_HIGHLIGHT))
         color: .Some(if active { theme.accent_ink } else { theme.ink_quiet })
         font: font_medium_aligned(12.0, .Center)
@@ -37,6 +34,7 @@ pub fn segmented_chip<Msg>(
         text_trim: .Cap
     })
     v.button_box(key, label, .Fill, .Fixed { pt: 28.0 }, style, move action)
+    v.describe(if active { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
 }
 
 /// Shared-geometry sliding plate segment (`v.shared`) keeping text sharp at 1.0x.
@@ -65,7 +63,6 @@ pub fn sliding_segment_item<Msg>(
         pressed_bg: .Some(if active { ui.Color.clear() } else { theme.surface_selected })
         radius: CONTROL_RADIUS
         corners: .Rounded
-        pressed_opacity: .Some(0.84)
         transition: .Curve(policy.scale_spring(SPRING_HIGHLIGHT))
         color: .Some(if active { theme.accent_ink } else { theme.ink_quiet })
         font: if active { font_bold(11.5) } else { font_medium_aligned(11.5, .Center) }
@@ -81,6 +78,7 @@ pub fn sliding_segment_item<Msg>(
             v.decorative()
         }
         v.button_box("btn", label, .Fill, .Fill, btn_style, move action)
+        v.describe(if active { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
     }
 }
 
@@ -103,7 +101,6 @@ pub fn toggle_row<Msg>(
         border_w: HAIRLINE_H
         radius: CONTROL_RADIUS
         corners: .Rounded
-        pressed_opacity: .Some(0.84)
         transition: .Curve(policy.scale_spring(SPRING_HIGHLIGHT))
     })
     let title_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(12.5) })
@@ -130,7 +127,7 @@ pub fn toggle_row<Msg>(
     })
     let knob_style = v.style(ui.Style {
         bg: .Some(if checked { theme.accent_ink } else { theme.ink_text })
-        radius: 1.0
+        radius: CONTROL_RADIUS * 0.5
         corners: .Rounded
         transition: .Curve(policy.scale_spring(SPRING_THUMB))
     })

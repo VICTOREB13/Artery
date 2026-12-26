@@ -1,4 +1,4 @@
-namespace artery.chrome_ui
+namespace artery.ui
 
 priv fn sample_release() -> artery.core.ReleaseInfo {
     artery.core.ReleaseInfo {
@@ -21,7 +21,7 @@ test "settings overlay renders brand fallback, theme swatch cards, and update ch
     let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w.step_with(h.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
 
-    let card = ui.key("chrome").child("main").child("overlay_host").child("settings_overlay").child("settings_scroll")
+    let card = ui.key("chrome").child("shell_row").child("main").child("overlay_host").child("settings_overlay").child("settings_scroll")
     assert w.rect_of(card) is .Some(_)
     let brand = card.child("brand_card")
     assert w.rect_of(brand.child("ve_logo_fallback")) is .Some(_)
@@ -62,7 +62,7 @@ test "settings overlay renders dual-theme GPU logo images and update actions" {
     let w_dark = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w_dark.step_with(h_dark.frame, mut sh_dark, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
 
-    let card = ui.key("chrome").child("main").child("overlay_host").child("settings_overlay").child("settings_scroll")
+    let card = ui.key("chrome").child("shell_row").child("main").child("overlay_host").child("settings_overlay").child("settings_scroll")
     assert w_dark.rect_of(card.child("brand_card").child("ve_logo")) is .Some(_)
     assert w_dark.rect_of(card.child("brand_card").child("ve_logo_fallback")) is .None
     let updates = card.child("updates_card").child("updates_actions")
@@ -93,7 +93,7 @@ test "changelog overlay shows available banner and parsed entries" {
     let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w.step_with(h.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
 
-    let card = ui.key("chrome").child("main").child("overlay_host").child("changelog_overlay")
+    let card = ui.key("chrome").child("shell_row").child("main").child("overlay_host").child("changelog_overlay")
     assert w.rect_of(card.child("available_banner")) is .Some(_)
     assert w.rect_of(card.child("changelog_list").child("cl_entry").index(0u64)) is .Some(_)
     click_center(mut h, mut w, card.child("available_banner").child("banner_actions").child("btn_apply_update"))
@@ -106,7 +106,7 @@ test "sidebar dock shows update dot only when update is available and footer ope
     let f_clean = make_frame()
     let w_clean = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w_clean.step_with(f_clean, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
-    let dock = ui.key("chrome").child("sidebar").child("sidebar_inner").child("sidebar_dock_box").child("icon_dock")
+    let dock = ui.key("chrome").child("shell_row").child("sidebar").child("sidebar_inner").child("sidebar_dock_box").child("icon_dock")
     assert w_clean.rect_of(dock.child("slot_4").child("btn_changelog")) is .Some(_)
     assert w_clean.rect_of(dock.child("slot_5").child("btn_settings")) is .Some(_)
     assert w_clean.rect_of(dock.child("slot_5").child("btn_settings").child("dot")) is .None
@@ -118,7 +118,7 @@ test "sidebar dock shows update dot only when update is available and footer ope
     let _ = w_upd.step_with(h_upd.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
     assert w_upd.rect_of(dock.child("slot_5").child("btn_settings").child("dot")) is .Some(_)
 
-    let footer = ui.key("chrome").child("main").child("viewport_frame_host").child("viewport_frame").child("brand_footer_host").child("brand_footer")
+    let footer = ui.key("chrome").child("shell_row").child("main").child("viewport_frame_host").child("viewport_frame").child("brand_footer_host").child("brand_footer")
     assert w_upd.rect_of(footer) is .Some(_)
     click_center(mut h_upd, mut w_upd, footer)
     assert h_upd.actions.len() == 1u64
@@ -144,7 +144,7 @@ test "settings overlay renders perf card toggle rows and emits profile, tracker,
     let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w.step_with(h.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
 
-    let perf = ui.key("chrome").child("main").child("overlay_host").child("settings_overlay").child("settings_scroll").child("perf_section")
+    let perf = ui.key("chrome").child("shell_row").child("main").child("overlay_host").child("settings_overlay").child("settings_scroll").child("perf_section")
     assert w.rect_of(perf.child("perf_runtime")) is .Some(_)
     assert w.rect_of(perf.child("btn_tracker_toggle").child("switch").child("rail").child("knob")) is .Some(_)
     assert w.rect_of(perf.child("btn_site_allowlist").child("switch").child("rail").child("knob")) is .Some(_)
@@ -178,9 +178,9 @@ test "settings overlay hides site allowlist row when current_host is empty and s
     let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w.step_with(f, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
 
-    let perf = ui.key("chrome").child("main").child("overlay_host").child("settings_overlay").child("settings_scroll").child("perf_section")
+    let perf = ui.key("chrome").child("shell_row").child("main").child("overlay_host").child("settings_overlay").child("settings_scroll").child("perf_section")
     assert w.rect_of(perf.child("btn_site_allowlist")) is .None
-    let row0 = ui.key("chrome").child("sidebar").child("sidebar_inner").child("tabs_scroll").child("tab").index(f.tabs.tabs[0].id)
+    let row0 = ui.key("chrome").child("shell_row").child("sidebar").child("sidebar_inner").child("tabs_scroll").child("tab").index(f.tabs.tabs[0].id)
     assert w.rect_of(row0) is .Some(_)
     assert w.rect_of(row0.child("indicator")) is .Some(_)
     assert w.rect_of(row0.child("select").child("moon")) is .Some(_)
@@ -194,7 +194,7 @@ test "changelog overlay renders clean backtick-free entries and trailing spacer"
     let sh = ui.Window.headless(.Dark)
     let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w.step_with(f, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
-    let list = ui.key("chrome").child("main").child("overlay_host").child("changelog_overlay").child("changelog_list")
+    let list = ui.key("chrome").child("shell_row").child("main").child("overlay_host").child("changelog_overlay").child("changelog_list")
     assert w.rect_of(list.child("cl_entry").index(0u64)) is .Some(_)
     assert w.rect_of(list.child("changelog_tail")) is .Some(_)
 }
@@ -213,7 +213,7 @@ test "settings overlay renders CefMinimal runtime mode and equal-width perf acti
     let sh = ui.Window.headless(.Dark)
     let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w.step_with(f, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
-    let perf = ui.key("chrome").child("main").child("overlay_host").child("settings_overlay").child("settings_scroll").child("perf_section")
+    let perf = ui.key("chrome").child("shell_row").child("main").child("overlay_host").child("settings_overlay").child("settings_scroll").child("perf_section")
     assert w.rect_of(perf.child("perf_runtime")) is .Some(_)
     let actions = perf.child("perf_stats_row").child("perf_actions_row")
     let r_discard = w.rect_of(actions.child("btn_discard_inactive"))

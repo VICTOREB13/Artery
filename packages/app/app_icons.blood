@@ -1,8 +1,12 @@
 namespace artery.app
 
-const ICON_RASTER_PX: u64 = 32u64
+const ICON_RASTER_PX: u64 = 48u64
 const ICON_INK_DARK_THEME: str = "#dee2e7"
 const ICON_INK_LIGHT_THEME: str = "#1e2227"
+const ICON_ACCENT_DARK: str = "#ff2542"
+const ICON_ACCENT_LIGHT: str = "#c81830"
+const ICON_OK_DARK: str = "#38d996"
+const ICON_OK_LIGHT: str = "#167a54"
 
 const ICON_STROKE_CHROME: str = "2.25"
 
@@ -95,15 +99,17 @@ priv fn upload_one_icon(
 priv fn upload_icon_set(
     mut sh: ui.Window,
     hex_color: str,
-) -> artery.chrome_ui.ChromeIcons needs { ui.WindowHost, std.sys.Fs } {
-    artery.chrome_ui.ChromeIcons {
+    accent_hex: str,
+    ok_hex: str,
+) -> artery.ui.ChromeIcons needs { ui.WindowHost, std.sys.Fs } {
+    artery.ui.ChromeIcons {
         sidebar: upload_one_icon(mut sh, "sidebar", hex_color)
         arrow_left: upload_one_icon(mut sh, "arrow-left", hex_color)
         arrow_right: upload_one_icon(mut sh, "arrow-right", hex_color)
         rotate_cw: upload_one_icon(mut sh, "rotate-cw", hex_color)
         home: upload_one_icon(mut sh, "home", hex_color)
         star: upload_one_icon(mut sh, "star", hex_color)
-        star_fill: upload_one_icon(mut sh, "star-fill", hex_color)
+        star_fill: upload_one_icon(mut sh, "star-fill", accent_hex)
         plus: upload_one_icon(mut sh, "plus", hex_color)
         close: upload_one_icon(mut sh, "x", hex_color)
         search: upload_one_icon(mut sh, "search", hex_color)
@@ -114,7 +120,7 @@ priv fn upload_icon_set(
         sparkles: upload_one_icon(mut sh, "sparkles", hex_color)
         settings: upload_one_icon(mut sh, "settings", hex_color)
         palette: upload_one_icon(mut sh, "palette", hex_color)
-        shield: upload_one_icon(mut sh, "shield", hex_color)
+        shield: upload_one_icon(mut sh, "shield", ok_hex)
         moon: upload_one_icon(mut sh, "moon", hex_color)
         panel_top: upload_one_icon(mut sh, "panel-top", hex_color)
     }
@@ -133,8 +139,8 @@ pub fn try_upload_chrome_icons(
     let leased = r.take_slot(ix)
     if move leased is .Some(lw) {
         defer r.restore_slot(ix, move lw)
-        state.icons_dark = upload_icon_set(mut lw.sh, ICON_INK_DARK_THEME)
-        state.icons_light = upload_icon_set(mut lw.sh, ICON_INK_LIGHT_THEME)
+        state.icons_dark = upload_icon_set(mut lw.sh, ICON_INK_DARK_THEME, ICON_ACCENT_DARK, ICON_OK_DARK)
+        state.icons_light = upload_icon_set(mut lw.sh, ICON_INK_LIGHT_THEME, ICON_ACCENT_LIGHT, ICON_OK_LIGHT)
         state.icons_uploaded = true
         if state.smoke_mode {
             let ok = !state.icons_dark.sidebar.is_none() && !state.icons_dark.settings.is_none()

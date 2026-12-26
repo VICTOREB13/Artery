@@ -24,6 +24,7 @@ pub const SPRING_PILL: ui.motion.Spring = SPRING_SELECTION
 pub const SPRING_BOUNCE_S: ui.motion.Spring = ui.motion.Spring { duration: 0.24, bounce: 0.28 }
 pub const SPRING_SPIN_S: ui.motion.Spring = ui.motion.Spring { duration: 0.44, bounce: 0.12 }
 
+pub const TOKEN_PRESS: ui.motion.Token = ui.motion.Token { enter: SPRING_PRESS, exit: SPRING_PRESS }
 pub const TOKEN_BOUNCE: ui.motion.Token = ui.motion.Token { enter: SPRING_BOUNCE_S, exit: SPRING_DISMISS }
 pub const TOKEN_SPIN: ui.motion.Token = ui.motion.Token { enter: SPRING_SPIN_S, exit: SPRING_SPIN_S }
 pub const TOKEN_PANEL: ui.motion.Token = ui.motion.Token { enter: SPRING_DIALOG, exit: SPRING_DISMISS }

@@ -73,8 +73,8 @@ pub fn loading_beam<Msg>(key: str, active: bool, width_pt: f32, accent: ui.Color
 pub fn star_burst_fx<Msg>(key: str, progress: f32, accent: ui.Color, policy: MotionPolicy, mut v: ui.View<Msg>) {
     if !policy.allows_spatial() { return }
     let p = if progress < 0.0 { 0.0 } else if progress > 1.0 { 1.0 } else { progress }
-    if p <= 0.01 || p >= 0.99 { return }
-    let alpha = (1.0 - p) * 0.88
+    if p <= 0.01 || p >= 0.995 { return }
+    let alpha = (1.0 - p) * 0.90
     let ring_r = 5.0 + p * 10.0
     let inner = 6.0 + p * 4.5
     let outer = 9.5 + p * 7.5
@@ -109,7 +109,7 @@ pub fn toast_banner<Msg>(key: str, text: str, theme: DesignTheme, policy: Motion
         fade_enter: true
         fade_exit: true
         enter_dy: if policy.allows_spatial() { 10.0 } else { 0.0 }
-        transition: .Curve(policy.scale_spring(if policy.allows_spatial() { SPRING_TOAST } else { SPRING_DISMISS }))
+        transition: .Curve(if policy.allows_spatial() { policy.scale_spring(SPRING_TOAST) } else { policy.fade_spring(SPRING_DISMISS) })
     })
     let txt_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(12.0) })
     v.row(key, ui.Box {
@@ -120,7 +120,6 @@ pub fn toast_banner<Msg>(key: str, text: str, theme: DesignTheme, policy: Motion
         pad: ui.Insets.xy(10.0, 0.0)
         style: box_style
     }) { mut v =>
-        v.decorative()
         pulse_dot("toast_pulse", false, theme.accent_pulse, policy, mut v)
         v.text("toast_txt", text, txt_style)
     }

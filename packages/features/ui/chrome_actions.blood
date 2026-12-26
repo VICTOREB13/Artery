@@ -1,4 +1,4 @@
-namespace artery.chrome_ui
+namespace artery.ui
 
 // Active GPU overlay rendered when WebView2 is hidden (ADR-07).
 @derive(Copy, Eq, Show)
@@ -61,6 +61,18 @@ pub enum ChromeAction {
     SetChangelogFilter(ChangelogFilter)
 }
 
+/// Reactive topbar micro-animation snapshot driven by `AppState` pulse ticks.
+@derive(Copy)
+pub struct TopbarFx {
+    pub reload_nonce: u64 = 0u64
+    pub back_pulsing: bool = false
+    pub fwd_pulsing: bool = false
+    pub reload_pulsing: bool = false
+    pub home_bouncing: bool = false
+    pub star_pop_on: bool = false
+    pub star_burst_progress: f32 = 0.0
+}
+
 /// Aggregated snapshot rendered by `draw_chrome_v3`.
 pub struct ChromeFrame {
     pub nav: artery.navigation.NavState
@@ -84,8 +96,13 @@ pub struct ChromeFrame {
     pub home_nonce: u64 = 0u64
     pub changelog_filter: ChangelogFilter = .All
     pub toast_text: str = ""
+    pub back_pulsing: bool = false
+    pub fwd_pulsing: bool = false
+    pub reload_pulsing: bool = false
     pub home_bouncing: bool = false
+    pub star_pop_on: bool = false
     pub star_burst_on: bool = false
+    pub star_burst_progress: f32 = 0.0
     pub motion: artery.components.MotionPolicy = artery.components.MotionPolicy.default()
 }
 

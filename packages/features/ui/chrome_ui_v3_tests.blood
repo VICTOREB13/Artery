@@ -1,4 +1,4 @@
-namespace artery.chrome_ui
+namespace artery.ui
 
 priv struct V3Harness {
     frame: ChromeFrame
@@ -86,25 +86,14 @@ test "three Artery themes match design_system tokens and cycle cleanly" {
     assert theme_label(.EditorialLight) == "Editorial Light"
     assert theme_label(.HemoNight) == "Hemo Night"
 
-    assert SIDEBAR_W == 240.0
-    assert VIEWPORT_INSET == 0.0
-    assert COMPACT_STRIP_H == 6.0
-    assert PALETTE_MAX_W == 560.0
-    assert PALETTE_MAX_ROWS == 8u64
-    assert OMNIBOX_V3_H == 36.0
-    assert START_SEARCH_H == 50.0
-    assert START_SEARCH_MAX_W == 600.0
-    assert TAB_ROW_H == 34.0
-    assert TAB_INDICATOR_W == 2.0
-    assert TAB_INDICATOR_H == 14.0
-    assert SPRING_PANEL.duration == 0.30
-    assert SPRING_PANEL.bounce == 0.0
-    assert SPRING_CONTROL.duration == 0.15
-    assert SPRING_CONTROL.bounce == 0.0
-    assert SPRING_BOUNCE_S.duration == 0.24
-    assert SPRING_BOUNCE_S.bounce == 0.28
-    assert SPRING_SPIN_S.duration == 0.44
-    assert SPRING_SPIN_S.bounce == 0.12
+    assert SIDEBAR_W == 240.0 && VIEWPORT_INSET == 0.0 && COMPACT_STRIP_H == 6.0
+    assert PALETTE_MAX_W == 560.0 && PALETTE_MAX_ROWS == 8u64 && OMNIBOX_V3_H == 36.0
+    assert START_SEARCH_H == 50.0 && START_SEARCH_MAX_W == 600.0
+    assert TAB_ROW_H == 34.0 && TAB_INDICATOR_W == 2.0 && TAB_INDICATOR_H == 14.0
+    assert SPRING_PANEL.duration == 0.30 && SPRING_PANEL.bounce == 0.0
+    assert SPRING_CONTROL.duration == 0.15 && SPRING_CONTROL.bounce == 0.0
+    assert SPRING_BOUNCE_S.duration == 0.24 && SPRING_BOUNCE_S.bounce == 0.28
+    assert SPRING_SPIN_S.duration == 0.44 && SPRING_SPIN_S.bounce == 0.12
 }
 
 // Business Happy Path: Zen sidebar 240px, 2-col pinned tiles, single-row 6-icon dock
@@ -125,7 +114,7 @@ test "Zen sidebar renders at 240px with segmented workspaces, pinned grid, and i
     let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w.step_with(h.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
 
-    let sidebar = ui.key("chrome").child("sidebar")
+    let sidebar = ui.key("chrome").child("shell_row").child("sidebar")
     assert w.rect_of(sidebar) is .Some(_)
     if w.rect_of(sidebar) is .Some(sr) {
         assert sr.w == SIDEBAR_W
@@ -168,13 +157,13 @@ test "compact mode hides topbar into 6px strip and click reveals toolbar" {
     let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w.step_with(h.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
 
-    assert w.rect_of(ui.key("chrome").child("sidebar")) is .None
-    let strip = ui.key("chrome").child("main").child("compact_strip")
+    assert w.rect_of(ui.key("chrome").child("shell_row").child("sidebar")) is .None
+    let strip = ui.key("chrome").child("shell_row").child("main").child("compact_strip")
     assert w.rect_of(strip) is .Some(_)
     if w.rect_of(strip) is .Some(r) {
         assert r.h == COMPACT_STRIP_H
     }
-    assert w.rect_of(ui.key("chrome").child("main").child("topbar")) is .None
+    assert w.rect_of(ui.key("chrome").child("shell_row").child("main").child("topbar")) is .None
 
     click_center(mut h, mut w, strip)
     assert h.actions.len() == 1u64
@@ -196,7 +185,7 @@ test "command palette overlay respects 560px max width, 8 row cap, and Esc chip"
     let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w.step_with(h.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
 
-    let host = ui.key("chrome").child("main").child("overlay_host")
+    let host = ui.key("chrome").child("shell_row").child("main").child("overlay_host")
     let card = host.child("palette_overlay")
     assert w.rect_of(card) is .Some(_)
     assert w.rect_of(card.child("palette_input_box").child("kbd_esc")) is .Some(_)
@@ -219,7 +208,7 @@ test "focused omnibox and palette_input dispatch v.on_key actions and row click 
     let h_omni = V3Harness { frame: f_omni }
     let w_omni = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w_omni.step_with(h_omni.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
-    let omni = ui.key("chrome").child("main").child("topbar").child("bar").child("omnibox_box").child("omnibox")
+    let omni = ui.key("chrome").child("shell_row").child("main").child("topbar").child("bar").child("omnibox_box").child("omnibox")
     send_ev(mut h_omni, mut w_omni, .Focus { id: omni })
     send_ev(mut h_omni, mut w_omni, .Key { key: .Enter, mods: ui.Mods {} })
     send_ev(mut h_omni, mut w_omni, .Key { key: .Escape, mods: ui.Mods {} })
@@ -233,7 +222,7 @@ test "focused omnibox and palette_input dispatch v.on_key actions and row click 
     let h_pal = V3Harness { frame: f_pal }
     let w_pal = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
     let _ = w_pal.step_with(h_pal.frame, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
-    let card = ui.key("chrome").child("main").child("overlay_host").child("palette_overlay")
+    let card = ui.key("chrome").child("shell_row").child("main").child("overlay_host").child("palette_overlay")
     let pal_input = card.child("palette_input_box").child("palette_input")
     send_ev(mut h_pal, mut w_pal, .Focus { id: pal_input })
     send_ev(mut h_pal, mut w_pal, .Key { key: .Down, mods: ui.Mods {} })
@@ -252,7 +241,7 @@ test "focused omnibox and palette_input dispatch v.on_key actions and row click 
 // Overlays: Suggestions, History, Bookmarks, Importer
 test "suggestions, history, bookmarks, and importer overlays render and emit actions" {
     let sh = ui.Window.headless(.Dark)
-    let host = ui.key("chrome").child("main").child("overlay_host")
+    let host = ui.key("chrome").child("shell_row").child("main").child("overlay_host")
 
     let f_sug = make_frame()
     f_sug.overlay = .Suggestions
@@ -290,4 +279,19 @@ test "suggestions, history, bookmarks, and importer overlays render and emit act
     assert w_imp.rect_of(imp_btn) is .Some(_)
     click_center(mut h_imp, mut w_imp, imp_btn)
     assert h_imp.actions.len() == 1u64 && h_imp.actions[0] is .RunImport(_)
+}
+
+test "toast_layer floats over chrome stack without splitting main width" {
+    let f = make_frame()
+    f.tabs.sidebar_open = false
+    f.toast_text = "Marcador guardado."
+    let sh = ui.Window.headless(.Dark)
+    let w = ui.Scene.open<ChromeAction>(256u64, 1280.0, 820.0)
+    let _ = w.step_with(f, mut sh, ui.OutlineText {}, { st, mut v => draw_chrome_v3(st, mut v) })
+    let main_r = w.rect_of(ui.key("chrome").child("shell_row").child("main"))
+    let toast_r = w.rect_of(ui.key("chrome").child("toast_layer").child("toast"))
+    assert main_r is .Some(_) && toast_r is .Some(_)
+    if main_r is .Some(mr) && toast_r is .Some(tr) {
+        assert mr.w == 1280.0 && tr.x > 900.0 && tr.y > 700.0
+    }
 }

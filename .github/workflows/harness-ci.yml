@@ -105,7 +105,7 @@ jobs:
             'artery\.core',
             'artery\.tabs',
             'artery\.navigation',
-            'artery\.chrome_ui',
+            'artery\.ui',
             '\bTOP_BAR_H\b',
             '\bSIDEBAR_W\b',
             '\bOMNIBOX_',

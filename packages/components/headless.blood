@@ -38,6 +38,14 @@ pub fn MotionPolicy.scale_spring(p: MotionPolicy, s: ui.motion.Spring) -> ui.mot
     ui.motion.Spring { duration: s.duration * t, bounce: s.bounce }
 }
 
+pub fn MotionPolicy.fade_spring(p: MotionPolicy, s: ui.motion.Spring) -> ui.motion.Spring {
+    if p.reduced_motion {
+        return ui.motion.Spring { duration: 0.14, bounce: 0.0 }
+    }
+    let t = clamp_tempo(p.tempo)
+    ui.motion.Spring { duration: s.duration * t, bounce: 0.0 }
+}
+
 pub fn MotionPolicy.scale_token(p: MotionPolicy, tok: ui.motion.Token) -> ui.motion.Token {
     ui.motion.Token {
         enter: p.scale_spring(tok.enter)
@@ -62,12 +70,10 @@ pub fn ClosingState.open(mut s: ClosingState) {
 }
 
 pub fn ClosingState.begin_close(mut s: ClosingState, ticks: u64) {
-    if s.phase is .Open {
-        if ticks == 0u64 {
-            s.phase = .Closed
-        } else {
-            s.phase = .Closing { remaining_ticks: ticks }
-        }
+    match s.phase {
+        .Open => s.phase = if ticks == 0u64 { .Closed } else { .Closing { remaining_ticks: ticks } }
+        .Closing { .. } => s.phase = if ticks == 0u64 { .Closed } else { .Closing { remaining_ticks: ticks } }
+        .Closed => ()
     }
 }
 
@@ -118,6 +124,7 @@ pub fn RovingFocus.next(mut r: RovingFocus) {
 
 pub fn RovingFocus.prev(mut r: RovingFocus) {
     if r.count == 0u64 { r.index = 0u64; return }
+    if r.index >= r.count { r.index = r.count - 1u64; return }
     r.index = if r.index == 0u64 { r.count - 1u64 } else { r.index - 1u64 }
 }
 
@@ -179,8 +186,13 @@ pub fn HoldConfirm.cancel(mut h: HoldConfirm) {
 
 pub fn HoldConfirm.advance(mut h: HoldConfirm, dt_ms: u64) -> bool {
     if !h.holding { return false }
+    if h.target_ms == 0u64 {
+        h.holding = false
+        h.elapsed_ms = 0u64
+        return true
+    }
     let next = h.elapsed_ms + dt_ms
-    if next >= h.target_ms && h.target_ms > 0u64 {
+    if next >= h.target_ms {
         h.holding = false
         h.elapsed_ms = 0u64
         return true
