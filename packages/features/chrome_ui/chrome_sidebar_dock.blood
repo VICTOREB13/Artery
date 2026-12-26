@@ -1,5 +1,17 @@
 namespace artery.chrome_ui
 
+priv fn to_upper_label(s: str) -> str {
+    let out = std.text.with_capacity(s.len())
+    for c: u32 in s.chars() {
+        if c < 1114112u32 && (c < 55296u32 || c > 57343u32) {
+            std.text.push_char(mut out, std.text.upper_char(std.text.Char(c)))
+        } else {
+            std.text.push_scalar(mut out, c)
+        }
+    }
+    out
+}
+
 priv fn draw_sidebar_dock(
     tabs: artery.tabs.TabsState,
     theme: ArteryTheme,
@@ -8,49 +20,51 @@ priv fn draw_sidebar_dock(
     icons: ChromeIcons,
     mut v: ui.View<ChromeAction>,
 ) {
-    let sep_style = v.style(ui.Style { bg: .Some(theme.border_hairline) })
     let dock_style = v.style(ui.Style {
         bg: .Some(theme.surface_sunken)
         border: .Some(theme.border_hairline)
         border_w: HAIRLINE_H
-        radius: 11.0
-        corners: .Squircle
+        radius: CONTROL_RADIUS
+        corners: .Rounded
     })
     let theme_pill_style = v.style(ui.Style {
         bg: .Some(theme.surface_raised)
         hover_bg: .Some(theme.surface_overlay)
         pressed_bg: .Some(theme.surface_selected)
         border: .Some(theme.border_hairline)
-        hover_border: .Some(theme.rim_glow)
+        hover_border: .Some(theme.accent_pulse)
         border_w: HAIRLINE_H
-        radius: 9.0
-        corners: .Squircle
+        radius: CONTROL_RADIUS
+        corners: .Rounded
         pressed_opacity: .Some(0.84)
         transition: .Curve(SPRING_CONTROL)
     })
-    let theme_txt = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_medium(11.5) })
-    v.rect("footer_sep", ui.Box { w: .Fill, h: .Fixed { pt: HAIRLINE_H }, style: sep_style })
-    v.decorative()
+    let theme_txt = v.style(ui.Style {
+        color: .Some(theme.ink_quiet)
+        font: font_bold(10.5)
+        text_trim: .Cap
+    })
+    artery.components.hairline("footer_sep", false, to_component_theme(theme), mut v)
     v.col("sidebar_dock_box", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
         v.row("icon_dock", ui.Box {
             w: .Fill
-            h: .Fixed { pt: 36.0 }
+            h: .Fixed { pt: 34.0 }
             gap: 2.0
             align: .Center
             justify: .SpaceBetween
             pad: ui.Insets.xy(4.0, 0.0)
             style: dock_style
         }) { mut v =>
-            zen_icon_btn("btn_bookmarks", icons.bookmark, "B", 14.0, 30.0, true, false, false, false, .OpenOverlay(.Bookmarks), theme, mut v)
-            zen_icon_btn("btn_history", icons.history, "H", 14.0, 30.0, true, false, false, false, .OpenOverlay(.History), theme, mut v)
-            zen_icon_btn("btn_import", icons.download, "I", 14.0, 30.0, true, false, false, false, .OpenOverlay(.Importer), theme, mut v)
-            zen_icon_btn("btn_compact", icons.panel_top, "C", 14.0, 30.0, true, tabs.compact_mode, false, false, .Tab(.ToggleCompact), theme, mut v)
-            zen_icon_btn("btn_changelog", icons.sparkles, "N", 14.0, 30.0, true, false, false, false, .OpenOverlay(.Changelog), theme, mut v)
-            zen_icon_btn("btn_settings", icons.settings, "S", 14.0, 30.0, true, false, update_available, update_available, .OpenOverlay(.Settings), theme, mut v)
+            zen_icon_btn("btn_bookmarks", icons.bookmark, "B", 14.0, 28.0, true, false, false, false, .OpenOverlay(.Bookmarks), theme, mut v)
+            zen_icon_btn("btn_history", icons.history, "H", 14.0, 28.0, true, false, false, false, .OpenOverlay(.History), theme, mut v)
+            zen_icon_btn("btn_import", icons.download, "I", 14.0, 28.0, true, false, false, false, .OpenOverlay(.Importer), theme, mut v)
+            zen_icon_btn("btn_compact", icons.panel_top, "C", 14.0, 28.0, true, tabs.compact_mode, false, false, .Tab(.ToggleCompact), theme, mut v)
+            zen_icon_btn("btn_changelog", icons.sparkles, "N", 14.0, 28.0, true, false, false, false, .OpenOverlay(.Changelog), theme, mut v)
+            zen_icon_btn("btn_settings", icons.settings, "S", 14.0, 28.0, true, false, update_available, update_available, .OpenOverlay(.Settings), theme, mut v)
         }
         v.row("btn_theme", ui.Box {
             w: .Fill
-            h: .Fixed { pt: 30.0 }
+            h: .Fixed { pt: 28.0 }
             gap: 7.0
             align: .Center
             justify: .Center
@@ -59,7 +73,7 @@ priv fn draw_sidebar_dock(
         }) { mut v =>
             v.on_click(.CycleTheme)
             draw_icon_or_glyph("theme_ic", icons.palette, "◐", 13.0, theme.ink_quiet, mut v)
-            v.text("theme_lbl", theme_name, theme_txt)
+            v.text("theme_lbl", to_upper_label(theme_name), theme_txt)
         }
     }
 }
