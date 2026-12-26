@@ -176,9 +176,10 @@ jobs:
           $setupPath = "release-out\Artery-Setup-$tag-win-x64.exe"
           $zipPath = "release-out\artery-$tag-win-x64.zip"
           $sumsPath = "release-out\SHA256SUMS.txt"
-          gh release view $tag *> $null
+          cmd /c "gh release view $tag >nul 2>&1"
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $setupPath $zipPath $sumsPath --clobber
           } else {
             gh release create $tag $setupPath $zipPath $sumsPath --title "Release $tag" --generate-notes
           }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
