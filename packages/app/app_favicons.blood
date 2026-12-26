@@ -1,0 +1,84 @@
+namespace artery.app
+
+const FAVICON_RASTER_PX: u64 = 32u64
+
+/// Uploaded GPU favicon textures rasterized from `assets/favicons/*.svg` at 32x32 HiDPI.
+@derive(Copy)
+pub struct FaviconSet {
+    pub google: ui.ImageId = ui.ImageId.none()
+    pub github: ui.ImageId = ui.ImageId.none()
+    pub blood_lang: ui.ImageId = ui.ImageId.none()
+    pub globe: ui.ImageId = ui.ImageId.none()
+}
+
+/// Returns a `FaviconSet` with all GPU texture slots set to `ui.ImageId.none()`.
+pub fn FaviconSet.none() -> FaviconSet {
+    FaviconSet {}
+}
+
+/// Reads `assets/favicons/<name>.svg` and rasterizes it at 32x32 RGBA8 via `pkg/svg`.
+pub fn render_favicon_svg(name: str) -> Option<DecodedImage> needs { std.sys.Fs } {
+    let path = resolve_asset_path("favicons/$name.svg")
+    let raw_opt: Option<str> = try std.sys.Fs.read_text(path)
+    let raw = match raw_opt {
+        .Some(s) => s
+        .None => return .None
+    }
+    let raw_bytes = std.bytes.of_str(raw)
+    let surf = match try svg.render(raw_bytes.view_of(), FAVICON_RASTER_PX, FAVICON_RASTER_PX) {
+        .Ok(s) => s
+        .Err(_) => return .None
+    }
+    let expected = surf.width * surf.height * 4u64
+    if surf.width == 0u64 || surf.height == 0u64 || surf.pixels.len() != expected {
+        return .None
+    }
+    if !has_visible_pixel(surf.pixels.view_of()) {
+        return .None
+    }
+    .Some(DecodedImage { w: surf.width, h: surf.height, rgba: surf.pixels })
+}
+
+priv fn upload_one_favicon(
+    mut sh: ui.Window,
+    name: str,
+) -> ui.ImageId needs { ui.WindowHost, std.sys.Fs } {
+    match render_favicon_svg(name) {
+        .Some(img) => sh.upload_image(img.rgba.view_of(), img.w, img.h)
+        .None => ui.ImageId.none()
+    }
+}
+
+/// Rasterizes and uploads the StartPage quick-link and fallback globe favicons.
+pub fn upload_favicon_set(mut sh: ui.Window) -> FaviconSet needs { ui.WindowHost, std.sys.Fs } {
+    FaviconSet {
+        google: upload_one_favicon(mut sh, "google")
+        github: upload_one_favicon(mut sh, "github")
+        blood_lang: upload_one_favicon(mut sh, "blood-lang")
+        globe: upload_one_favicon(mut sh, "globe")
+    }
+}
+
+test "FaviconSet.none initializes all texture slots empty" {
+    let empty = FaviconSet.none()
+    assert empty.google.is_none()
+    assert empty.github.is_none()
+    assert empty.blood_lang.is_none()
+    assert empty.globe.is_none()
+}
+
+test "render_favicon_svg rasterizes all bundled favicons with visible 32x32 pixels" {
+    let names: Vec<str> = ["google", "github", "blood-lang", "globe"]
+    provide { std.sys.SystemFs } {
+        for name in names {
+            let rendered = render_favicon_svg(name)
+            assert rendered is .Some(_)
+            if rendered is .Some(img) {
+                assert img.w == FAVICON_RASTER_PX
+                assert img.h == FAVICON_RASTER_PX
+                assert has_visible_pixel(img.rgba.view_of())
+            }
+        }
+        assert render_favicon_svg("missing-favicon-probe") is .None
+    }
+}

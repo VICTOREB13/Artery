@@ -1,0 +1,6 @@
+// Windows application icon resource for Artery.
+// Compile COFF object:
+//   C:\TDM-GCC-64\bin\windres.exe -I assets/brand assets/brand/artery_icon.rc -O coff -o assets/brand/artery_icon.o
+// Compile RES file:
+//   C:\TDM-GCC-64\bin\windres.exe -I assets/brand assets/brand/artery_icon.rc -O res -o assets/brand/artery_icon.res
+1 ICON "artery.ico"
