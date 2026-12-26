@@ -1,6 +1,5 @@
 namespace artery.components
 
-/// Tactile Blood Press icon button with hover/press feedback and optional status dot.
 pub fn icon_btn<Msg>(
     key: str,
     icon_id: ui.ImageId,
@@ -12,7 +11,8 @@ pub fn icon_btn<Msg>(
     accent: bool,
     badge_dot: bool,
     move action: Msg,
-    theme: ArteryTheme,
+    theme: DesignTheme,
+    policy: MotionPolicy,
     mut v: ui.View<Msg>,
 ) {
     let bg = if active { theme.accent_soft } else { ui.Color.clear() }
@@ -35,7 +35,7 @@ pub fn icon_btn<Msg>(
             radius: CONTROL_RADIUS
             corners: .Rounded
             pressed_opacity: .Some(0.80)
-            transition: .Curve(SPRING_CONTROL)
+            transition: .Curve(policy.scale_spring(SPRING_HIGHLIGHT))
             opacity: 1.0
         })
     } else {
@@ -54,25 +54,19 @@ pub fn icon_btn<Msg>(
         justify: .Center
         style: btn_style
     }) { mut v =>
-        if enabled {
-            v.on_click(move action)
-        }
+        if enabled { v.on_click(move action) }
         icon_or_glyph("ic", icon_id, glyph, size_pt, fg, mut v)
         if badge_dot {
-            v.rect("dot", ui.Box {
-                w: .Fixed { pt: 5.0 }
-                h: .Fixed { pt: 5.0 }
-                style: dot_style
-            })
+            v.rect("dot", ui.Box { w: .Fixed { pt: 5.0 }, h: .Fixed { pt: 5.0 }, style: dot_style })
             v.decorative()
         }
     }
 }
 
-/// Shared primary or secondary Blood Press action button style.
 pub fn action_btn_style<Msg>(
     primary: bool,
-    theme: ArteryTheme,
+    theme: DesignTheme,
+    policy: MotionPolicy,
     mut v: ui.View<Msg>,
 ) -> ui.StyleId {
     if primary {
@@ -84,7 +78,7 @@ pub fn action_btn_style<Msg>(
             corners: .Rounded
             pad: ui.Insets.xy(12.0, 6.0)
             pressed_opacity: .Some(0.80)
-            transition: .Curve(SPRING_CONTROL)
+            transition: .Curve(policy.scale_spring(SPRING_HIGHLIGHT))
             color: .Some(theme.accent_ink)
             font: font_medium(12.0)
             text_trim: .Cap
@@ -101,7 +95,7 @@ pub fn action_btn_style<Msg>(
             corners: .Rounded
             pad: ui.Insets.xy(12.0, 6.0)
             pressed_opacity: .Some(0.80)
-            transition: .Curve(SPRING_CONTROL)
+            transition: .Curve(policy.scale_spring(SPRING_HIGHLIGHT))
             color: .Some(theme.ink_text)
             font: font_medium(12.0)
             text_trim: .Cap

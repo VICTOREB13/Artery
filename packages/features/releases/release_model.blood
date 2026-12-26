@@ -1,7 +1,7 @@
 namespace artery.releases
 
 /// Current Artery semantic version bundled with this build.
-pub const APP_VERSION: str = "0.7.0"
+pub const APP_VERSION: str = "0.8.0"
 
 /// GitHub repository owner for releases and auto-updates.
 pub const GITHUB_OWNER: str = "VICTOREB13"

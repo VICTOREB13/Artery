@@ -4,6 +4,29 @@ const ICON_RASTER_PX: u64 = 32u64
 const ICON_INK_DARK_THEME: str = "#dee2e7"
 const ICON_INK_LIGHT_THEME: str = "#1e2227"
 
+const ICON_STROKE_CHROME: str = "2.25"
+
+/// Replaces `stroke-width="1.75"` with `width_str` for optical weight compensation.
+pub fn set_svg_stroke_width(raw: str, width_str: str) -> str {
+    let needle = "stroke-width=\"1.75\""
+    let replacement = "stroke-width=\"$width_str\""
+    let nlen = needle.len()
+    let rlen = raw.len()
+    if rlen < nlen { return raw.clone() }
+    let out = std.bytes.Bytes.with_capacity(rlen + 8u64)
+    let i: u64 = 0u64
+    while i < rlen {
+        if i + nlen <= rlen && raw[i..i + nlen] == needle {
+            out.push_str(replacement)
+            i += nlen
+        } else {
+            out.push_byte(raw.byte(i))
+            i += 1u64
+        }
+    }
+    out.into_str_lossy()
+}
+
 /// Replaces `currentColor` occurrences in an SVG string with a concrete hex color.
 pub fn tint_svg_hex(raw: str, hex_color: str) -> str {
     let needle = "currentColor"
@@ -42,7 +65,7 @@ pub fn render_svg_icon(name: str, hex_color: str) -> Option<DecodedImage> needs 
         .Some(s) => s
         .None => return .None
     }
-    let tinted = tint_svg_hex(raw, hex_color)
+    let tinted = set_svg_stroke_width(tint_svg_hex(raw, hex_color), ICON_STROKE_CHROME)
     let tinted_bytes = std.bytes.of_str(tinted)
     let surf = match try svg.render(tinted_bytes.view_of(), ICON_RASTER_PX, ICON_RASTER_PX) {
         .Ok(s) => s

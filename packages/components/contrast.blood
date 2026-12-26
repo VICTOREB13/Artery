@@ -1,0 +1,46 @@
+namespace artery.components
+
+/// Converts one 8-bit sRGB channel to linear light per WCAG 2.2.
+pub fn srgb_channel_to_linear(ch: u8) -> f64 {
+    let s = ch.to_f64() / 255.0
+    if s <= 0.04045 {
+        s / 12.92
+    } else {
+        std.f64.pow((s + 0.055) / 1.055, 2.4)
+    }
+}
+
+/// Computes WCAG 2.2 relative luminance for a `0xRRGGBB` sRGB color.
+pub fn relative_luminance(rgb: u32) -> f64 {
+    let r = ((rgb >> 16u32) & 0xffu32).to_u8()
+    let g = ((rgb >> 8u32) & 0xffu32).to_u8()
+    let b = (rgb & 0xffu32).to_u8()
+    0.2126 * srgb_channel_to_linear(r)
+        + 0.7152 * srgb_channel_to_linear(g)
+        + 0.0722 * srgb_channel_to_linear(b)
+}
+
+/// Alpha-composites a `0xRRGGBB` foreground at `alpha` over an opaque `0xRRGGBB` background.
+pub fn blend_over_rgb(fg: u32, alpha: f32, bg: u32) -> u32 {
+    let a = if alpha < 0.0 { 0.0 } else if alpha > 1.0 { 1.0 } else { alpha.to_f64() }
+    let inv = 1.0 - a
+    let fr = ((fg >> 16u32) & 0xffu32).to_f64()
+    let fg_g = ((fg >> 8u32) & 0xffu32).to_f64()
+    let fb = (fg & 0xffu32).to_f64()
+    let br = ((bg >> 16u32) & 0xffu32).to_f64()
+    let bg_g = ((bg >> 8u32) & 0xffu32).to_f64()
+    let bb = (bg & 0xffu32).to_f64()
+    let r = (fr * a + br * inv + 0.5).to_u32_sat() & 0xffu32
+    let g = (fg_g * a + bg_g * inv + 0.5).to_u32_sat() & 0xffu32
+    let b = (fb * a + bb * inv + 0.5).to_u32_sat() & 0xffu32
+    (r << 16u32) | (g << 8u32) | b
+}
+
+/// Computes WCAG 2.2 contrast ratio (`1.0..21.0`) between two opaque `0xRRGGBB` colors.
+pub fn contrast_ratio(fg: u32, bg: u32) -> f64 {
+    let l1 = relative_luminance(fg)
+    let l2 = relative_luminance(bg)
+    let hi = if l1 > l2 { l1 } else { l2 }
+    let lo = if l1 > l2 { l2 } else { l1 }
+    (hi + 0.05) / (lo + 0.05)
+}

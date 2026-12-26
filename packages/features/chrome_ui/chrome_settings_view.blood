@@ -50,12 +50,11 @@ priv fn theme_swatch_card(
     tid: artery.core.ThemeId,
     active_id: artery.core.ThemeId,
     theme: ArteryTheme,
+    policy: artery.components.MotionPolicy,
     mut v: ui.View<ChromeAction>,
 ) {
     let preview = ArteryTheme.for_id(tid)
     let active = tid == active_id
-    let target_sc = if active { 1.03 } else { 1.0 }
-    let sc = v.spring("zoom_$key", target_sc, TOKEN_BOUNCE)
     let card_style = v.style(ui.Style {
         bg: .Some(if active { theme.surface_selected } else { theme.surface_base })
         hover_bg: .Some(theme.surface_overlay)
@@ -64,7 +63,8 @@ priv fn theme_swatch_card(
         border_w: HAIRLINE_H
         radius: CONTROL_RADIUS
         corners: .Rounded
-        scale: sc
+        pressed_opacity: .Some(0.84)
+        transition: .Curve(policy.scale_spring(SPRING_CONTROL))
     })
     let stamp_style = v.style(ui.Style {
         bg: .Some(theme.accent_pulse)
@@ -73,7 +73,7 @@ priv fn theme_swatch_card(
         radius: CONTROL_RADIUS
         corners: .Rounded
         pad: ui.Insets.xy(5.0, 2.0)
-        transition: .Curve(SPRING_PILL)
+        transition: .Curve(policy.scale_spring(SPRING_PILL))
     })
     let stamp_txt = v.style(ui.Style { color: .Some(theme.accent_ink), font: font_bold(9.0), text_trim: .Cap })
     let bg_sq = v.style(ui.Style { bg: .Some(preview.surface_sunken), border: .Some(preview.border_hairline), border_w: HAIRLINE_H, radius: CONTROL_RADIUS, corners: .Rounded })
@@ -95,7 +95,7 @@ priv fn theme_swatch_card(
                 v.row("active_stamp", ui.Box { w: .Hug, h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center, style: stamp_style }) { mut v =>
                     v.text("lbl", "ACTIVO", stamp_txt)
                 }
-                v.shared("active_theme_stamp")
+                if policy.allows_spatial() { v.shared("active_theme_stamp") }
             }
         }
         v.text("lbl", theme_label(tid), lbl_style)
@@ -157,12 +157,12 @@ priv fn draw_appearance_section(frame: ChromeFrame, theme: ArteryTheme, mut v: u
     v.col("appearance_section", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
         v.text("appearance_heading", "APARIENCIA", section_style)
         v.row("theme_row", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
-            theme_swatch_card("theme_dark", .EditorialDark, frame.theme_id, theme, mut v)
-            theme_swatch_card("theme_light", .EditorialLight, frame.theme_id, theme, mut v)
-            theme_swatch_card("theme_hemo", .HemoNight, frame.theme_id, theme, mut v)
+            theme_swatch_card("theme_dark", .EditorialDark, frame.theme_id, theme, frame.motion, mut v)
+            theme_swatch_card("theme_light", .EditorialLight, frame.theme_id, theme, frame.motion, mut v)
+            theme_swatch_card("theme_hemo", .HemoNight, frame.theme_id, theme, frame.motion, mut v)
         }
-        zen_toggle_row("toggle_sidebar", "Barra lateral", "Pestañas y espacios verticales", frame.tabs.sidebar_open, .Tab(.ToggleSidebar), theme, mut v)
-        zen_toggle_row("toggle_compact", "Modo compacto", "Oculta la barra superior en web", frame.tabs.compact_mode, .Tab(.ToggleCompact), theme, mut v)
+        zen_toggle_row_with("toggle_sidebar", "Barra lateral", "Pestañas y espacios verticales", frame.tabs.sidebar_open, .Tab(.ToggleSidebar), theme, frame.motion, mut v)
+        zen_toggle_row_with("toggle_compact", "Modo compacto", "Oculta la barra superior en web", frame.tabs.compact_mode, .Tab(.ToggleCompact), theme, frame.motion, mut v)
     }
 }
 
@@ -193,7 +193,7 @@ priv fn draw_updates_card(releases: artery.releases.ReleasesState, theme: Artery
     }
 }
 
-priv fn draw_perf_section(perf: PerfSnapshot, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
+priv fn draw_perf_section(perf: PerfSnapshot, theme: ArteryTheme, policy: artery.components.MotionPolicy, mut v: ui.View<ChromeAction>) {
     let card_style = settings_card_style(false, theme, mut v)
     let track_style = v.style(ui.Style { bg: .Some(theme.surface_sunken), border: .Some(theme.border_hairline), border_w: HAIRLINE_H, radius: CONTROL_RADIUS, corners: .Rounded })
     let section_style = v.style(ui.Style { color: .Some(theme.ink_faint), font: font_medium(10.5) })
@@ -209,13 +209,13 @@ priv fn draw_perf_section(perf: PerfSnapshot, theme: ArteryTheme, mut v: ui.View
         v.text("perf_runtime", engine_lbl, meta_style)
         let comp_theme = to_component_theme(theme)
         v.row("perf_profile_row", ui.Box { w: .Fill, h: .Hug, gap: 3.0, pad: ui.Insets.all(3.0), style: track_style }) { mut v =>
-            artery.components.sliding_segment_item("prof_eco", "Eco", "perf_plate", 28.0, perf.profile == .Eco, ChromeAction.SetMemoryProfile(.Eco), comp_theme, mut v)
-            artery.components.sliding_segment_item("prof_balanced", "Balanceado", "perf_plate", 28.0, perf.profile == .Balanced, ChromeAction.SetMemoryProfile(.Balanced), comp_theme, mut v)
+            artery.components.sliding_segment_item("prof_eco", "Eco", "perf_plate", 28.0, perf.profile == .Eco, ChromeAction.SetMemoryProfile(.Eco), comp_theme, policy, mut v)
+            artery.components.sliding_segment_item("prof_balanced", "Balanceado", "perf_plate", 28.0, perf.profile == .Balanced, ChromeAction.SetMemoryProfile(.Balanced), comp_theme, policy, mut v)
         }
-        zen_toggle_row("btn_tracker_toggle", "Rastreadores", "Bloquea analítica y anuncios (${perf.blocklist_size} reglas)", perf.block_trackers, .ToggleTrackerBlock, theme, mut v)
+        zen_toggle_row_with("btn_tracker_toggle", "Rastreadores", "Bloquea analítica y anuncios (${perf.blocklist_size} reglas)", perf.block_trackers, .ToggleTrackerBlock, theme, policy, mut v)
         if !perf.current_host.is_empty() {
             let site_desc = if perf.site_allowlisted { "Protección pausada aquí" } else { "Protección activa en este sitio" }
-            zen_toggle_row("btn_site_allowlist", "Pausar en ${perf.current_host}", site_desc, perf.site_allowlisted, .ToggleSiteAllowlist, theme, mut v)
+            zen_toggle_row_with("btn_site_allowlist", "Pausar en ${perf.current_host}", site_desc, perf.site_allowlisted, .ToggleSiteAllowlist, theme, policy, mut v)
         }
         v.col("perf_stats_row", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
             v.text("perf_counters", "Suspendidas: ${perf.suspended_tabs} · Hibernadas: ${perf.discarded_tabs} · Bloqueados: ${perf.blocked_requests}", meta_style)
@@ -230,13 +230,13 @@ priv fn draw_perf_section(perf: PerfSnapshot, theme: ArteryTheme, mut v: ui.View
 /// Renders the Blood Press Settings & About overlay with flat surfaces, spring zoom-bounce
 /// theme cards and Eco/Balanceado selector, brand card, and GitHub updates.
 pub fn draw_settings_overlay(frame: ChromeFrame, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
-    let card_style = bp_overlay_card(false, theme, mut v)
+    let card_style = bp_overlay_card_with(false, theme, frame.motion, mut v)
     v.col("settings_overlay", ui.Box { w: .Fill, max_w: OVERLAY_PANEL_W, h: .Fill, max_h: 690.0, gap: 8.0, pad: ui.Insets.all(12.0), style: card_style }) { mut v =>
         overlay_header("Ajustes", theme, mut v)
         v.scroll("settings_scroll", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
             draw_brand_card(frame, theme, mut v)
             draw_appearance_section(frame, theme, mut v)
-            draw_perf_section(frame.perf, theme, mut v)
+            draw_perf_section(frame.perf, theme, frame.motion, mut v)
             draw_updates_card(frame.releases, theme, mut v)
         }
     }

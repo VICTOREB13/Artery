@@ -86,6 +86,7 @@ pub struct ChromeFrame {
     pub toast_text: str = ""
     pub home_bouncing: bool = false
     pub star_burst_on: bool = false
+    pub motion: artery.components.MotionPolicy = artery.components.MotionPolicy.default()
 }
 
 /// Returns true when `url` is non-empty and already saved in `bookmarks`.

@@ -162,6 +162,8 @@ priv fn run_app(
     }
     set_active_eco_profile(use_cef, cli.memory_profile is .Eco)
     artery.core.WebEngine.set_tracker_blocking(cli.block_trackers)
+    let os_reduced = artery.webview2_win.prefers_reduced_motion()
+    let reduced_motion = cli.reduced_motion || os_reduced
     let state = AppState {
         nav: artery.navigation.NavState.new(DEFAULT_WIN_W, DEFAULT_WIN_H)
         tabs
@@ -185,6 +187,7 @@ priv fn run_app(
         local_app_data: local_app_data.clone()
         smoke_mode: cli.smoke_mode
         fresh_start: cli.fresh_start
+        reduced_motion
     }
     let _ = artery.releases.handle_msg(mut state.releases, .SetChangelog { markdown: load_changelog_text() })
     load_startup_data(mut state)

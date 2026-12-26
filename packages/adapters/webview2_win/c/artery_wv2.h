@@ -49,6 +49,7 @@ void     artery_wv2_select_tab(uint64_t tab_id);
 void     artery_wv2_close_tab(uint64_t tab_id);
 void     artery_wv2_style_window_dark(uint64_t hwnd_u64);
 void     artery_wv2_focus_host(uint64_t hwnd_u64);
+uint32_t artery_wv2_prefers_reduced_motion(void);
 void     artery_wv2_set_eco_profile(uint32_t eco);
 void     artery_wv2_detach_console(void);
 void     artery_wv2_trim_memory(void);

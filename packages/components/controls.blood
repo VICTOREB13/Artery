@@ -1,7 +1,8 @@
 namespace artery.components
 
-/// Shared sunken track style for segmented controls.
-pub fn segment_track<Msg>(theme: ArteryTheme, mut v: ui.View<Msg>) -> ui.StyleId {
+pub const OVERLAY_RADIUS_DEFAULT: f32 = 2.0
+
+pub fn segment_track<Msg>(theme: DesignTheme, mut v: ui.View<Msg>) -> ui.StyleId {
     v.style(ui.Style {
         bg: .Some(theme.surface_sunken)
         border: .Some(theme.border_hairline)
@@ -11,13 +12,13 @@ pub fn segment_track<Msg>(theme: ArteryTheme, mut v: ui.View<Msg>) -> ui.StyleId
     })
 }
 
-/// Elevated active segment inside a sunken segmented control track.
 pub fn segmented_chip<Msg>(
     key: str,
     label: str,
     active: bool,
     move action: Msg,
-    theme: ArteryTheme,
+    theme: DesignTheme,
+    policy: MotionPolicy,
     mut v: ui.View<Msg>,
 ) {
     let style = v.style(ui.Style {
@@ -29,7 +30,7 @@ pub fn segmented_chip<Msg>(
         radius: CONTROL_RADIUS
         corners: .Rounded
         pressed_opacity: .Some(0.84)
-        transition: .Curve(SPRING_CONTROL)
+        transition: .Curve(policy.scale_spring(SPRING_HIGHLIGHT))
         color: .Some(if active { theme.accent_ink } else { theme.ink_quiet })
         font: font_medium_aligned(12.0, .Center)
         text_align: .Some(.Center)
@@ -38,8 +39,7 @@ pub fn segmented_chip<Msg>(
     v.button_box(key, label, .Fill, .Fixed { pt: 28.0 }, style, move action)
 }
 
-/// Gliding ink-stamp segment using `v.shared(shared_tag)` so the active crimson
-/// plate physically slides across segments while labels stay razor-sharp at 1.0x.
+/// Shared-geometry sliding plate segment (`v.shared`) keeping text sharp at 1.0x.
 pub fn sliding_segment_item<Msg>(
     key: str,
     label: str,
@@ -47,7 +47,8 @@ pub fn sliding_segment_item<Msg>(
     height_pt: f32,
     active: bool,
     move action: Msg,
-    theme: ArteryTheme,
+    theme: DesignTheme,
+    policy: MotionPolicy,
     mut v: ui.View<Msg>,
 ) {
     let plate_style = v.style(ui.Style {
@@ -56,7 +57,7 @@ pub fn sliding_segment_item<Msg>(
         border_w: HAIRLINE_H
         radius: CONTROL_RADIUS
         corners: .Rounded
-        transition: .Curve(SPRING_PILL)
+        transition: .Curve(policy.scale_spring(SPRING_SELECTION))
     })
     let btn_style = v.style(ui.Style {
         bg: .Some(ui.Color.clear())
@@ -65,7 +66,7 @@ pub fn sliding_segment_item<Msg>(
         radius: CONTROL_RADIUS
         corners: .Rounded
         pressed_opacity: .Some(0.84)
-        transition: .Curve(SPRING_CONTROL)
+        transition: .Curve(policy.scale_spring(SPRING_HIGHLIGHT))
         color: .Some(if active { theme.accent_ink } else { theme.ink_quiet })
         font: if active { font_bold(11.5) } else { font_medium_aligned(11.5, .Center) }
         text_align: .Some(.Center)
@@ -74,22 +75,23 @@ pub fn sliding_segment_item<Msg>(
     v.stack(key, ui.Box { w: .Fill, h: .Fixed { pt: height_pt } }) { mut v =>
         if active {
             v.rect("plate", ui.Box { w: .Fill, h: .Fill, style: plate_style })
-            v.shared(shared_tag)
+            if policy.allows_spatial() {
+                v.shared(shared_tag)
+            }
             v.decorative()
         }
         v.button_box("btn", label, .Fill, .Fill, btn_style, move action)
     }
 }
 
-/// Horizontal preference row with label, description, and gliding 2px toggle switch
-/// modeled on `ui.kit.switch_sized` (opacity crossfade + spring-animated thumb rail).
 pub fn toggle_row<Msg>(
     key: str,
     label: str,
     desc: str,
     checked: bool,
     move action: Msg,
-    theme: ArteryTheme,
+    theme: DesignTheme,
+    policy: MotionPolicy,
     mut v: ui.View<Msg>,
 ) {
     let row_style = v.style(ui.Style {
@@ -102,7 +104,7 @@ pub fn toggle_row<Msg>(
         radius: CONTROL_RADIUS
         corners: .Rounded
         pressed_opacity: .Some(0.84)
-        transition: .Curve(SPRING_CONTROL)
+        transition: .Curve(policy.scale_spring(SPRING_HIGHLIGHT))
     })
     let title_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(12.5) })
     let desc_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(11.0) })
@@ -112,25 +114,25 @@ pub fn toggle_row<Msg>(
         border_w: HAIRLINE_H
         radius: CONTROL_RADIUS
         corners: .Rounded
-        transition: .Curve(SPRING_CONTROL)
+        transition: .Curve(policy.scale_spring(SPRING_HIGHLIGHT))
     })
     let accent_style = v.style(ui.Style {
         bg: .Some(theme.accent_pulse)
         radius: CONTROL_RADIUS
         corners: .Rounded
         opacity: if checked { 1.0 } else { 0.0 }
-        transition: .Curve(SPRING_CONTROL)
+        transition: .Curve(policy.scale_spring(SPRING_HIGHLIGHT))
     })
     let pad_left: f32 = if checked { 19.0 } else { 3.0 }
     let rail_style = v.style(ui.Style {
         pad: ui.Insets { left: pad_left, top: 3.0, right: 36.0 - 14.0 - pad_left, bottom: 3.0 }
-        transition: .Curve(SPRING_PILL)
+        transition: .Curve(policy.scale_spring(SPRING_THUMB))
     })
     let knob_style = v.style(ui.Style {
         bg: .Some(if checked { theme.accent_ink } else { theme.ink_text })
         radius: 1.0
         corners: .Rounded
-        transition: .Curve(SPRING_PILL)
+        transition: .Curve(policy.scale_spring(SPRING_THUMB))
     })
     v.row(key, ui.Box {
         w: .Fill
@@ -145,23 +147,13 @@ pub fn toggle_row<Msg>(
         v.on_click(move action)
         v.col("meta", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>
             v.text("label", label, title_style)
-            if !desc.is_empty() {
-                v.text("desc", desc, desc_style)
-            }
+            if !desc.is_empty() { v.text("desc", desc, desc_style) }
         }
-        v.stack("switch", ui.Box {
-            w: .Fixed { pt: 36.0 }
-            h: .Fixed { pt: 20.0 }
-            style: track_style
-        }) { mut v =>
+        v.stack("switch", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 20.0 }, style: track_style }) { mut v =>
             v.decorative()
             v.col("accent", ui.Box { w: .Fill, h: .Fill, style: accent_style }) { mut _v => () }
             v.col("rail", ui.Box { w: .Fill, h: .Fill, style: rail_style }) { mut v =>
-                v.rect("knob", ui.Box {
-                    w: .Fixed { pt: 14.0 }
-                    h: .Fixed { pt: 14.0 }
-                    style: knob_style
-                })
+                v.rect("knob", ui.Box { w: .Fixed { pt: 14.0 }, h: .Fixed { pt: 14.0 }, style: knob_style })
             }
         }
     }

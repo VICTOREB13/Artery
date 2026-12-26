@@ -1,16 +1,16 @@
 namespace artery.components
 
-// Blood Press palette constants (sRGB hex, converted via ui.Color.from_rgb).
+// Editorial Dark hex palette (OKLCH-balanced, WCAG 2.2 AA verified).
 pub const HEX_SURFACE_SUNKEN: u32 = 0x090909u32
 pub const HEX_SURFACE_BASE: u32 = 0x0c0c0du32
 pub const HEX_SURFACE_RAISED: u32 = 0x111113u32
 pub const HEX_SURFACE_OVERLAY: u32 = 0x18181bu32
 pub const HEX_SURFACE_SELECTED: u32 = 0x202025u32
-pub const HEX_BORDER_HAIRLINE: u32 = 0x232325u32
-pub const HEX_BORDER_STRONG: u32 = 0x38383du32
+pub const HEX_BORDER_HAIRLINE: u32 = 0x2a2a2du32
+pub const HEX_BORDER_STRONG: u32 = 0x676768u32
 pub const HEX_INK_TEXT: u32 = 0xe3e1ddu32
-pub const HEX_INK_QUIET: u32 = 0x939089u32
-pub const HEX_INK_FAINT: u32 = 0x6c6962u32
+pub const HEX_INK_QUIET: u32 = 0x9b9891u32
+pub const HEX_INK_FAINT: u32 = 0x8a8780u32
 pub const HEX_ACCENT_PULSE: u32 = 0xff2542u32
 pub const HEX_ACCENT_BLOOD: u32 = 0xff4057u32
 pub const HEX_ACCENT_INK: u32 = 0x090909u32
@@ -23,38 +23,47 @@ pub const FACE_ALLO_MEDIUM: u8 = 17u8
 pub const FACE_ALLO_BOLD: u8 = 18u8
 pub const FACE_ALLO_OBLIQUE: u8 = 19u8
 
-// Blood Press layout geometry constants (logical pixels, scaled by DPI).
-pub const TOP_BAR_H: f32 = 52.0
-pub const SIDEBAR_W: f32 = 240.0
-pub const COMPACT_STRIP_H: f32 = 6.0
-pub const VIEWPORT_INSET: f32 = 0.0
-pub const SHELL_RADIUS: f32 = 2.0
-pub const PALETTE_MAX_W: f32 = 560.0
-pub const PALETTE_MAX_ROWS: u64 = 8u64
-pub const OVERLAY_PANEL_W: f32 = 620.0
-pub const OVERLAY_RADIUS: f32 = 2.0
-pub const OMNIBOX_H: f32 = 34.0
-pub const OMNIBOX_V3_H: f32 = 36.0
-pub const OMNIBOX_RADIUS: f32 = 2.0
-pub const OMNIBOX_V3_RADIUS: f32 = 2.0
+// Generic component kit geometry constants.
+pub const RADIUS_BASE_EDITORIAL: f32 = 2.0
+pub const RADIUS_BASE_DEFAULT: f32 = 10.0
 pub const CONTROL_SIZE: f32 = 32.0
 pub const CONTROL_RADIUS: f32 = 2.0
 pub const CONTROL_GAP: f32 = 6.0
 pub const HAIRLINE_H: f32 = 1.0
-pub const LOAD_BAR_H: f32 = 2.0
-pub const BAR_PAD_X: f32 = 10.0
-pub const PULSE_DOT_SIZE: f32 = 6.0
-pub const GO_BTN_W: f32 = 44.0
-pub const START_SEARCH_MAX_W: f32 = 600.0
-pub const START_SEARCH_H: f32 = 50.0
-pub const START_SEARCH_RADIUS: f32 = 2.0
-pub const ERROR_STRIP_H: f32 = 28.0
-pub const TAB_ROW_H: f32 = 34.0
-pub const TAB_INDICATOR_W: f32 = 2.0
-pub const TAB_INDICATOR_H: f32 = 14.0
+pub const OVERLAY_RADIUS: f32 = 2.0
 
-/// Resolved linear-RGBA palette for Artery's native Blood GPU chrome and components.
-pub struct ArteryTheme {
+/// Proportional corner radius scale derived from a single base `R`.
+@derive(Copy, Show)
+pub struct RadiusScale {
+    pub sm: f32
+    pub md: f32
+    pub lg: f32
+    pub xl: f32
+    pub r2xl: f32
+    pub r3xl: f32
+    pub r4xl: f32
+}
+
+pub fn RadiusScale.from_base(r: f32) -> RadiusScale {
+    let base = if r < 0.0 { 0.0 } else { r }
+    RadiusScale {
+        sm: base * 0.6
+        md: base * 0.8
+        lg: base
+        xl: base * 1.4
+        r2xl: base * 1.8
+        r3xl: base * 2.2
+        r4xl: base * 2.6
+    }
+}
+
+pub fn RadiusScale.editorial() -> RadiusScale {
+    RadiusScale { sm: 1.0, md: 2.0, lg: 2.0, xl: 2.0, r2xl: 2.0, r3xl: 2.0, r4xl: 2.0 }
+}
+
+/// Semantic RGBA palette for native GPU components.
+@derive(Copy)
+pub struct DesignTheme {
     pub surface_sunken: ui.Color
     pub surface_base: ui.Color
     pub surface_raised: ui.Color
@@ -65,6 +74,7 @@ pub struct ArteryTheme {
     pub surface_grad_bot: ui.Color
     pub border_hairline: ui.Color
     pub border_strong: ui.Color
+    pub focus_ring: ui.Color
     pub ink_text: ui.Color
     pub ink_quiet: ui.Color
     pub ink_faint: ui.Color
@@ -87,8 +97,11 @@ priv struct ThemeHex {
     shell: u32
     grad_top: u32
     grad_bot: u32
-    hairline: u32
-    border_strong: u32
+    hairline_rgb: u32
+    hairline_a: f32
+    strong_rgb: u32
+    strong_a: f32
+    focus_ring: u32
     ink_text: u32
     ink_quiet: u32
     ink_faint: u32
@@ -103,8 +116,8 @@ priv struct ThemeHex {
     warn: u32
 }
 
-priv fn build_theme(h: ThemeHex) -> ArteryTheme {
-    ArteryTheme {
+priv fn build_theme(h: ThemeHex) -> DesignTheme {
+    DesignTheme {
         surface_sunken: ui.Color.from_rgb(h.sunken, 1.0)
         surface_base: ui.Color.from_rgb(h.base, 1.0)
         surface_raised: ui.Color.from_rgb(h.raised, 1.0)
@@ -113,8 +126,9 @@ priv fn build_theme(h: ThemeHex) -> ArteryTheme {
         surface_shell: ui.Color.from_rgb(h.shell, 1.0)
         surface_grad_top: ui.Color.from_rgb(h.grad_top, 1.0)
         surface_grad_bot: ui.Color.from_rgb(h.grad_bot, 1.0)
-        border_hairline: ui.Color.from_rgb(h.hairline, 1.0)
-        border_strong: ui.Color.from_rgb(h.border_strong, 1.0)
+        border_hairline: ui.Color.from_rgb(h.hairline_rgb, h.hairline_a)
+        border_strong: ui.Color.from_rgb(h.strong_rgb, h.strong_a)
+        focus_ring: ui.Color.from_rgb(h.focus_ring, 1.0)
         ink_text: ui.Color.from_rgb(h.ink_text, 1.0)
         ink_quiet: ui.Color.from_rgb(h.ink_quiet, 1.0)
         ink_faint: ui.Color.from_rgb(h.ink_faint, 1.0)
@@ -129,8 +143,7 @@ priv fn build_theme(h: ThemeHex) -> ArteryTheme {
     }
 }
 
-/// Returns the Blood Press Editorial Dark theme.
-pub fn ArteryTheme.dark() -> ArteryTheme {
+pub fn DesignTheme.dark() -> DesignTheme {
     build_theme(ThemeHex {
         sunken: HEX_SURFACE_SUNKEN
         base: HEX_SURFACE_BASE
@@ -140,8 +153,11 @@ pub fn ArteryTheme.dark() -> ArteryTheme {
         shell: 0x050505u32
         grad_top: 0x090909u32
         grad_bot: 0x050505u32
-        hairline: HEX_BORDER_HAIRLINE
-        border_strong: HEX_BORDER_STRONG
+        hairline_rgb: 0xffffffu32
+        hairline_a: 0.12
+        strong_rgb: 0xffffffu32
+        strong_a: 0.38
+        focus_ring: HEX_ACCENT_PULSE
         ink_text: HEX_INK_TEXT
         ink_quiet: HEX_INK_QUIET
         ink_faint: HEX_INK_FAINT
@@ -149,16 +165,15 @@ pub fn ArteryTheme.dark() -> ArteryTheme {
         blood: HEX_ACCENT_BLOOD
         accent_soft_a: 0.14
         accent_ink: HEX_ACCENT_INK
-        rim_rgb: 0x38383du32
-        rim_a: 0.40
+        rim_rgb: 0xffffffu32
+        rim_a: 0.16
         shadow_alpha: 0.40
         ok: HEX_STATE_OK
         warn: HEX_STATE_WARN
     })
 }
 
-/// Returns the Blood Press Editorial Light theme.
-pub fn ArteryTheme.light() -> ArteryTheme {
+pub fn DesignTheme.light() -> DesignTheme {
     build_theme(ThemeHex {
         sunken: 0xf5f2ebu32
         base: 0xfaf8f3u32
@@ -168,16 +183,19 @@ pub fn ArteryTheme.light() -> ArteryTheme {
         shell: 0xebe8e1u32
         grad_top: 0xfaf8f3u32
         grad_bot: 0xefece4u32
-        hairline: 0xcfcac0u32
-        border_strong: 0xa9a295u32
+        hairline_rgb: 0xc5c0b6u32
+        hairline_a: 1.0
+        strong_rgb: 0x7c766bu32
+        strong_a: 1.0
+        focus_ring: 0xc81830u32
         ink_text: 0x111111u32
         ink_quiet: 0x4b4943u32
-        ink_faint: 0x67635bu32
-        pulse: 0xd91c34u32
-        blood: 0xb8142au32
+        ink_faint: 0x5c5850u32
+        pulse: 0xc81830u32
+        blood: 0xa61327u32
         accent_soft_a: 0.11
         accent_ink: 0xffffffu32
-        rim_rgb: 0xa9a295u32
+        rim_rgb: 0x7c766bu32
         rim_a: 0.35
         shadow_alpha: 0.12
         ok: 0x1d6f3du32
@@ -185,8 +203,7 @@ pub fn ArteryTheme.light() -> ArteryTheme {
     })
 }
 
-/// Returns the Blood Press Hemo Night theme.
-pub fn ArteryTheme.hemo() -> ArteryTheme {
+pub fn DesignTheme.hemo() -> DesignTheme {
     build_theme(ThemeHex {
         sunken: 0x0d0919u32
         base: 0x120d22u32
@@ -196,8 +213,11 @@ pub fn ArteryTheme.hemo() -> ArteryTheme {
         shell: 0x07050fu32
         grad_top: 0x120d22u32
         grad_bot: 0x07050fu32
-        hairline: 0x3a2b5eu32
-        border_strong: 0x554087u32
+        hairline_rgb: 0xffffffu32
+        hairline_a: 0.14
+        strong_rgb: 0xffffffu32
+        strong_a: 0.40
+        focus_ring: 0xff5484u32
         ink_text: 0xfbf2f6u32
         ink_quiet: 0xd6bdd0u32
         ink_faint: 0xa78cb2u32
@@ -205,35 +225,18 @@ pub fn ArteryTheme.hemo() -> ArteryTheme {
         blood: 0xff7ba0u32
         accent_soft_a: 0.18
         accent_ink: 0x0d0919u32
-        rim_rgb: 0x554087u32
-        rim_a: 0.40
+        rim_rgb: 0xffffffu32
+        rim_a: 0.18
         shadow_alpha: 0.44
         ok: 0x78e0b0u32
         warn: 0xffd98au32
     })
 }
 
-/// Returns an Allo-Regular font descriptor at `size` points.
-pub fn font_regular(size: f32) -> ui.Font {
-    ui.Font.sized(size, FACE_ALLO_REGULAR)
-}
-
-/// Returns an Allo-Medium font descriptor at `size` points.
-pub fn font_medium(size: f32) -> ui.Font {
-    ui.Font.sized(size, FACE_ALLO_MEDIUM)
-}
-
-/// Returns an Allo-Bold font descriptor at `size` points.
-pub fn font_bold(size: f32) -> ui.Font {
-    ui.Font.sized(size, FACE_ALLO_BOLD)
-}
-
-/// Returns an Allo-Oblique font descriptor at `size` points.
-pub fn font_oblique(size: f32) -> ui.Font {
-    ui.Font.sized(size, FACE_ALLO_OBLIQUE)
-}
-
-/// Returns an aligned Allo-Medium font descriptor for centered controls.
+pub fn font_regular(size: f32) -> ui.Font { ui.Font.sized(size, FACE_ALLO_REGULAR) }
+pub fn font_medium(size: f32) -> ui.Font { ui.Font.sized(size, FACE_ALLO_MEDIUM) }
+pub fn font_bold(size: f32) -> ui.Font { ui.Font.sized(size, FACE_ALLO_BOLD) }
+pub fn font_oblique(size: f32) -> ui.Font { ui.Font.sized(size, FACE_ALLO_OBLIQUE) }
 pub fn font_medium_aligned(size: f32, align: ui.TextAlign) -> ui.Font {
     ui.Font.aligned(size, FACE_ALLO_MEDIUM, align)
 }

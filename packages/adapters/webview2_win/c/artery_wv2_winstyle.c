@@ -195,3 +195,11 @@ void artery_wv2_focus_host(uint64_t hwnd_u64) {
     HWND hwnd = (HWND)(uintptr_t)hwnd_u64;
     if (hwnd && IsWindow(hwnd)) { (void)SetFocus(hwnd); }
 }
+
+uint32_t artery_wv2_prefers_reduced_motion(void) {
+    BOOL client_anim = TRUE;
+    if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0u, &client_anim, 0u)) {
+        return client_anim ? 0u : 1u;
+    }
+    return 0u;
+}

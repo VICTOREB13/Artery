@@ -1,25 +1,25 @@
 namespace artery.components
 
-/// Subtle optical rim preset for elevated cards and omniboxes.
 pub fn zen_rim(width: f32, glow: f32, sheen: f32, wash: f32) -> ui.GlassRim {
     ui.GlassRim {
-        width: width
+        width
         glow_spread: 12.0
-        glow: glow
+        glow
         prism: 0.0
-        sheen: sheen
+        sheen
         corner: 0.45
-        wash: wash
+        wash
     }
 }
 
-/// Elevated overlay card style. Pass `instant: true` for keyboard overlays
-/// like Command Palette (`Ctrl+K`) so they land on frame 0 with `.Snap`.
+/// Overlay card style. `instant: true` uses `.Snap` (`0 ms`); `reduced_motion` removes `enter_dy`.
 pub fn overlay_card<Msg>(
     instant: bool,
-    theme: ArteryTheme,
+    theme: DesignTheme,
+    policy: MotionPolicy,
     mut v: ui.View<Msg>,
 ) -> ui.StyleId {
+    let shift = if instant || !policy.allows_spatial() { 0.0 } else { 10.0 }
     v.style(ui.Style {
         bg: .Some(theme.surface_base)
         border: .Some(theme.border_strong)
@@ -28,16 +28,15 @@ pub fn overlay_card<Msg>(
         corners: .Rounded
         fade_enter: !instant
         fade_exit: !instant
-        enter_dy: if instant { 0.0 } else { 10.0 }
-        transition: if instant { .Snap } else { .Curve(SPRING_PANEL) }
+        enter_dy: shift
+        transition: if instant { .Snap } else { .Curve(policy.scale_spring(SPRING_DIALOG)) }
         clip_children: true
     })
 }
 
-/// Crisp Blood Press content panel card style with optional crimson border highlight.
 pub fn panel_card<Msg>(
     highlight: bool,
-    theme: ArteryTheme,
+    theme: DesignTheme,
     mut v: ui.View<Msg>,
 ) -> ui.StyleId {
     v.style(ui.Style {
@@ -49,16 +48,15 @@ pub fn panel_card<Msg>(
     })
 }
 
-/// Decorative 1px hairline rule oriented horizontally or vertically.
 pub fn hairline<Msg>(
     key: str,
     vertical: bool,
-    theme: ArteryTheme,
+    theme: DesignTheme,
     mut v: ui.View<Msg>,
 ) {
     let sep_style = v.style(ui.Style { bg: .Some(theme.border_hairline) })
     let w: ui.Sizing = if vertical { .Fixed { pt: HAIRLINE_H } } else { .Fill }
     let h: ui.Sizing = if vertical { .Fill } else { .Fixed { pt: HAIRLINE_H } }
-    v.rect(key, ui.Box { w: w, h: h, style: sep_style })
+    v.rect(key, ui.Box { w, h, style: sep_style })
     v.decorative()
 }

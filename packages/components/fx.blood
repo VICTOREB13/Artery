@@ -4,50 +4,74 @@ const PULSE_PERIOD_IDLE_NS: u64 = 2_800_000_000u64
 const PULSE_PERIOD_FAST_NS: u64 = 850_000_000u64
 const BEAM_PERIOD_NS: u64 = 950_000_000u64
 
-/// Living continuous heartbeat dot + breathing outer ring rendered via GPU `ui.canvas.Drift`.
-/// Zero per-frame `draw` rebuilds. Speeds up when `fast` is true (active page load).
-pub fn pulse_dot<Msg>(key: str, fast: bool, accent: ui.Color, mut v: ui.View<Msg>) {
+/// Heartbeat dot + breathing ring via GPU `ui.canvas.Drift`. Static under `reduced_motion`.
+pub fn pulse_dot<Msg>(key: str, fast: bool, accent: ui.Color, policy: MotionPolicy, mut v: ui.View<Msg>) {
     let period = if fast { PULSE_PERIOD_FAST_NS } else { PULSE_PERIOD_IDLE_NS }
     let two_pi = std.f32.PI * 2.0
+    let animate = policy.allows_spatial()
     v.canvas(key, ui.Size { w: 18.0, h: 18.0 }) { mut ctx, _t =>
         let c = ui.canvas.Pt.new(9.0, 9.0)
-        ctx.arc(c, 1.8, 0.0, two_pi, ui.canvas.StrokeStyle {
-            width: 3.6
-            ink: accent
-            drift: .Breathe { period_ns: period, low: 0.72 }
-        })
-        ctx.arc(c, 6.2, 0.0, two_pi, ui.canvas.StrokeStyle {
-            width: 1.3
-            ink: accent.with_alpha(0.62)
-            drift: .Breathe { period_ns: period, low: 0.0 }
-        })
+        if animate {
+            ctx.arc(c, 1.8, 0.0, two_pi, ui.canvas.StrokeStyle {
+                width: 3.6
+                ink: accent
+                drift: .Breathe { period_ns: period, low: 0.72 }
+            })
+            ctx.arc(c, 6.2, 0.0, two_pi, ui.canvas.StrokeStyle {
+                width: 1.3
+                ink: accent.with_alpha(0.62)
+                drift: .Breathe { period_ns: period, low: 0.0 }
+            })
+        } else {
+            ctx.arc(c, 1.8, 0.0, two_pi, ui.canvas.StrokeStyle {
+                width: 3.6
+                ink: accent
+            })
+            ctx.arc(c, 6.2, 0.0, two_pi, ui.canvas.StrokeStyle {
+                width: 1.3
+                ink: accent.with_alpha(0.32)
+            })
+        }
     }
     v.decorative()
 }
 
-/// Continuous feathered crimson loading beam gliding left-to-right across the topbar edge.
-pub fn loading_beam<Msg>(key: str, active: bool, width_pt: f32, accent: ui.Color, mut v: ui.View<Msg>) {
+/// Loading beam along a 2px rail. Under `reduced_motion` stays softly visible (Rule A4).
+pub fn loading_beam<Msg>(key: str, active: bool, width_pt: f32, accent: ui.Color, policy: MotionPolicy, mut v: ui.View<Msg>) {
     if !active { return }
     let w = if width_pt > 60.0 { width_pt } else { 600.0 }
+    let animate = policy.allows_spatial()
     v.canvas(key, ui.Size { w, h: 2.0 }) { mut ctx, _t =>
-        ctx.line(
-            ui.canvas.Pt.new(0.0, 1.0),
-            ui.canvas.Pt.new(w, 1.0),
-            ui.canvas.StrokeStyle {
-                width: 2.0
-                ink: accent
-                s0: 0.0
-                s1: 0.36
-                tail_feather_px: 38.0
-                drift: .Slide { period_ns: BEAM_PERIOD_NS }
-            },
-        )
+        if animate {
+            ctx.line(
+                ui.canvas.Pt.new(0.0, 1.0),
+                ui.canvas.Pt.new(w, 1.0),
+                ui.canvas.StrokeStyle {
+                    width: 2.0
+                    ink: accent
+                    s0: 0.0
+                    s1: 0.36
+                    tail_feather_px: 38.0
+                    drift: .Slide { period_ns: BEAM_PERIOD_NS }
+                },
+            )
+        } else {
+            ctx.line(
+                ui.canvas.Pt.new(0.0, 1.0),
+                ui.canvas.Pt.new(w, 1.0),
+                ui.canvas.StrokeStyle {
+                    width: 2.0
+                    ink: accent.with_alpha(0.68)
+                },
+            )
+        }
     }
     v.decorative()
 }
 
-/// Expanding circular ring + 6 radial crimson sparks driven by spring `progress` (`0..1`).
-pub fn star_burst_fx<Msg>(key: str, progress: f32, accent: ui.Color, mut v: ui.View<Msg>) {
+/// Expanding ring + 6 radial sparks driven by `progress` (`0..1`). Skipped under `reduced_motion`.
+pub fn star_burst_fx<Msg>(key: str, progress: f32, accent: ui.Color, policy: MotionPolicy, mut v: ui.View<Msg>) {
+    if !policy.allows_spatial() { return }
     let p = if progress < 0.0 { 0.0 } else if progress > 1.0 { 1.0 } else { progress }
     if p <= 0.01 || p >= 0.99 { return }
     let alpha = (1.0 - p) * 0.88
@@ -61,27 +85,21 @@ pub fn star_burst_fx<Msg>(key: str, progress: f32, accent: ui.Color, mut v: ui.V
     ]
     v.canvas(key, ui.Size { w: 34.0, h: 34.0 }) { mut ctx, _t =>
         let c = ui.canvas.Pt.new(17.0, 17.0)
-        ctx.arc(c, ring_r, 0.0, two_pi, ui.canvas.StrokeStyle {
-            width: 1.6
-            ink: accent.with_alpha(alpha)
-        })
+        ctx.arc(c, ring_r, 0.0, two_pi, ui.canvas.StrokeStyle { width: 1.6, ink: accent.with_alpha(alpha) })
         for i in 0..6 {
             let (dx, dy) = dirs[i]
             ctx.line(
                 ui.canvas.Pt.new(17.0 + dx * inner, 17.0 + dy * inner),
                 ui.canvas.Pt.new(17.0 + dx * outer, 17.0 + dy * outer),
-                ui.canvas.StrokeStyle {
-                    width: 1.8
-                    ink: accent.with_alpha(alpha)
-                },
+                ui.canvas.StrokeStyle { width: 1.8, ink: accent.with_alpha(alpha) },
             )
         }
     }
     v.decorative()
 }
 
-/// Floating Blood Press toast notification with spring enter/exit and living pulse dot.
-pub fn toast_banner<Msg>(key: str, text: str, theme: ArteryTheme, mut v: ui.View<Msg>) {
+/// Floating toast banner. Under `reduced_motion`, fades in place without vertical shift.
+pub fn toast_banner<Msg>(key: str, text: str, theme: DesignTheme, policy: MotionPolicy, mut v: ui.View<Msg>) {
     let box_style = v.style(ui.Style {
         bg: .Some(theme.surface_overlay)
         border: .Some(theme.border_strong)
@@ -90,13 +108,10 @@ pub fn toast_banner<Msg>(key: str, text: str, theme: ArteryTheme, mut v: ui.View
         corners: .Rounded
         fade_enter: true
         fade_exit: true
-        enter_dy: 10.0
-        transition: .Curve(SPRING_PANEL)
+        enter_dy: if policy.allows_spatial() { 10.0 } else { 0.0 }
+        transition: .Curve(policy.scale_spring(if policy.allows_spatial() { SPRING_TOAST } else { SPRING_DISMISS }))
     })
-    let txt_style = v.style(ui.Style {
-        color: .Some(theme.ink_text)
-        font: font_medium(12.0)
-    })
+    let txt_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(12.0) })
     v.row(key, ui.Box {
         w: .Hug
         h: .Fixed { pt: 34.0 }
@@ -106,7 +121,7 @@ pub fn toast_banner<Msg>(key: str, text: str, theme: ArteryTheme, mut v: ui.View
         style: box_style
     }) { mut v =>
         v.decorative()
-        pulse_dot("toast_pulse", false, theme.accent_pulse, mut v)
+        pulse_dot("toast_pulse", false, theme.accent_pulse, policy, mut v)
         v.text("toast_txt", text, txt_style)
     }
 }
