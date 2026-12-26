@@ -70,3 +70,7 @@ Thumbs.db
 
 # Local font archive downloads
 Allo-*.zip
+
+# Local agent methodology (kept local, excluded from public repo)
+.agents/
+AGENTS.md

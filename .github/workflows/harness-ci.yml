@@ -1,4 +1,4 @@
-name: VE-CORE Quality Gate
+name: Blood CI
 
 on:
   pull_request:
@@ -16,24 +16,108 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  BLOOD_VERSION: "v0.0.23"
+
 jobs:
-  quality-gate:
-    name: Deterministic Quality Gate
-    runs-on: ubuntu-latest
+  blood-ci:
+    name: Blood Check, Lint, Test & Boundary Gates
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@v4
         with:
           persist-credentials: false
           fetch-depth: 1
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - name: Configure MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
         with:
-          bun-version: "1.5.0"
+          arch: x64
 
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      - name: Install Blood compiler (${{ env.BLOOD_VERSION }})
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $bloodDir = Join-Path $env:LOCALAPPDATA "Programs\Blood"
+          $bloodBin = Join-Path $bloodDir "bin"
+          if (-not (Test-Path (Join-Path $bloodBin "blood.exe"))) {
+            New-Item -ItemType Directory -Path $bloodDir -Force | Out-Null
+            $tmp = Join-Path $env:RUNNER_TEMP "blood-ci"
+            New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+            $assetsJson = gh api "repos/anomalyco/blood/releases/tags/$env:BLOOD_VERSION"
+            $release = $assetsJson | ConvertFrom-Json
+            $asset = $release.assets | Where-Object { $_.name -match "windows.*x(86_64|64).*\.(zip|tar\.gz)$" } | Select-Object -First 1
+            if (-not $asset) {
+              throw "Could not find Windows x64 Blood archive for $env:BLOOD_VERSION."
+            }
+            $archive = Join-Path $tmp $asset.name
+            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $archive
+            if ($archive.EndsWith(".zip")) {
+              Expand-Archive -LiteralPath $archive -DestinationPath $bloodDir -Force
+            } else {
+              tar -xzf $archive -C $bloodDir
+            }
+            $foundExe = Get-ChildItem -LiteralPath $bloodDir -Filter "blood.exe" -Recurse | Select-Object -First 1
+            if (-not $foundExe) { throw "blood.exe not found after extracting $($asset.name)" }
+            $bloodBin = $foundExe.Directory.FullName
+          }
+          $bloodBin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & (Join-Path $bloodBin "blood.exe") --version
 
-      - name: Run check:all (types, lint, fmt, contracts, artifacts, skills, tests)
-        run: bun run check:all
+      - name: Fetch Blood dependencies and run check, lint, test
+        run: |
+          blood pkg fetch
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          blood check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          blood lint
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          blood test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Enforce <300 LoC limit on own sources
+        run: |
+          $bad = @()
+          Get-ChildItem -Path packages -Recurse -Include *.blood,*.c,*.h |
+            Where-Object { $_.FullName -notmatch '\\include\\' -and $_.FullName -notmatch '\\\.blood\\' } |
+            ForEach-Object {
+              $n = (Get-Content $_.FullName).Count
+              if ($n -gt 300) { $bad += "$n $($_.FullName)" }
+            }
+          if ($bad.Count -gt 0) {
+            Write-Error ("Files exceeding 300 LoC:`n" + ($bad -join "`n"))
+            exit 1
+          }
+          Write-Host "LoC gate OK: all own files <= 300 LoC"
+
+      - name: Enforce Extract-Ready boundary on packages/components
+        run: |
+          $pkg = Get-Content "packages/components/package.blood" -Raw
+          if ($pkg -notmatch 'caps:\s*\[\s*\]') {
+            Write-Error "packages/components/package.blood must declare caps: []"
+            exit 1
+          }
+          $forbidden = @(
+            'artery\.core',
+            'artery\.tabs',
+            'artery\.navigation',
+            'artery\.chrome_ui',
+            '\bTOP_BAR_H\b',
+            '\bSIDEBAR_W\b',
+            '\bOMNIBOX_',
+            '\bTAB_ROW_H\b',
+            'google\.com'
+          )
+          $pattern = ($forbidden -join '|')
+          $hits = Get-ChildItem -Path packages/components -Filter *.blood |
+            Select-String -Pattern $pattern
+          if ($hits) {
+            $msg = ($hits | ForEach-Object { "$($_.Path):$($_.LineNumber): $($_.Line.Trim())" }) -join "`n"
+            Write-Error ("Extract-Ready boundary violation:`n" + $msg)
+            exit 1
+          }
+          Write-Host "Extract-Ready boundary OK"
