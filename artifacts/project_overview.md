@@ -26,5 +26,4 @@ Navegador de escritorio experimental para Windows x64 escrito en **Blood** (`v0.
 
 - [Arquitectura del Sistema](./architecture/architecture.md) — topología modular, fronteras hexagonales y ADRs.
 - [Sistema de Diseño](./architecture/design_system.md) — tokens Blood Press × Arc Pulse, primitivas y fuente Allo.
-- [Especificación de API](./architecture/api_spec.md) — plantilla base heredada del repositorio.
 - [Changelog](./CHANGELOG.md) — trazabilidad histórica de cambios.
