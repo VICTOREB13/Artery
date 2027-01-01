@@ -17,6 +17,8 @@ Workspace {
         "packages/adapters/store_sqlite",
         "packages/adapters/browser_import_win",
         "packages/adapters/github_updates_win",
+        "packages/adapters/win_audit_win",
         "packages/app",
+        "packages/tools/ui_audit",
     ]
 }

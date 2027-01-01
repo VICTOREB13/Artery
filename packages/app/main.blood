@@ -40,11 +40,22 @@ priv fn update_smoke_exit(mut state: AppState, mut cmds: ui.Cmds<AppMsg>) needs 
 }
 
 priv fn shell_app(s: AppState, mut sh: ui.app.Shell<u64, AppMsg>) {
+    let kind = if s.headless {
+        ui.app.WindowKind.FloatingPanel {
+            size: ui.Size.new(DEFAULT_WIN_W, DEFAULT_WIN_H)
+            origin: .Some(ui.app.Point { x: -8000.0, y: -8000.0 })
+            focus: ui.PanelFocus.NonActivating
+            close: .Close
+            visible: s.headless_parked
+        }
+    } else {
+        ui.app.WindowKind.Standard { initial_size: ui.Size.new(DEFAULT_WIN_W, DEFAULT_WIN_H) }
+    }
     sh.window_with(
         MAIN_WIN,
         WINDOW_TITLE,
         ui.app.WindowSpec {
-            kind: .Standard { initial_size: ui.app.Size.new(DEFAULT_WIN_W, DEFAULT_WIN_H) }
+            kind
             theme: .Dark
         },
     )
@@ -54,7 +65,7 @@ priv fn shell_app(s: AppState, mut sh: ui.app.Shell<u64, AppMsg>) {
         || s.star_pop_ticks > 0u64 || s.back_pulse_ticks > 0u64
         || s.fwd_pulse_ticks > 0u64 || s.reload_pulse_ticks > 0u64
     let cef_visible = s.use_cef && s.wv2_attached && (s.nav.mode is .Web) && (s.overlay is .None)
-    let poll_dur = if s.smoke_mode || s.nav.is_loading || fx_active || (!s.wv2_attached && needs_web_engine(s)) {
+    let poll_dur = if s.smoke_mode || s.nav.is_loading || fx_active || (s.headless && !s.headless_parked) || (!s.wv2_attached && needs_web_engine(s)) {
         std.time.millis(16)
     } else if cef_visible || (s.use_cef && s.wv2_attached && s.cef_needs_pump) {
         std.time.millis(32)
@@ -88,6 +99,10 @@ priv fn on_msg(mut state: AppState, move msg: AppMsg, mut cmds: ui.Cmds<AppMsg>)
         .PollTick => {
             state.smoke_ticks += 1u64
             tick_ui_fx(mut state)
+            if state.headless && !state.headless_parked {
+                let h = artery.webview2_win.find_host_hwnd(WINDOW_TITLE)
+                if h != 0u64 { artery.webview2_win.park_offscreen(h); state.host_hwnd = h; state.headless_parked = true }
+            }
             if !state.wv2_attached && state.wv2_attach_attempts < MAX_ATTACH_ATTEMPTS && needs_web_engine(state) {
                 try_attach_webview2(mut state, mut cmds)
             }
@@ -190,6 +205,7 @@ priv fn run_app(
         db_path: db_path.clone()
         local_app_data: local_app_data.clone()
         smoke_mode: cli.smoke_mode
+        headless: cli.headless
         fresh_start: cli.fresh_start
         reduced_motion
     }

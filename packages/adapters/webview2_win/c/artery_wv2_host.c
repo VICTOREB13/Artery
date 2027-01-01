@@ -75,9 +75,12 @@ BOOL artery_wv2_host_init(HWND parent) {
         }
     }
     // Owned WS_POPUP composites above Blood's WS_EX_NOREDIRECTIONBITMAP DirectComposition visual.
-    HWND host = CreateWindowExW(WS_EX_TOOLWINDOW, ARTERY_WV2_HOST_CLASS, L"",
+    BOOL no_act = (GetWindowLongPtrW(parent, GWL_EXSTYLE) & WS_EX_NOACTIVATE) != 0;
+    DWORD ex = no_act ? (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) : WS_EX_TOOLWINDOW;
+    int ox = no_act ? -16000 : 0, oy = no_act ? -16000 : 0;
+    HWND host = CreateWindowExW(ex, ARTERY_WV2_HOST_CLASS, L"",
                                 WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
-                                0, 0, 1, 1, parent, NULL, hinst, NULL);
+                                ox, oy, 1, 1, parent, NULL, hinst, NULL);
     if (!host) return FALSE;
     g_wv2.host_hwnd = host;
     g_wv2_prev_wndproc = (WNDPROC)SetWindowLongPtrW(parent, GWLP_WNDPROC, (LONG_PTR)wv2_parent_wndproc);

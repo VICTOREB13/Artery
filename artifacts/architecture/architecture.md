@@ -87,10 +87,10 @@ flowchart TB
   | Gobernador de suspensión de pestañas | Sustituido en Blood | Política `Eco`/`Balanced` en `memory_guard` + `TrySuspend` |
   | Updater y verificación SHA-256 | Sustituido en Blood + Win32 | `WinHTTP/Schannel` + `CNG` (`bcrypt.dll`) |
   | Eliminación de `conhost.exe` | Sustituido en adaptador Win32 | `FreeConsole()` al arranque GUI (`-10.56 MB`) |
-  | Motor Blink / CSS / Layout / Canvas / DOM | No sustituible en Blood `v0.0.23` | Millones de LoC de especificación web en evolución |
-  | V8 / Wasm JIT | No sustituible en Blood `v0.0.23` | Requiere compilador JIT tierizado y GC generacional maduro |
-  | Proceso GPU / DirectComposition / WebGL / Video | No sustituible en Blood `v0.0.23` | Sandbox gráfico ANGLE/Dawn/codecs hardware |
-  | TLS / HTTP2 / HTTP3 del renderer | No sustituible en Blood `v0.0.23` | Sandbox de red Chromium; `pkg/tls` no está auditado para navegación pública |
+  | Motor Blink / CSS / Layout / Canvas / DOM | No sustituible en Blood `v0.0.30` | Millones de LoC de especificación web en evolución |
+  | V8 / Wasm JIT | No sustituible en Blood `v0.0.30` | Requiere compilador JIT tierizado y GC generacional maduro |
+  | Proceso GPU / DirectComposition / WebGL / Video | No sustituible en Blood `v0.0.30` | Sandbox gráfico ANGLE/Dawn/codecs hardware |
+  | TLS / HTTP2 / HTTP3 del renderer | No sustituible en Blood `v0.0.30` | Sandbox de red Chromium; `pkg/tls` no está auditado para navegación pública |
 
   **Runtime autocontenido `dist/runtime/`:** adelgazado frente a los `1,142.99 MB` de EdgeWebView del sistema excluyendo/recortando `ResiliencyLinks`, `WidevineCdm`, `onnxruntime.dll`, `mip_core_gn.dll`, `oneauth.dll` y limitando `Locales` a `es`, `es-419` y `en-US`, con fallback transparente a Evergreen del sistema cuando `dist/runtime/` no existe.
 
@@ -121,6 +121,12 @@ flowchart TB
   - **Saneamiento del repositorio público:** `.agents/`, `AGENTS.md` y el scaffolding Bun heredado (`src/`, `package.json`, `bun.lock`, `bunfig.toml`) salen de Git; `.github/workflows/harness-ci.yml` pasa a **`Blood CI`** nativo (`windows-latest`: `blood pkg fetch`, `check`, `lint`, `test`, gate `< 300 LoC` y gate de frontera *Extract-Ready* sobre `packages/components/`).
   - **Separación en 3 capas dentro del monorepo (*Extract-Ready*):** se decide mantener `packages/components/` dentro de Artery hasta que exista un segundo consumidor en Blood, evitando doble `package.lock` mientras `pkg/ui` evoluciona, pero aplicando reglas estrictas de librería independiente (`caps: []`, cero imports de `artery.core`/`artery.ui`, cero constantes de navegador, `DesignTheme` genérico). Capa 1 (`headless.blood`: `MotionPolicy`, `ClosingState`, `RovingFocus`, `SelectionState`, `HoldConfirm` `900ms`) → Capa 2 (`tokens.blood`, `contrast.blood`, `motion.blood`, `fx.blood`, `media.blood`, `badge.blood`, `button.blood`, `controls.blood`, `surface.blood`) → Capa 3 (`artery.ui`).
   - **Accesibilidad estructural y física (`design-taste-enterprise`):** `artery_wv2_prefers_reduced_motion` consulta `SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION)` (y flag CLI `--reduced-motion`) para suprimir movimiento espacial/escala/bucles `Drift` conservando *fades* y barra de carga visible (`A4`). Escala `0.97`/`0.985` solo al presionar (eliminada en *hover* en cards, fijadas, sello y dock per `B4`), compensación óptica `stroke-width="2.25"` en iconos `14–16px` (`app_icons.blood`), bordes oscuros translúcidos (`blanco 12%` / `38%`) y tests automáticos de contraste WCAG 2.2 AA (`≥ 4.5:1` texto/acento, `≥ 3.0:1` borde fuerte/foco) en los 3 temas.
+
+- **ADR-15 (Blood `v0.0.30` y Auditoría Visual Nativa en 4 Capas 100% Headless — v0.8.2):**
+  - **Actualización de toolchain a Blood `v0.0.30`:** adopta `motion.{Spring,Token}`, `ui.Size`, capacidad `.Random` para `bsqlite`, dependencias explícitas (`artery.components`, `ui.tokens`) y reemplazo de `ui.Metrics` por `w.slab.v.decl.len()`.
+  - **Cero Python en auditoría (100% Blood + C23 aislado):** **Capa 1** (`caliper_tests.blood`, `chrome_caliper_tests.blood` sobre `pkg/ui/inspect`), **Capa 2** (`packages/tools/ui_audit/` → `dist/artery-audit.exe caliper`, 13 escenarios, `0` hallazgos, `< 800` nodos), **Capa 3** (`packages/adapters/win_audit_win/` `caps: []` + `png_canvas.blood` stdlib PNG/zlib/CRC32 → `artery-audit.exe run-all`) y **Capa 4** (Crítico Visual Ciego `W2` sin acceso al código).
+  - **Headless real sin ventanas ni terminales:** `--headless`/`--smoke-test` lanzan con `CREATE_NO_WINDOW` + `SW_SHOWNOACTIVATE`, ventana `NonActivating` nacida oculta (`visible: false`), despojada de `WS_EX_TOPMOST` y aparcada en `(-8000, -8000)` (`artery_wv2_park_offscreen`), captura DX12 vía `PrintWindow`, web viva vía **CEF 158 windowless OSR** (`artery_cef_osr.c`, `Local\ArteryCefOsr_<pid>` seqlock con validación `ow <= 1920 && oh <= 1200` previa a multiplicar y rechazo `ERROR_ALREADY_EXISTS`), y `WM_ARTERY_CEF_OSR_WHEEL` (cero APIs de escritorio intrusivas).
+  - **Rotación real en Windows DX12:** dado que `rotation_supported` permanece `false` en `pkg/ui` DX12, `reload_spinner_icon` (`packages/components/fx.blood`) dibuja el arco y flecha en GPU canvas (`0°..360°`) sin doble rotación.
 
 ## Hoja de Ruta v0.8.0
 

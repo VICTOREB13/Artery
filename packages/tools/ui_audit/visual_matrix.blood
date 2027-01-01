@@ -1,0 +1,279 @@
+namespace artery.ui_audit
+
+pub const LOGICAL_W: f32 = 1280.0
+pub const LOGICAL_H: f32 = 820.0
+pub const SIDEBAR_W: f32 = 240.0
+pub const TOP_BAR_H: f32 = 52.0
+pub const BAR_H: f32 = 50.0
+pub const BAR_PAD_X: f32 = 10.0
+pub const CONTROL_SIZE: f32 = 32.0
+pub const CONTROL_GAP: f32 = 6.0
+pub const OVERLAY_PANEL_W: f32 = 620.0
+pub const VK_K: u8 = 0x4Bu8
+pub const VK_TAB: u8 = 0x09u8
+pub const WHEEL_DELTA: i32 = -120
+
+/// Named error entry recorded during capture or filmstrip execution.
+@derive(Eq, Show)
+pub struct KeyValue {
+    pub key: str
+    pub val: str
+}
+
+/// Summary emitted by `run_capture_matrix`.
+@derive(Eq, Show)
+pub struct MatrixReport {
+    pub status: str
+    pub errors: Vec<KeyValue> = []
+    pub captures: Vec<KeyValue> = []
+    pub crops: Vec<KeyValue> = []
+}
+
+/// Captured full-window frame paired with logical dimensions and DPI scale.
+@derive(Eq, Show)
+pub struct CaseShot {
+    pub img: RgbImage
+    pub lw: f32
+    pub lh: f32
+    pub scale: f32
+    pub ok: bool
+}
+
+/// Joins two filesystem path segments with a Windows-safe backslash separator.
+pub fn join_path(dir: str, name: str) -> str {
+    if dir.is_empty() { return name.clone() }
+    if dir.ends_with("\\") || dir.ends_with("/") { "$dir$name" } else { "$dir\\$name" }
+}
+
+/// Returns the parent directory prefix of `path`, or `"."` if none exists.
+pub fn parent_dir(path: str) -> str {
+    let last: i64 = -1
+    for i in 0..path.len() {
+        let b = path.byte(i)
+        if b == '/' || b == '\\' { last = i.to_i64() }
+    }
+    if last <= 0 { "." } else { path[0..last.to_u64()].clone() }
+}
+
+/// Creates `dir` and any missing parent directory segments (best-effort idempotent).
+pub fn ensure_dir_all(dir: str) needs { std.sys.Fs } {
+    if dir.is_empty() || dir == "." { return }
+    let i: u64 = 0u64
+    let n = dir.len()
+    while i < n {
+        let b = dir.byte(i)
+        if (b == '/' || b == '\\') && i > 0u64 {
+            let seg = dir[0..i]
+            if !(seg.len() == 2u64 && seg.byte(1u64) == ':') {
+                let _ = try std.sys.Fs.create_dir(seg)
+            }
+        }
+        i += 1u64
+    }
+    let _ = try std.sys.Fs.create_dir(dir)
+}
+
+/// Creates a unique isolated `%LOCALAPPDATA%` directory for one launched instance.
+pub fn make_temp_profile(tag: str) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs } {
+    let base = std.sys.Env.var("TEMP") ?? (std.sys.Env.var("TMP") ?? ".")
+    let stamp = std.time.wall_ns()
+    let safe = if stamp < 0 { -stamp } else { stamp }
+    let dir = join_path(base, "artery-audit-$tag-$safe")
+    ensure_dir_all(dir)
+    dir
+}
+
+/// Sleeps for `ms` milliseconds on the live system clock.
+pub fn sleep_ms(ms: u64) needs { std.sys.Clock } {
+    if ms > 0u64 { std.time.sleep(std.time.millis(ms.to_i64())) }
+}
+
+/// Encodes `img` to PNG and writes it atomically to `path`.
+pub fn write_png(path: str, img: RgbImage) -> bool needs { std.sys.Fs } {
+    let bytes = encode_png(img)
+    match try std.sys.Fs.write_atomic(path, bytes.view_of()) {
+        .Ok(_) => true
+        .Err(_) => false
+    }
+}
+
+/// Appends a finite `f64` formatted to 2 decimal places (or `0`) into `out`.
+pub fn push_f64_2(mut out: str, x: f64) {
+    if std.f64.is_finite(x) { std.text.push_f64_trimmed(mut out, x, 2u8) } else { out.push("0") }
+}
+
+/// Crops `img` using logical coordinates `(x0, y0, x1, y1)` scaled by `scale`.
+pub fn crop_box(img: RgbImage, scale: f32, x0: f32, y0: f32, x1: f32, y1: f32) -> RgbImage {
+    let w = img.width.to_f32()
+    let h = img.height.to_f32()
+    let px0 = std.num.clamp(x0 * scale, 0.0, w - 1.0).to_u32()
+    let py0 = std.num.clamp(y0 * scale, 0.0, h - 1.0).to_u32()
+    let px1 = std.num.clamp(x1 * scale, px0.to_f32() + 1.0, w).to_u32()
+    let py1 = std.num.clamp(y1 * scale, py0.to_f32() + 1.0, h).to_u32()
+    image_crop(img, px0, py0, px1, py1)
+}
+
+/// Converts a raw off-screen Win32 capture buffer into an `RgbImage`.
+pub fn capture_frame(hwnd: u64, composite_owned: bool) -> Option<RgbImage> needs { artery.win_audit_win.ArteryAuditWinRaw } {
+    if artery.win_audit_win.capture_rgb(hwnd, composite_owned) is .Some(raw) {
+        .Some(RgbImage { width: raw.width, height: raw.height, pixels: raw.rgb })
+    } else {
+        .None
+    }
+}
+
+/// Captures `hwnd` off-screen with fail-closed occlusion and blank-frame checks (1 retry on blank).
+pub fn capture_checked(
+    hwnd: u64,
+    pid: u32,
+    composite_owned: bool,
+) -> (Option<RgbImage>, str) needs { std.sys.Clock, artery.win_audit_win.ArteryAuditWinRaw } {
+    if composite_owned && artery.win_audit_win.is_occluded(hwnd, pid) {
+        return (capture_frame(hwnd, true), "window_occluded")
+    }
+    let first = capture_frame(hwnd, composite_owned)
+    if first is .Some(img) {
+        if !is_blank_image(img) { return (.Some(img), "") }
+        sleep_ms(100u64)
+        if capture_frame(hwnd, composite_owned) is .Some(img2) {
+            if !is_blank_image(img2) { return (.Some(img2), "") }
+            return (.Some(img2), "blank_frame")
+        }
+        return (.Some(img), "blank_frame")
+    }
+    (.None, "capture_failed")
+}
+
+priv fn save_labeled_crop(
+    src: RgbImage,
+    scale: f32,
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+    label: str,
+    out_path: str,
+    zoom: u32,
+) -> bool needs { std.sys.Fs } {
+    let up = image_upscale_nn(crop_box(src, scale, x0, y0, x1, y1), zoom)
+    let canvas = image_solid(up.width, up.height + 20u32, 16u8, 16u8, 19u8)
+    image_paste(mut canvas, up, 0u32, 20u32)
+    draw_text(mut canvas, 8u32, 6u32, "$label (${zoom}x NN)", 227u8, 225u8, 221u8)
+    write_png(out_path, canvas)
+}
+
+priv fn run_case(
+    exe: str,
+    out_dir: str,
+    fname: str,
+    args_str: str,
+    use_screen: bool,
+    wait_ms: u64,
+    action_kind: u8,
+    mut report: MatrixReport,
+) -> CaseShot needs { std.sys.Clock, std.sys.Env, std.sys.Fs, artery.win_audit_win.ArteryAuditWinRaw } {
+    let tmp = make_temp_profile("mat")
+    let workdir = parent_dir(exe)
+    let sess_opt = artery.win_audit_win.launch_and_wait(exe, args_str, workdir, tmp, 15000u32)
+    let .Some(sess) = sess_opt else {
+        artery.win_audit_win.remove_dir(tmp)
+        report.errors.push(KeyValue { key: fname.clone(), val: "launch_failed" })
+        return CaseShot { img: image_solid(1u32, 1u32, 0u8, 0u8, 0u8), lw: LOGICAL_W, lh: LOGICAL_H, scale: 1.0, ok: false }
+    }
+    sleep_ms(wait_ms)
+    let geom = artery.win_audit_win.client_geom(sess.hwnd) ?? artery.win_audit_win.WindowGeom { sx: 0, sy: 0, cw: 1280, ch: 820, scale: 1.0 }
+    let lw = geom.cw.to_f32() / geom.scale
+    let lh = geom.ch.to_f32() / geom.scale
+    if action_kind != 0u8 {
+        sleep_ms(80u64)
+        let blocked = use_screen && artery.win_audit_win.is_occluded(sess.hwnd, sess.pid)
+        if !blocked {
+            if action_kind == 1u8 {
+                artery.win_audit_win.click_logical(sess.hwnd, SIDEBAR_W * 0.5, lh - 24.0)
+                sleep_ms(250u64)
+            } else if action_kind == 2u8 {
+                let card_x0 = std.num.max(SIDEBAR_W + 24.0, SIDEBAR_W + (lw - SIDEBAR_W - OVERLAY_PANEL_W) * 0.5)
+                artery.win_audit_win.click_logical(sess.hwnd, card_x0 + 310.0, 338.0)
+                sleep_ms(250u64)
+            } else if action_kind == 3u8 {
+                artery.win_audit_win.press_key(sess.hwnd, VK_TAB, false)
+                sleep_ms(180u64)
+            } else if action_kind == 4u8 {
+                artery.win_audit_win.click_logical(sess.hwnd, lw - 27.0, BAR_H * 0.5)
+                sleep_ms(250u64)
+            }
+        }
+    }
+    let (img_opt, err) = capture_checked(sess.hwnd, sess.pid, use_screen)
+    artery.win_audit_win.close_session(sess)
+    artery.win_audit_win.remove_dir(tmp)
+    sleep_ms(120u64)
+    let is_ok = err.is_empty()
+    if !is_ok { report.errors.push(KeyValue { key: fname.clone(), val: err }) }
+    let .Some(img) = img_opt else {
+        return CaseShot { img: image_solid(1u32, 1u32, 0u8, 0u8, 0u8), lw, lh, scale: geom.scale, ok: false }
+    }
+    let out_p = join_path(out_dir, fname)
+    let _ = write_png(out_p, img)
+    report.captures.push(KeyValue { key: fname.clone(), val: out_p })
+    CaseShot { img, lw, lh, scale: geom.scale, ok: is_ok }
+}
+
+/// Captures the 7-shot HiDPI matrix and 7 labeled 4x NN macro-crops.
+pub fn run_capture_matrix(exe: str, out_dir: str) -> MatrixReport needs { std.sys.Clock, std.sys.Env, std.sys.Fs, artery.win_audit_win.ArteryAuditWinRaw } {
+    ensure_dir_all(out_dir)
+    let report = MatrixReport { status: "PASS" }
+    let sp_dark = run_case(exe, out_dir, "startpage-dark.png", "--fresh --headless", false, 900u64, 0u8, mut report)
+    let _ = run_case(exe, out_dir, "startpage-light.png", "--fresh --headless --theme light", false, 900u64, 0u8, mut report)
+    let sp_toast = run_case(exe, out_dir, "startpage-toast.png", "--fresh --headless", false, 900u64, 1u8, mut report)
+    let set_l = run_case(exe, out_dir, "settings-light-toast.png", "--fresh --headless --open-settings --theme light", false, 900u64, 2u8, mut report)
+    let _ = run_case(exe, out_dir, "changelog-dark.png", "--fresh --headless --open-changelog", false, 900u64, 0u8, mut report)
+    let focus_s = run_case(exe, out_dir, "focus-ring.png", "--fresh --headless", false, 900u64, 3u8, mut report)
+    let web_s = run_case(exe, out_dir, "web-blood-live.png", "--fresh --headless --engine cef --url https://blood-lang.org", true, 5500u64, 4u8, mut report)
+    let cx = SIDEBAR_W + (sp_dark.lw - SIDEBAR_W) * 0.5
+    let cy = TOP_BAR_H + (sp_dark.lh - TOP_BAR_H - 46.0) * 0.5
+    let card_x0 = std.num.max(SIDEBAR_W + 24.0, SIDEBAR_W + (set_l.lw - SIDEBAR_W - OVERLAY_PANEL_W) * 0.5)
+    let p0 = join_path(out_dir, "crop_topbar_nav.png")
+    if save_labeled_crop(web_s.img, web_s.scale, SIDEBAR_W, 0.0, SIDEBAR_W + 172.0, TOP_BAR_H, "Topbar Nav", p0, 4u32) { report.crops.push(KeyValue { key: "crop_topbar_nav.png", val: p0 }) }
+    let p1 = join_path(out_dir, "crop_bookmark_star.png")
+    if save_labeled_crop(web_s.img, web_s.scale, web_s.lw - 84.0, 0.0, web_s.lw, TOP_BAR_H, "Bookmark Star", p1, 4u32) { report.crops.push(KeyValue { key: "crop_bookmark_star.png", val: p1 }) }
+    let p2 = join_path(out_dir, "crop_sidebar_dock.png")
+    if save_labeled_crop(sp_dark.img, sp_dark.scale, 0.0, std.num.max(0.0, sp_dark.lh - 120.0), SIDEBAR_W, sp_dark.lh, "Sidebar Dock", p2, 4u32) { report.crops.push(KeyValue { key: "crop_sidebar_dock.png", val: p2 }) }
+    let p3 = join_path(out_dir, "crop_startpage_stamp.png")
+    if save_labeled_crop(sp_dark.img, sp_dark.scale, cx - 240.0, cy - 170.0, cx + 240.0, cy - 10.0, "StartPage Stamp", p3, 4u32) { report.crops.push(KeyValue { key: "crop_startpage_stamp.png", val: p3 }) }
+    let p4 = join_path(out_dir, "crop_toast_corner.png")
+    if save_labeled_crop(sp_toast.img, sp_toast.scale, sp_toast.lw - 360.0, std.num.max(0.0, sp_toast.lh - 110.0), sp_toast.lw, sp_toast.lh, "Toast Corner", p4, 4u32) { report.crops.push(KeyValue { key: "crop_toast_corner.png", val: p4 }) }
+    let p5 = join_path(out_dir, "crop_settings_cards.png")
+    if save_labeled_crop(set_l.img, set_l.scale, card_x0, 275.0, card_x0 + OVERLAY_PANEL_W, 425.0, "Settings Cards", p5, 4u32) { report.crops.push(KeyValue { key: "crop_settings_cards.png", val: p5 }) }
+    let p6 = join_path(out_dir, "crop_focus_ring.png")
+    if save_labeled_crop(focus_s.img, focus_s.scale, 0.0, 0.0, SIDEBAR_W + 32.0, 56.0, "Focus Ring", p6, 4u32) { report.crops.push(KeyValue { key: "crop_focus_ring.png", val: p6 }) }
+    if sp_dark.ok && sp_toast.ok && pixel_delta(sp_dark.img, sp_toast.img).changed_pct < 0.05 {
+        report.errors.push(KeyValue { key: "startpage-toast.png", val: "toast_not_visible" })
+    }
+    if web_s.ok && is_blank_image(crop_box(web_s.img, web_s.scale, SIDEBAR_W + 24.0, TOP_BAR_H + 24.0, web_s.lw - 24.0, web_s.lh - 24.0)) {
+        report.errors.push(KeyValue { key: "web-blood-live.png", val: "blank_viewport" })
+    }
+    report.status = if report.errors.is_empty() { "PASS" } else { "FAIL" }
+    report
+}
+
+priv fn push_kv_obj(mut out: str, items: [KeyValue]) {
+    out.push("{")
+    for i in 0..items.len() {
+        if i > 0u64 { out.push(", ") }
+        out.push("\"${escape_json(items[i].key)}\": \"${escape_json(items[i].val)}\"")
+    }
+    out.push("}")
+}
+
+/// Serializes `MatrixReport` as deterministic JSON.
+pub fn format_matrix_json(r: MatrixReport) -> str {
+    let out = "{\"status\": \"${escape_json(r.status)}\", \"errors\": "
+    push_kv_obj(mut out, r.errors.view_of())
+    out.push(", \"captures\": ")
+    push_kv_obj(mut out, r.captures.view_of())
+    out.push(", \"crops\": ")
+    push_kv_obj(mut out, r.crops.view_of())
+    out.push("}")
+    out
+}

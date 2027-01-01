@@ -10,6 +10,7 @@ Package {
             c_sources: [
                 "c/artery_cef_sys.c",
                 "c/artery_cef_host.c",
+                "c/artery_cef_osr.c",
                 "c/artery_cef_blocklist.c",
                 "c/artery_cef_handlers.c",
                 "c/artery_cef_tabs.c",

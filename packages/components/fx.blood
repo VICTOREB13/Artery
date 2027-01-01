@@ -15,7 +15,7 @@ pub fn pulse_dot<Msg>(key: str, fast: bool, accent: ui.Color, policy: MotionPoli
             ctx.arc(c, 1.8, 0.0, two_pi, ui.canvas.StrokeStyle {
                 width: 3.6
                 ink: accent
-                drift: .Breathe { period_ns: period, low: 0.72 }
+                drift: .Breathe { period_ns: period, low: 0.88 }
             })
             ctx.arc(c, 6.2, 0.0, two_pi, ui.canvas.StrokeStyle {
                 width: 1.3
@@ -94,6 +94,34 @@ pub fn star_burst_fx<Msg>(key: str, progress: f32, accent: ui.Color, policy: Mot
                 ui.canvas.StrokeStyle { width: 1.8, ink: accent.with_alpha(alpha) },
             )
         }
+    }
+    v.decorative()
+}
+
+/// Vector clockwise reload icon rendered on GPU canvas so `angle_deg` rotates cleanly
+/// on backends where card-level `Style.rotation` is disabled (e.g., Windows DX12).
+pub fn reload_spinner_icon<Msg>(key: str, angle_deg: f32, size_pt: f32, ink: ui.Color, mut v: ui.View<Msg>) {
+    let rad = angle_deg * (std.f32.PI / 180.0)
+    let cx = size_pt * 0.5
+    let cy = size_pt * 0.5
+    let r = size_pt * 0.29
+    let a0 = rad + 0.78
+    let a1 = a0 + 4.95
+    let (st, ct) = std.f32.sin_cos(a1)
+    let arm = size_pt * 0.19
+    let spread = 0.58
+    let tx = cx + ct * r
+    let ty = cy + st * r
+    let b1x = tx + (st + ct * spread) * arm
+    let b1y = ty + (-ct + st * spread) * arm
+    let b2x = tx + (st - ct * spread) * arm
+    let b2y = ty + (-ct - st * spread) * arm
+    v.canvas(key, ui.Size { w: size_pt, h: size_pt }) { mut ctx, _t =>
+        let stroke = ui.canvas.StrokeStyle { width: 1.75, ink }
+        let tip = ui.canvas.Pt.new(tx, ty)
+        ctx.arc(ui.canvas.Pt.new(cx, cy), r, a0, a1, stroke)
+        ctx.line(tip, ui.canvas.Pt.new(b1x, b1y), stroke)
+        ctx.line(tip, ui.canvas.Pt.new(b2x, b2y), stroke)
     }
     v.decorative()
 }

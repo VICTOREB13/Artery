@@ -184,6 +184,7 @@ static LRESULT CALLBACK cef_host_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 }
 
 void artery_cef_host_sync(void) {
+    if (artery_cef_osr_enabled()) { artery_cef_osr_sync_bounds(); return; }
     HWND host = get_host_hwnd_atomic();
     HWND parent = g_cef.parent_hwnd;
     if (!host || !IsWindow(host) || !parent || !IsWindow(parent)) return;
@@ -222,6 +223,9 @@ static LRESULT CALLBACK cef_parent_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARA
         artery_cef_host_sync();
         return res;
     }
+    case WM_ARTERY_CEF_OSR_WHEEL:
+        artery_cef_osr_send_wheel((int32_t)(intptr_t)wp);
+        return 0;
     case WM_DESTROY:
         artery_cef_host_destroy();
         return prev ? CallWindowProcW(prev, hwnd, msg, wp, lp) : DefWindowProcW(hwnd, msg, wp, lp);
@@ -253,9 +257,12 @@ BOOL artery_cef_host_init(HWND parent) {
             return FALSE;
         }
     }
-    HWND host = CreateWindowExW(WS_EX_TOOLWINDOW, ARTERY_CEF_HOST_CLASS, L"",
+    BOOL no_act = (GetWindowLongPtrW(parent, GWL_EXSTYLE) & WS_EX_NOACTIVATE) != 0;
+    DWORD ex = no_act ? (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) : WS_EX_TOOLWINDOW;
+    int ox = no_act ? -16000 : 0, oy = no_act ? -16000 : 0;
+    HWND host = CreateWindowExW(ex, ARTERY_CEF_HOST_CLASS, L"",
                                 WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
-                                0, 0, 1, 1, parent, NULL, hinst, NULL);
+                                ox, oy, 1, 1, parent, NULL, hinst, NULL);
     if (!host) return FALSE;
     g_last_x = g_last_y = g_last_w = g_last_h = g_last_show = -1;
     (void)InterlockedExchange(&g_cef.pump_posted, 0);

@@ -27,7 +27,7 @@ pub fn focus_host_and_key(mut state: AppState, mut cmds: ui.Cmds<AppMsg>, target
     let hwnd = if state.host_hwnd != 0u64 { state.host_hwnd } else { artery.webview2_win.find_host_hwnd(WINDOW_TITLE) }
     if hwnd != 0u64 {
         state.host_hwnd = hwnd
-        artery.webview2_win.focus_host(hwnd)
+        if !state.headless { artery.webview2_win.focus_host(hwnd) }
     }
     cmds.focus(target)
 }

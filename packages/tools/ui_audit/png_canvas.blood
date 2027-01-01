@@ -1,0 +1,251 @@
+namespace artery.ui_audit
+
+/// Packed RGB8 image buffer used by native PNG encoding and visual diffing.
+@derive(Eq, Show)
+pub struct RgbImage {
+    pub width: u32
+    pub height: u32
+    pub pixels: Vec<u8>
+}
+
+/// Mean absolute channel diff and percentage of changed channels between two frames.
+@derive(Copy, Eq, Show)
+pub struct PixelDelta {
+    pub mad: f64
+    pub changed_pct: f64
+}
+
+/// Creates a solid-color RGB8 image.
+pub fn image_solid(width: u32, height: u32, r: u8, g: u8, b: u8) -> RgbImage {
+    let w = if width == 0u32 { 1u32 } else { width }
+    let h = if height == 0u32 { 1u32 } else { height }
+    let count = w.to_u64() * h.to_u64()
+    let px: Vec<u8> = Vec.with_capacity<u8>(count * 3u64)
+    for _ in 0..count {
+        px.push(r)
+        px.push(g)
+        px.push(b)
+    }
+    RgbImage { width: w, height: h, pixels: px }
+}
+
+/// Crops `[x0, y0, x1, y1)` clamped to image bounds.
+pub fn image_crop(src: RgbImage, x0: u32, y0: u32, x1: u32, y1: u32) -> RgbImage {
+    let sw = src.width
+    let sh = src.height
+    let cx0 = if x0 >= sw { sw - 1u32 } else { x0 }
+    let cy0 = if y0 >= sh { sh - 1u32 } else { y0 }
+    let cx1 = if x1 > sw { sw } else if x1 <= cx0 { cx0 + 1u32 } else { x1 }
+    let cy1 = if y1 > sh { sh } else if y1 <= cy0 { cy0 + 1u32 } else { y1 }
+    let cw = cx1 - cx0
+    let ch = cy1 - cy0
+    let out: Vec<u8> = Vec.with_capacity<u8>(cw.to_u64() * ch.to_u64() * 3u64)
+    let src_v = src.pixels.view_of()
+    let row_len = cw.to_u64() * 3u64
+    for y in cy0..cy1 {
+        let start = (y.to_u64() * sw.to_u64() + cx0.to_u64()) * 3u64
+        for k in 0..row_len {
+            out.push(src_v[start + k])
+        }
+    }
+    RgbImage { width: cw, height: ch, pixels: out }
+}
+
+/// Nearest-neighbor integer upscale for macro-crop inspection.
+pub fn image_upscale_nn(src: RgbImage, zoom: u32) -> RgbImage {
+    let z = if zoom == 0u32 { 1u32 } else { zoom }
+    image_resize_nn(src, src.width * z, src.height * z)
+}
+
+/// Nearest-neighbor resize to exact dimensions `(nw, nh)`.
+pub fn image_resize_nn(src: RgbImage, nw: u32, nh: u32) -> RgbImage {
+    let tw = if nw == 0u32 { 1u32 } else { nw }
+    let th = if nh == 0u32 { 1u32 } else { nh }
+    let sw = src.width.to_u64()
+    let sh = src.height.to_u64()
+    let out: Vec<u8> = Vec.with_capacity<u8>(tw.to_u64() * th.to_u64() * 3u64)
+    let src_v = src.pixels.view_of()
+    for y in 0..th {
+        let sy = (y.to_u64() * sh) / th.to_u64()
+        let sy_off = sy * sw
+        for x in 0..tw {
+            let sx = (x.to_u64() * sw) / tw.to_u64()
+            let i = (sy_off + sx) * 3u64
+            out.push(src_v[i])
+            out.push(src_v[i + 1u64])
+            out.push(src_v[i + 2u64])
+        }
+    }
+    RgbImage { width: tw, height: th, pixels: out }
+}
+
+/// Pastes `src` onto `dst` at `(dx, dy)` clipping to `dst` bounds.
+pub fn image_paste(mut dst: RgbImage, src: RgbImage, dx: u32, dy: u32) {
+    if dx >= dst.width || dy >= dst.height { return }
+    let cw = std.num.min(src.width, dst.width - dx)
+    let ch = std.num.min(src.height, dst.height - dy)
+    let src_v = src.pixels.view_of()
+    for y in 0..ch {
+        let dst_row = ((dy + y).to_u64() * dst.width.to_u64() + dx.to_u64()) * 3u64
+        let src_row = y.to_u64() * src.width.to_u64() * 3u64
+        for k in 0..(cw.to_u64() * 3u64) {
+            dst.pixels[dst_row + k] = src_v[src_row + k]
+        }
+    }
+}
+
+priv fn glyph_bits(ch: u8) -> u64 {
+    let c = if ch >= 'a' && ch <= 'z' { ch - 32u8 } else { ch }
+    match c {
+        'A' => 0x0E11111F111111u64
+        'B' => 0x1E11111E11111Eu64
+        'C' => 0x0E11101010110Eu64
+        'D' => 0x1C12111111121Cu64
+        'E' => 0x1F10101E10101Fu64
+        'F' => 0x1F10101E101010u64
+        'G' => 0x0E11101711110Fu64
+        'H' => 0x1111111F111111u64
+        'I' => 0x0E04040404040Eu64
+        'J' => 0x0702020212120Cu64
+        'K' => 0x11121418141211u64
+        'L' => 0x1010101010101Fu64
+        'M' => 0x111B1515111111u64
+        'N' => 0x11191513111111u64
+        'O' => 0x0E11111111110Eu64
+        'P' => 0x1E11111E101010u64
+        'Q' => 0x0E11111115120Du64
+        'R' => 0x1E11111E141211u64
+        'S' => 0x0E11100E01110Eu64
+        'T' => 0x1F040404040404u64
+        'U' => 0x1111111111110Eu64
+        'V' => 0x11111111110A04u64
+        'W' => 0x11111115151B11u64
+        'X' => 0x11110A040A1111u64
+        'Y' => 0x11110A04040404u64
+        'Z' => 0x1F01020408101Fu64
+        '0' => 0x0E11131519110Eu64
+        '1' => 0x040C040404040Eu64
+        '2' => 0x0E11010608101Fu64
+        '3' => 0x0E11010601110Eu64
+        '4' => 0x02060A121F0202u64
+        '5' => 0x1F101E0101110Eu64
+        '6' => 0x0E11101E11110Eu64
+        '7' => 0x1F010204080808u64
+        '8' => 0x0E11110E11110Eu64
+        '9' => 0x0E11110F01110Eu64
+        '.' => 0x00000000000C0Cu64
+        ',' => 0x00000000040408u64
+        '-' => 0x0000001F000000u64
+        '_' => 0x0000000000001Fu64
+        ':' => 0x000C0C000C0C00u64
+        '/' => 0x00010204081000u64
+        '%' => 0x18190204081303u64
+        '=' => 0x00001F001F0000u64
+        '(' => 0x02040808080402u64
+        ')' => 0x08040202020408u64
+        '+' => 0x0004041F040400u64
+        _ => 0u64
+    }
+}
+
+/// Draws crisp 5x7 ASCII text onto `img` at `(x, y)` (6px advance).
+pub fn draw_text(mut img: RgbImage, x: u32, y: u32, text: str, r: u8, g: u8, b: u8) {
+    let w = img.width
+    let h = img.height
+    for i in 0..text.len() {
+        let ox = x + (i.to_u32() * 6u32)
+        if ox >= w { return }
+        let bits = glyph_bits(text.byte(i))
+        for row in 0..7u32 {
+            let py = y + row
+            if py >= h { continue }
+            let row_bits = (bits >> ((6u64 - row.to_u64()) * 8u64)) & 0x1Fu64
+            for col in 0..5u32 {
+                let px = ox + col
+                if px >= w { continue }
+                if ((row_bits >> (4u64 - col.to_u64())) & 1u64) != 0u64 {
+                    let idx = (py.to_u64() * w.to_u64() + px.to_u64()) * 3u64
+                    img.pixels[idx] = r
+                    img.pixels[idx + 1u64] = g
+                    img.pixels[idx + 2u64] = b
+                }
+            }
+        }
+    }
+}
+
+/// Returns true when every RGB channel sample is `< 4` (solid black / blank frame).
+pub fn is_blank_image(img: RgbImage) -> bool {
+    let v = img.pixels.view_of()
+    for i in 0..v.len() {
+        if v[i] >= 4u8 { return false }
+    }
+    true
+}
+
+priv fn round2(x: f64) -> f64 {
+    let scaled = (x * 100.0 + 0.5).to_i64()
+    scaled.to_f64() / 100.0
+}
+
+/// Computes mean absolute channel difference and percentage of changed channels.
+pub fn pixel_delta(a: RgbImage, b: RgbImage) -> PixelDelta {
+    let bb = if a.width == b.width && a.height == b.height { b } else { image_resize_nn(b, a.width, a.height) }
+    let av = a.pixels.view_of()
+    let bv = bb.pixels.view_of()
+    let total = av.len()
+    if total == 0u64 { return PixelDelta { mad: 0.0, changed_pct: 0.0 } }
+    let sum_diff: u64 = 0u64
+    let changed: u64 = 0u64
+    for i in 0..total {
+        let da = av[i].to_i64()
+        let db = bv[i].to_i64()
+        let diff = if da >= db { da - db } else { db - da }
+        if diff > 0 {
+            sum_diff += diff.to_u64()
+            changed += 1u64
+        }
+    }
+    let mad = sum_diff.to_f64() / total.to_f64()
+    let pct = (changed.to_f64() / total.to_f64()) * 100.0
+    PixelDelta { mad: round2(mad * 10.0) / 10.0, changed_pct: round2(pct) }
+}
+
+priv fn push_png_chunk(mut out: std.bytes.Bytes, tag: [u8], data: [u8]) {
+    out.push_u32_be(data.len().to_u32())
+    let crc_start = out.len()
+    out.push_bytes(tag)
+    out.push_bytes(data)
+    let crc = std.hash.crc32(out.view_of()[crc_start..out.len()])
+    out.push_u32_be(crc)
+}
+
+/// Encodes an RGB8 image as a valid 8-bit color-type-2 PNG using stdlib zlib + CRC32.
+pub fn encode_png(img: RgbImage) -> Vec<u8> {
+    let w = img.width.to_u64()
+    let h = img.height.to_u64()
+    let row_bytes = w * 3u64
+    let scan = std.bytes.Bytes.with_capacity(h * (row_bytes + 1u64))
+    let px = img.pixels.view_of()
+    for y in 0..h {
+        scan.push_byte(0u8)
+        let off = y * row_bytes
+        scan.push_bytes(px[off..off + row_bytes])
+    }
+    let zdata = std.compress.deflate.deflate_zlib_level(scan.view_of(), 6u8)
+    let ihdr = std.bytes.Bytes.with_capacity(13u64)
+    ihdr.push_u32_be(img.width)
+    ihdr.push_u32_be(img.height)
+    ihdr.push_byte(8u8)
+    ihdr.push_byte(2u8)
+    ihdr.push_byte(0u8)
+    ihdr.push_byte(0u8)
+    ihdr.push_byte(0u8)
+    let out = std.bytes.Bytes.with_capacity(zdata.len() + 64u64)
+    out.push_bytes([0x89u8, 0x50u8, 0x4Eu8, 0x47u8, 0x0Du8, 0x0Au8, 0x1Au8, 0x0Au8])
+    push_png_chunk(mut out, "IHDR", ihdr.view_of())
+    push_png_chunk(mut out, "IDAT", zdata.view_of())
+    let empty: [u8] = []
+    push_png_chunk(mut out, "IEND", empty)
+    std.bytes.Bytes.into_vec(move out)
+}

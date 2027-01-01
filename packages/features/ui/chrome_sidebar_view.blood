@@ -180,7 +180,7 @@ priv fn draw_tab_row(idx: u64, tab: artery.tabs.TabItem, active: bool, theme: Ar
     let row_hov = v.hover_within(v.scope_id().child("tab").index(tab.id))
     let row_style = v.style(ui.Style { bg: .Some(if active { theme.surface_selected } else { ui.Color.clear() }), hover_bg: .Some(theme.surface_overlay), pressed_bg: .Some(theme.surface_selected), border: .Some(if active { theme.border_strong } else { ui.Color.clear() }), border_w: if active { HAIRLINE_H } else { 0.0 }, radius: CONTROL_RADIUS, corners: .Rounded, pressed_opacity: .Some(0.86), fade_enter: true, fade_exit: true, enter_dy: if policy.allows_spatial() { -6.0 } else { 0.0 }, transition: .Curve(policy.scale_spring(SPRING_PANEL)), clip_children: true })
     let ind_style = v.style(ui.Style { bg: .Some(theme.accent_pulse), corners: .Sharp, transition: .Curve(policy.scale_spring(SPRING_PILL)) })
-    let idx_style = v.style(ui.Style { color: .Some(if active { theme.accent_pulse } else { theme.ink_faint }), font: font_bold(9.5), text_trim: .Cap })
+    let idx_style = v.style(ui.Style { color: .Some(if active { theme.ink_text } else { theme.ink_faint }), font: font_bold(9.5), text_trim: .Cap })
     let title_color = if tab.discarded { theme.ink_faint } else if active { theme.ink_text } else { theme.ink_quiet }
     let title_style = v.style(ui.Style { color: .Some(title_color), font: if active { font_medium(12.0) } else { font_regular(12.0) } })
     let close_st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(theme.accent_soft), border_w: 0.0, radius: CONTROL_RADIUS, corners: .Rounded, opacity: if active || row_hov { 1.0 } else { 0.0 }, transition: .Curve(policy.scale_spring(SPRING_SNAP)) })

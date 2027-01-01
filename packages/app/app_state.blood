@@ -65,6 +65,8 @@ pub struct AppState {
     pub db_path: str = "./artery.db"
     pub local_app_data: str = ""
     pub smoke_mode: bool = false
+    pub headless: bool = false
+    pub headless_parked: bool = false
     pub fresh_start: bool = false
     pub smoke_ticks: u64 = 0u64
     pub smoke_saw_load_start: bool = false

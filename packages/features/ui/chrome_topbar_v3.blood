@@ -51,7 +51,7 @@ priv fn draw_nav_spring_btn(
     }
     let btn_style = if enabled {
         v.style(ui.Style {
-            bg: .Some(if accent { theme.accent_soft } else { ui.Color.clear() })
+            bg: .Some(if accent { theme.surface_raised } else { ui.Color.clear() })
             hover_bg: .Some(theme.surface_overlay)
             pressed_bg: .Some(theme.surface_selected)
             border: .Some(if accent { theme.accent_pulse } else { ui.Color.clear() })
@@ -70,13 +70,13 @@ priv fn draw_nav_spring_btn(
             opacity: 0.45
         })
     }
-    let pad_l = if nudge_x > 0.0 { nudge_x * 2.0 } else { 0.0 }
-    let pad_r = if nudge_x < 0.0 { (0.0 - nudge_x) * 2.0 } else { 0.0 }
-    let pad_t = if nudge_y > 0.0 { nudge_y * 2.0 } else { 0.0 }
-    let pad_b = if nudge_y < 0.0 { (0.0 - nudge_y) * 2.0 } else { 0.0 }
+    let shift_l = if nudge_x > 0.0 { nudge_x * 2.0 } else { 0.0 }
+    let shift_r = if nudge_x < 0.0 { (0.0 - nudge_x) * 2.0 } else { 0.0 }
+    let shift_t = if nudge_y > 0.0 { nudge_y * 2.0 } else { 0.0 }
+    let shift_b = if nudge_y < 0.0 { (0.0 - nudge_y) * 2.0 } else { 0.0 }
     let ic_style = v.style(ui.Style {
         scale: scale_val
-        rotation: rot_deg
+        rotation: if key == "reload" { 0.0 } else { rot_deg }
         anchor_x: 0.5
         anchor_y: 0.5
     })
@@ -89,16 +89,28 @@ priv fn draw_nav_spring_btn(
     }) { mut v =>
         if enabled {
             v.on_click(move action)
+        } else {
+            v.describe(ui.DISABLED, "")
         }
-        v.row("ic_wrap", ui.Box {
+        v.col("ic_wrap", ui.Box {
             w: .Fixed { pt: 30.0 }
             h: .Fixed { pt: 30.0 }
             align: .Center
             justify: .Center
-            pad: ui.Insets { left: pad_l, top: pad_t, right: pad_r, bottom: pad_b }
             style: ic_style
         }) { mut v =>
-            draw_icon_or_glyph("ic", icon_id, glyph, size_pt, fg, mut v)
+            if !enabled { v.decorative() }
+            if shift_t > 0.0 { v.spacer("sp_t", .Fixed { pt: 1.0 }, .Fixed { pt: shift_t }) }
+            v.row("ic_shift", ui.Box { w: .Hug, h: .Hug, align: .Center, justify: .Center }) { mut v =>
+                if shift_l > 0.0 { v.spacer("sp_l", .Fixed { pt: shift_l }, .Fixed { pt: 1.0 }) }
+                if key == "reload" {
+                    artery.components.reload_spinner_icon("ic", rot_deg, 18.0, fg, mut v)
+                } else {
+                    draw_icon_or_glyph("ic", icon_id, glyph, size_pt, fg, mut v)
+                }
+                if shift_r > 0.0 { v.spacer("sp_r", .Fixed { pt: shift_r }, .Fixed { pt: 1.0 }) }
+            }
+            if shift_b > 0.0 { v.spacer("sp_b", .Fixed { pt: 1.0 }, .Fixed { pt: shift_b }) }
         }
     }
 }

@@ -1,13 +1,14 @@
 Package {
     name: "artery.app"
     entry: "artery.app.main"
-    caps: [.Clock, .Env, .Fs, .Stdio]
+    caps: [.Clock, .Env, .Fs, .Random, .Stdio]
     deps: [
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.app", source: .Blood, allow_ffi: true }
         Dep { name: "ui.tokens", source: .Blood }
         Dep { name: "svg", source: .Blood }
         Dep { name: "artery.core", source: .Path { path: "../core" } }
+        Dep { name: "artery.components", source: .Path { path: "../components" } }
         Dep { name: "artery.omnibox", source: .Path { path: "../features/omnibox" } }
         Dep { name: "artery.navigation", source: .Path { path: "../features/navigation" } }
         Dep { name: "artery.tabs", source: .Path { path: "../features/tabs" } }
@@ -20,8 +21,8 @@ Package {
         Dep { name: "artery.ui", source: .Path { path: "../features/ui" } }
         Dep { name: "artery.webview2_win", source: .Path { path: "../adapters/webview2_win" }, allow_ffi: true }
         Dep { name: "artery.cef_win", source: .Path { path: "../adapters/cef_win" }, allow_ffi: true }
-        Dep { name: "artery.store_sqlite", source: .Path { path: "../adapters/store_sqlite" }, caps: [.Clock, .Fs, .Stdio] }
-        Dep { name: "artery.browser_import_win", source: .Path { path: "../adapters/browser_import_win" }, caps: [.Clock, .Env, .Fs, .Stdio] }
+        Dep { name: "artery.store_sqlite", source: .Path { path: "../adapters/store_sqlite" }, caps: [.Clock, .Fs, .Random, .Stdio] }
+        Dep { name: "artery.browser_import_win", source: .Path { path: "../adapters/browser_import_win" }, caps: [.Clock, .Env, .Fs, .Random, .Stdio] }
         Dep { name: "artery.github_updates_win", source: .Path { path: "../adapters/github_updates_win" }, allow_ffi: true }
     ]
 }

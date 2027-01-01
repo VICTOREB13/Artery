@@ -127,7 +127,7 @@ pub fn draw_palette_overlay(
                     transition: if policy.allows_spatial() { .Curve(policy.scale_spring(SPRING_SNAP)) } else { .Snap }
                 })
                 let title_style = v.style(ui.Style { color: .Some(theme.ink_text), font: font_medium(13.0) })
-                let meta_style = v.style(ui.Style { color: .Some(theme.ink_quiet), font: font_regular(11.0) })
+                let meta_style = v.style(ui.Style { color: .Some(if selected { theme.ink_text } else { theme.ink_quiet }), font: font_regular(11.0) })
                 v.row_at("pal_row", i, ui.Box {
                     w: .Fill
                     h: .Fixed { pt: 36.0 }

@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  BLOOD_VERSION: "v0.0.23"
+  BLOOD_VERSION: "v0.0.30"
 
 jobs:
   blood-ci:

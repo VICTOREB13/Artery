@@ -3,7 +3,7 @@
 Artery is licensed under the [MIT License](LICENSE). It builds on and integrates the following third-party software and assets:
 
 ## 1. Blood Programming Language & Standard Packages
-- **Project:** [anomalyco/blood](https://github.com/anomalyco/blood) (`v0.0.23`)
+- **Project:** [anomalyco/blood](https://github.com/anomalyco/blood) (`v0.0.30`)
 - **Components used:** Compiler toolchain, `pkg/ui`, `pkg/ui.app`, `pkg/ui.tokens`, `pkg/bsqlite`, `pkg/sql`, and `pkg/svg`.
 - **Notes:** Blood is early pre-alpha software. Artery follows its own license boundaries and does not modify or vendor the Blood compiler.
 

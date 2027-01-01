@@ -8,7 +8,7 @@ tags: [overview, artery, blood, chromium, cef, desktop]
 
 # Artery
 
-Navegador de escritorio experimental para Windows x64 escrito en **Blood** (`v0.0.23`), estructurado bajo Monolito Modular, Vertical Slice Architecture (VSA), Micro-MVC y Arquitectura Hexagonal. Combina un **motor Chromium dual** (**CEF Minimal `158.0.7`** autocontenido o **WebView2** de respaldo) con una interfaz GPU nativa **Blood Press × Arc Pulse UX** renderizada directamente con **`pkg/ui`** (Direct3D 12 + DirectWrite + fuente **Allo**).
+Navegador de escritorio experimental para Windows x64 escrito en **Blood** (`v0.0.30`), estructurado bajo Monolito Modular, Vertical Slice Architecture (VSA), Micro-MVC y Arquitectura Hexagonal. Combina un **motor Chromium dual** (**CEF Minimal `158.0.7`** autocontenido o **WebView2** de respaldo) con una interfaz GPU nativa **Blood Press × Arc Pulse UX** renderizada directamente con **`pkg/ui`** (Direct3D 12 + DirectWrite + fuente **Allo**).
 
 ## Alcance
 
