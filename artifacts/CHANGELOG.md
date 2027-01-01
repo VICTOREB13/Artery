@@ -12,7 +12,26 @@ Registro histórico cronológico de hitos y releases de **Artery** (mantenido po
 
 ## [Unreleased]
 
-- Base limpia tras `v0.8.1` para continuar con **v0.9.0**.
+- Base limpia tras `v0.8.2` para continuar con **v0.9.0**.
+
+## [0.8.2] - 2027-01-01
+
+### Added
+- **Auditoría frontend nativa en 4 capas (100% Blood, cero Python) (Issues #67, #68, #69):**
+  - **Capa 1 (`pkg/ui/inspect`):** `packages/components/caliper_tests.blood` y `packages/features/ui/chrome_caliper_tests.blood` validando layout, contraste WCAG 2.2 AA (`≥ 4.5:1` / `≥ 3.0:1`), invariancia en *hover*/activo/toast y presupuesto `< 800` nodos.
+  - **Capa 2 & 3 (`packages/tools/ui_audit/` + `packages/adapters/win_audit_win/`):** CLI unificado `dist/artery-audit.exe` (`caliper`, `capture-matrix`, `filmstrip`, `bench-scroll`, `run-all`) con codificador PNG/zlib/CRC32 y fuente bitmap `5×7` en Blood puro (`png_canvas.blood`), 7 capturas HiDPI, 7 macro-recortes `4× NN`, 3 filmstrips (`f0` pre-disparo) y checks fail-closed (`blank_frame`, `blank_viewport`, `toast_not_visible`, `no_motion_detected`, `node_budget`, `missing_hover_target`).
+  - **Ejecución 100% headless sin ventanas ni terminales:** flags `--headless`/`--offscreen` (auto-activos en `--smoke-test`), `CREATE_NO_WINDOW` + `SW_SHOWNOACTIVATE`, `FloatingPanel` oculto al nacer + `artery_wv2_park_offscreen` (`-8000, -8000`, sin `WS_EX_TOPMOST`), y **CEF 158 windowless OSR** (`artery_cef_osr.c`, `Local\ArteryCefOsr_<pid>` seqlock con validación de dimensiones previa a multiplicar y rechazo `ERROR_ALREADY_EXISTS`).
+
+### Changed
+- **Actualización a Blood `v0.0.30`:** migrado el workspace (`package.lock`, `.github/workflows/{harness-ci,release}.yml`, `scripts/blood-env.ps1`, `THIRD_PARTY_NOTICES.md`) a `motion.{Spring,Token}`, `ui.Size`, `.Random` en `bsqlite`, dependencias explícitas (`artery.components`, `ui.tokens`) y `w.slab.v.decl.len()`.
+
+### Fixed
+- **Rotación real de recarga en Windows DX12:** `reload_spinner_icon` (`packages/components/fx.blood`) renderiza el icono `↻` en GPU canvas evitando que `Style.rotation` sea no-op cuando `rotation_supported == false` en DX12 (sin doble rotación en `chrome_topbar_v3.blood`).
+- **Alineación, contraste y versión:** `APP_VERSION = "0.8.2"`, tarjetas de tema de altura uniforme con bordes en muestras claras, botones de `Ajustes` centrados, badge `ESTABILIDAD` opaco AA, pestaña activa `'01'` y metadatos de paleta con contraste AA, estrella activa sobre `surface_raised`, y `pulse_dot` con `low: 0.88` en tema claro.
+- **Guardia de overflow OSR y OSR `get_window_handle`:** validación `ow <= 1920 && oh <= 1200` antes de multiplicar en `artery_audit_win.c` y `artery_cef_osr.c` (hallazgo bloqueante de `W3-risk-reviewer`), y guarda `artery_cef_osr_enabled()` en `artery_cef_tabs.c` para no redimensionar `BloodUiWindowClass` en modo windowless.
+
+### Verified
+- `blood check --all-errors`, `blood lint` (`exit 0`), `blood test` (`185/185`), smoke headless CEF y WebView2 (`exit 0`), `artery-audit.exe run-all` (`status=PASS`, `13` escenarios, `0` hallazgos, `max_nodes=245`, `3/3` filmstrips `PASS`, `scroll_bench` `PASS`), `W2-blind-critic` **`PASS`** (0 bloqueantes) y `W3-risk-reviewer` listo tras corregir el overflow `osr_bytes`.
 
 ## [0.8.1] - 2026-12-26
 

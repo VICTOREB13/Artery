@@ -1,0 +1,233 @@
+namespace artery.ui_audit
+
+/// Output format selected for `artery.ui_audit` caliper output.
+@derive(Copy, Eq, Show)
+pub enum OutputFormat {
+    Text
+    Json
+}
+
+/// Top-level command mode for the unified native Blood audit CLI.
+@derive(Copy, Eq, Show)
+pub enum AuditCmd {
+    Caliper
+    CaptureMatrix
+    Filmstrip
+    BenchScroll
+    RunAll
+}
+
+/// Parsed command-line options for `artery.ui_audit`.
+@derive(Eq, Show)
+pub struct AuditCli {
+    pub cmd: AuditCmd = .Caliper
+    pub format: OutputFormat = .Text
+    pub out_path: str = ""
+    pub exe_path: str = ""
+    pub scenario: str = ""
+    pub url: str = "https://blood-lang.org"
+    pub duration_s: f64 = 4.0
+    pub strict: bool = true
+    pub show_help: bool = false
+    pub error: str = ""
+}
+
+priv fn parse_format_value(raw: str) -> Option<OutputFormat> {
+    match raw.trim() {
+        "text" => .Some(.Text)
+        "json" => .Some(.Json)
+        _ => .None
+    }
+}
+
+priv fn valid_scenario(sc: str) -> bool {
+    sc == "star" || sc == "nav-reload" || sc == "nav-home" || sc == "theme-toast" || sc == "palette"
+}
+
+priv fn parse_cmd(raw: str) -> Option<AuditCmd> {
+    match raw {
+        "caliper" => .Some(.Caliper)
+        "capture-matrix" => .Some(.CaptureMatrix)
+        "filmstrip" => .Some(.Filmstrip)
+        "bench-scroll" => .Some(.BenchScroll)
+        "run-all" => .Some(.RunAll)
+        _ => .None
+    }
+}
+
+/// Parses subcommand and flags for the unified native Blood audit CLI.
+pub fn parse_audit_args(args: [str]) -> AuditCli {
+    let out = AuditCli {}
+    let n = args.len()
+    let i: u64 = 0u64
+    if n > 0u64 && !args[0].starts_with("-") {
+        if parse_cmd(args[0]) is .Some(c) {
+            out.cmd = c
+            i = 1u64
+        } else {
+            out.error = "unknown command: ${args[0]}"
+            return out
+        }
+    }
+    while i < n {
+        let arg = args[i]
+        if arg == "--help" || arg == "-h" {
+            out.show_help = true
+            i += 1u64
+        } else if arg == "--strict" {
+            out.strict = true
+            i += 1u64
+        } else if arg == "--warn-only" {
+            out.strict = false
+            i += 1u64
+        } else if arg == "--format" || arg.starts_with("--format=") {
+            let val = if arg == "--format" {
+                if i + 1u64 >= n { out.error = "missing value for --format (expected json|text)"; return out }
+                i += 2u64
+                args[i - 1u64]
+            } else {
+                i += 1u64
+                arg[9..arg.len()]
+            }
+            if parse_format_value(val) is .Some(fmt) { out.format = fmt }
+            else { out.error = "invalid --format value: $val"; return out }
+        } else if arg == "--out" || arg.starts_with("--out=") {
+            let val = if arg == "--out" {
+                if i + 1u64 >= n { out.error = "missing value for --out"; return out }
+                i += 2u64
+                args[i - 1u64]
+            } else {
+                i += 1u64
+                arg[6..arg.len()]
+            }
+            if val.is_empty() { out.error = "empty path for --out"; return out }
+            out.out_path = val.clone()
+        } else if arg == "--exe" || arg.starts_with("--exe=") {
+            let val = if arg == "--exe" {
+                if i + 1u64 >= n { out.error = "missing value for --exe"; return out }
+                i += 2u64
+                args[i - 1u64]
+            } else {
+                i += 1u64
+                arg[6..arg.len()]
+            }
+            if val.is_empty() { out.error = "empty path for --exe"; return out }
+            out.exe_path = val.clone()
+        } else if arg == "--scenario" || arg.starts_with("--scenario=") {
+            let val = if arg == "--scenario" {
+                if i + 1u64 >= n { out.error = "missing value for --scenario"; return out }
+                i += 2u64
+                args[i - 1u64]
+            } else {
+                i += 1u64
+                arg[11..arg.len()]
+            }
+            if !valid_scenario(val) { out.error = "invalid --scenario: $val"; return out }
+            out.scenario = val.clone()
+        } else if arg == "--url" || arg.starts_with("--url=") {
+            let val = if arg == "--url" {
+                if i + 1u64 >= n { out.error = "missing value for --url"; return out }
+                i += 2u64
+                args[i - 1u64]
+            } else {
+                i += 1u64
+                arg[6..arg.len()]
+            }
+            if val.is_empty() { out.error = "empty value for --url"; return out }
+            out.url = val.clone()
+        } else if arg == "--duration" || arg.starts_with("--duration=") {
+            let val = if arg == "--duration" {
+                if i + 1u64 >= n { out.error = "missing value for --duration"; return out }
+                i += 2u64
+                args[i - 1u64]
+            } else {
+                i += 1u64
+                arg[11..arg.len()]
+            }
+            if (try std.num.parse_f64(val)) is .Ok(d) && d > 0.0 { out.duration_s = d }
+            else { out.error = "invalid --duration: $val"; return out }
+        } else {
+            out.error = "unknown flag: $arg"
+            return out
+        }
+    }
+    if !out.show_help && out.cmd != .Caliper {
+        if out.exe_path.is_empty() { out.error = "missing required --exe <path>" }
+        else if out.out_path.is_empty() { out.error = "missing required --out <dir>" }
+        else if out.cmd == .Filmstrip && out.scenario.is_empty() { out.error = "missing required --scenario" }
+    }
+    out
+}
+
+/// Returns CLI usage text printed by `--help`.
+pub fn usage_text() -> str {
+    "Usage:\n  artery-audit [caliper] [--format json|text] [--out <path>] [--strict|--warn-only]\n  artery-audit capture-matrix --exe <artery.exe> --out <dir>\n  artery-audit filmstrip --exe <artery.exe> --scenario star|nav-reload|nav-home|theme-toast|palette --out <dir>\n  artery-audit bench-scroll --exe <artery.exe> [--url <url>] [--duration <sec>] --out <dir>\n  artery-audit run-all --exe <artery.exe> --out <dir>\n"
+}
+
+priv fn write_stdout_line(text: str) needs { std.sys.Stdio } {
+    match try std.sys.Stdio.write_out(text) {
+        .Ok(_) => ()
+        .Err(err) => std.sys.Stdio.eprintln("[ui_audit] stdout_err=$err")
+    }
+}
+
+/// Runs the requested Layer 2/3 native Blood UI audit command and returns `0` on PASS or `1` on FAIL.
+pub fn main() -> u8 {
+    provide {
+        std.sys.Clock.Live,
+        std.sys.SystemEnv,
+        std.sys.SystemFs,
+        std.sys.SystemStdio,
+        artery.win_audit_win.ArteryAuditWinRaw,
+    } {
+        let cli = parse_audit_args(std.os.args().view_of())
+        if !cli.error.is_empty() {
+            std.sys.Stdio.eprintln("error: ${cli.error}")
+            std.sys.Stdio.eprintln(usage_text())
+            return 2u8
+        }
+        if cli.show_help {
+            write_stdout_line(usage_text())
+            return 0u8
+        }
+        artery.win_audit_win.enable_dpi()
+        match cli.cmd {
+            .Caliper => {
+                let summary = run_all_audits()
+                let body = match cli.format {
+                    .Json => format_json(summary)
+                    .Text => format_text(summary)
+                }
+                let output = "$body\n"
+                if !cli.out_path.is_empty() {
+                    if (try std.sys.write_text(cli.out_path, output)) is .Err(err) {
+                        std.sys.Stdio.eprintln("error: failed writing ${cli.out_path}: $err")
+                        return 1u8
+                    }
+                }
+                write_stdout_line(output)
+                if cli.strict && summary.total_findings > 0u64 { 1u8 } else { 0u8 }
+            }
+            .CaptureMatrix => {
+                let rep = run_capture_matrix(cli.exe_path, cli.out_path)
+                write_stdout_line("${format_matrix_json(rep)}\n")
+                if rep.status == "PASS" { 0u8 } else { 1u8 }
+            }
+            .Filmstrip => {
+                let rep = run_filmstrip(cli.exe_path, cli.scenario, cli.out_path)
+                write_stdout_line("${format_filmstrip_json(rep)}\n")
+                if rep.status == "PASS" { 0u8 } else { 1u8 }
+            }
+            .BenchScroll => {
+                let rep = run_bench_scroll(cli.exe_path, cli.url, cli.duration_s, cli.out_path)
+                write_stdout_line("${format_scroll_json(rep)}\n")
+                if rep.status == "PASS" { 0u8 } else { 1u8 }
+            }
+            .RunAll => {
+                let rep = run_all_bundle(cli.exe_path, cli.out_path)
+                write_stdout_line(rep.json)
+                if rep.ok { 0u8 } else { 1u8 }
+            }
+        }
+    }
+}

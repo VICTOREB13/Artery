@@ -16,9 +16,19 @@ priv struct EditorialRelease {
 priv fn curated_releases() -> Vec<EditorialRelease> {
     [
         EditorialRelease {
-            version: "v0.8.1"
+            version: "v0.8.2"
             date: "Hoy"
             is_current: true
+            notes: [
+                EditorialNote { category: "VELOCIDAD", accent: false, text: "Actualizado el compilador y paquetes estándar a Blood v0.0.30 (gpu, motion, bsqlite .Random y ui.Size)." }
+                EditorialNote { category: "ESTABILIDAD", accent: false, text: "Sistema de auditoría visual nativa en 4 capas: caliper pkg/ui/inspect, CLI artery-audit, macro-recortes 4x, filmstrips y crítico ciego." }
+                EditorialNote { category: "DISEÑO", accent: true, text: "Contraste WCAG 2.2 AA en pestaña activa, paleta Ctrl+K y etiquetas opacas, tarjetas de tema alineadas y botones centrados." }
+            ]
+        }
+        EditorialRelease {
+            version: "v0.8.1"
+            date: "2026-12-26"
+            is_current: false
             notes: [
                 EditorialNote { category: "DISEÑO", accent: true, text: "Toast flotante real sin dividir pantalla, estrella carmesí a 1.0x con destello frontal y micro-animaciones reactivas en atrás, adelante, recargar e inicio." }
                 EditorialNote { category: "VELOCIDAD", accent: false, text: "Pump CEF con ráfagas QPC, resolución de 1 ms mientras la ventana es visible y caché de 256 MB para scroll y carga fluida en sitios animados." }
@@ -127,20 +137,29 @@ priv fn note_matches_filter(category: str, filter: ChangelogFilter) -> bool {
 }
 
 priv fn draw_cat_badge(key: str, category: str, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
-    let fg = if category == "VELOCIDAD" {
+    let is_speed = category == "VELOCIDAD"
+    let is_stab = category == "ESTABILIDAD"
+    let bg = if is_speed {
         theme.state_ok
-    } else if category == "ESTABILIDAD" {
-        theme.ink_quiet
+    } else if is_stab {
+        theme.ink_text
     } else {
         theme.accent_pulse
     }
+    let border = bg
+    let fg = if is_speed {
+        theme.surface_sunken
+    } else if is_stab {
+        theme.surface_sunken
+    } else {
+        theme.accent_ink
+    }
     let st = v.style(ui.Style {
-        bg: .Some(fg.with_alpha(0.14))
-        border: .Some(fg.with_alpha(0.55))
+        bg: .Some(bg)
+        border: .Some(border)
         border_w: HAIRLINE_H
         radius: CONTROL_RADIUS
         corners: .Rounded
-        pad: ui.Insets.xy(6.0, 2.0)
     })
     let txt_st = v.style(ui.Style { color: .Some(fg), font: font_bold(9.5), text_trim: .Cap })
     v.row(key, ui.Box { w: .Fixed { pt: 88.0 }, h: .Fixed { pt: 20.0 }, align: .Center, justify: .Center, style: st }) { mut v =>

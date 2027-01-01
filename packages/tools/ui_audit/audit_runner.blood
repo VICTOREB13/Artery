@@ -1,0 +1,267 @@
+namespace artery.ui_audit
+
+/// One caliper, contrast, or layout-invariance finding emitted by `artery.ui_audit`.
+@derive(Eq, Show)
+pub struct AuditFinding {
+    pub scenario: str
+    pub rule: str
+    pub detail: str
+    pub measured: f32
+    pub limit: f32
+}
+
+/// Per-scenario node budget and finding tally.
+@derive(Eq, Show)
+pub struct ScenarioResult {
+    pub name: str
+    pub nodes: u64
+    pub findings: u64
+}
+
+/// Aggregated report produced by `run_all_audits`.
+@derive(Eq, Show)
+pub struct AuditSummary {
+    pub status: str
+    pub scenarios: Vec<ScenarioResult> = []
+    pub total_findings: u64 = 0u64
+    pub max_nodes: u64 = 0u64
+    pub findings: Vec<AuditFinding> = []
+}
+
+priv fn base_frame(theme_id: artery.core.ThemeId) -> artery.ui.ChromeFrame {
+    artery.ui.ChromeFrame {
+        nav: artery.navigation.NavState.new(1280.0, 820.0)
+        tabs: artery.tabs.TabsState.new()
+        theme_id
+        overlay: .None
+        palette: artery.command_palette.PaletteState.new()
+        suggestions: []
+        history: artery.history.HistoryState.new()
+        bookmarks: artery.bookmarks.BookmarksState.new()
+        importer: artery.importer.ImporterState.new()
+        releases: artery.releases.ReleasesState.new()
+    }
+}
+
+priv fn perf_sample() -> artery.ui.PerfSnapshot {
+    artery.ui.PerfSnapshot {
+        profile: .Eco
+        runtime_mode: .CefMinimal
+        block_trackers: true
+        suspended_tabs: 1u64
+        discarded_tabs: 0u64
+        blocked_requests: 12u64
+        blocklist_size: 3571u32
+        site_allowlisted: false
+        current_host: "blood-lang.org"
+    }
+}
+
+priv fn web_blood_frame(burst: bool) -> artery.ui.ChromeFrame {
+    let f = base_frame(.EditorialDark)
+    f.nav.mode = .Web
+    f.nav.active_url = "https://blood-lang.org"
+    f.nav.address_input = "https://blood-lang.org"
+    f.nav.can_back = true
+    f.bookmarks.entries = [
+        artery.core.BookmarkEntry { id: 1u64, url: "https://blood-lang.org", title: "Blood Lang", folder: "Dev", created_ms: 1u64 },
+    ]
+    if burst {
+        f.star_pop_on = true
+        f.star_burst_on = true
+        f.star_burst_progress = 0.45
+    }
+    f
+}
+
+priv fn key_chrome_ids() -> Vec<ui.Id> {
+    let shell_row = ui.key("chrome").child("shell_row")
+    let bar = shell_row.child("main").child("topbar").child("bar")
+    let sb = shell_row.child("sidebar").child("sidebar_inner").child("sidebar_dock_box")
+    [shell_row.child("sidebar"), shell_row.child("main").child("topbar"), bar.child("back"), bar.child("forward"), bar.child("reload"), bar.child("home"), bar.child("omnibox_box"), bar.child("star_slot").child("bookmark_star"), sb.child("icon_dock"), sb.child("btn_theme")]
+}
+
+priv fn push_findings(scenario: str, raw: [ui.LayoutFinding], mut out: Vec<AuditFinding>) -> u64 {
+    for f in raw {
+        out.push(AuditFinding {
+            scenario: scenario.clone()
+            rule: ui.LayoutRule.slug(f.rule)
+            detail: f.detail.clone()
+            measured: f.measured
+            limit: f.limit
+        })
+    }
+    raw.len()
+}
+
+priv fn run_scenario(
+    name: str,
+    move frame: artery.ui.ChromeFrame,
+    ui_theme: ui.tokens.Theme,
+    move baseline_frame: Option<artery.ui.ChromeFrame>,
+    mut summary: AuditSummary,
+) {
+    let sh = ui.Window.headless(ui_theme)
+    let w = ui.Scene.open<artery.ui.ChromeAction>(512u64, 1280.0, 820.0)
+    let _ = w.step_with(frame, mut sh, ui.OutlineText {}, { st, mut v => artery.ui.draw_chrome_v3(st, mut v) })
+    let nodes = w.node_count()
+    if nodes == 0u64 || nodes >= 800u64 {
+        summary.findings.push(AuditFinding {
+            scenario: name.clone()
+            rule: "node_budget"
+            detail: "scene node count outside (0, 800) budget"
+            measured: nodes.to_f32()
+            limit: 800.0
+        })
+    }
+    let layout_raw = ui.lint_layout(w, ui.LayoutLintConfig { theme: ui_theme, ..ui.LayoutLintConfig.strict() })
+    let contrast_raw: Vec<ui.LayoutFinding> = []
+    ui.lint_contrast(w, ui.ContrastConfig { theme: ui_theme, min_text: 4.5, min_ui: 3.0 }, mut contrast_raw)
+    let ids = key_chrome_ids()
+    let before = ui.snapshot_rects(w, ids.view_of())
+    let star_id = ui.key("chrome").child("shell_row").child("main").child("topbar").child("bar").child("star_slot").child("bookmark_star")
+    let theme_id = ui.key("chrome").child("shell_row").child("sidebar").child("sidebar_inner").child("sidebar_dock_box").child("btn_theme")
+    let target_r: Option<ui.Rect> = if w.rect_of(star_id) is .Some(r) { .Some(r) } else { w.rect_of(theme_id) }
+    let inv_raw: Vec<ui.LayoutFinding> = []
+    if target_r is .Some(tr) {
+        w.input_with(
+            mut frame,
+            .Move { x: tr.x + tr.w * 0.5, y: tr.y + tr.h * 0.5 },
+            { st, mut v => artery.ui.draw_chrome_v3(st, mut v) },
+            { mut _st, move _m, move cmds => move cmds },
+        )
+        let after = ui.snapshot_rects(w, ids.view_of())
+        ui.lint_layout_invariance(before.view_of(), after.view_of(), 0.25, mut inv_raw)
+    } else {
+        summary.findings.push(AuditFinding {
+            scenario: name.clone()
+            rule: "missing_hover_target"
+            detail: "neither bookmark_star nor btn_theme resolved for hover invariance"
+            measured: 0.0
+            limit: 1.0
+        })
+    }
+    if baseline_frame is .Some(bf) {
+        let wb = ui.Scene.open<artery.ui.ChromeAction>(512u64, 1280.0, 820.0)
+        let _ = wb.step_with(bf, mut sh, ui.OutlineText {}, { st, mut v => artery.ui.draw_chrome_v3(st, mut v) })
+        let base_rects = ui.snapshot_rects(wb, ids.view_of())
+        ui.lint_layout_invariance(base_rects.view_of(), before.view_of(), 0.25, mut inv_raw)
+    }
+    let count = push_findings(name, layout_raw.view_of(), mut summary.findings)
+    count += push_findings(name, contrast_raw.view_of(), mut summary.findings)
+    count += push_findings(name, inv_raw.view_of(), mut summary.findings)
+    if nodes == 0u64 || nodes >= 800u64 { count += 1u64 }
+    if !(target_r is .Some(_)) { count += 1u64 }
+    summary.scenarios.push(ScenarioResult { name: name.clone(), nodes, findings: count })
+    summary.total_findings += count
+    if nodes > summary.max_nodes { summary.max_nodes = nodes }
+}
+
+/// Runs the native Blood UI caliper across all 13 Artery scenarios.
+pub fn run_all_audits() -> AuditSummary {
+    let summary = AuditSummary { status: "PASS" }
+    run_scenario("startpage_dark", base_frame(.EditorialDark), .Dark, .None, mut summary)
+    run_scenario("startpage_light", base_frame(.EditorialLight), .Light, .None, mut summary)
+    run_scenario("startpage_hemo", base_frame(.HemoNight), .Dark, .None, mut summary)
+    let f_red = base_frame(.EditorialDark)
+    f_red.motion = artery.components.MotionPolicy.reduced()
+    run_scenario("startpage_reduced", move f_red, .Dark, .None, mut summary)
+    let f_toast = base_frame(.EditorialDark)
+    f_toast.toast_text = "Marcador guardado."
+    run_scenario("startpage_toast", move f_toast, .Dark, .None, mut summary)
+    run_scenario("web_blood_star_burst", web_blood_frame(true), .Dark, .Some(web_blood_frame(false)), mut summary)
+    let f_sd = base_frame(.EditorialDark)
+    f_sd.overlay = .Settings
+    f_sd.perf = perf_sample()
+    run_scenario("settings_dark", move f_sd, .Dark, .None, mut summary)
+    let f_sl = base_frame(.EditorialLight)
+    f_sl.overlay = .Settings
+    f_sl.perf = perf_sample()
+    run_scenario("settings_light", move f_sl, .Light, .None, mut summary)
+    let f_pal = base_frame(.EditorialDark)
+    f_pal.overlay = .Palette
+    f_pal.palette.open = true
+    run_scenario("palette", move f_pal, .Dark, .None, mut summary)
+    let f_cl = base_frame(.EditorialDark)
+    f_cl.overlay = .Changelog
+    f_cl.releases.changelog_entries = artery.releases.parse_changelog_md("## [0.8.2] - 2026-12-27\n### Added\n- Auditoria nativa\n")
+    run_scenario("changelog", move f_cl, .Dark, .None, mut summary)
+    let f_bm = base_frame(.EditorialDark)
+    f_bm.overlay = .Bookmarks
+    f_bm.bookmarks.entries = [artery.core.BookmarkEntry { id: 1u64, url: "https://blood-lang.org", title: "Blood Lang", folder: "Dev", created_ms: 1u64 }, artery.core.BookmarkEntry { id: 2u64, url: "https://github.com", title: "GitHub", folder: "Dev", created_ms: 2u64 }]
+    run_scenario("bookmarks", move f_bm, .Dark, .None, mut summary)
+    let f_hist = base_frame(.EditorialDark)
+    f_hist.overlay = .History
+    f_hist.history.entries = [artery.core.HistoryEntry { url: "https://blood-lang.org", title: "Blood Lang", visit_count: 3u32, last_visited_ms: 100u64 }, artery.core.HistoryEntry { url: "https://github.com", title: "GitHub", visit_count: 1u32, last_visited_ms: 90u64 }]
+    run_scenario("history", move f_hist, .Dark, .None, mut summary)
+    let f_sug = base_frame(.EditorialDark)
+    f_sug.overlay = .Suggestions
+    f_sug.suggestions = [artery.omnibox.OmniboxSuggestion { kind: .Bang, title: "Google", url: "https://www.google.com", hint: "!g" }, artery.omnibox.OmniboxSuggestion { kind: .Bookmark, title: "Blood Lang", url: "https://blood-lang.org", hint: "Dev" }]
+    run_scenario("suggestions", move f_sug, .Dark, .None, mut summary)
+    summary.status = if summary.total_findings == 0u64 { "PASS" } else { "FAIL" }
+    summary
+}
+
+priv fn hex_digit(v: u8) -> u8 { if v < 10u8 { '0' + v } else { 'a' + (v - 10u8) } }
+
+/// Escapes `"`, `\`, `\n`, `\r`, `\t`, and ASCII control bytes for JSON strings.
+pub fn escape_json(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len() + 8u64)
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b == '"' { out.push_str("\\\"") }
+        else if b == '\\' { out.push_str("\\\\") }
+        else if b == '\n' { out.push_str("\\n") }
+        else if b == '\r' { out.push_str("\\r") }
+        else if b == '\t' { out.push_str("\\t") }
+        else if b < 0x20u8 {
+            out.push_str("\\u00")
+            out.push_byte(hex_digit((b >> 4u8) & 0x0fu8))
+            out.push_byte(hex_digit(b & 0x0fu8))
+        }
+        else { out.push_byte(b) }
+    }
+    (try out.to_str()).ok() ?? ""
+}
+
+priv fn push_json_f32(mut out: str, x: f32) {
+    if std.f32.is_finite(x) { std.text.push_f64_trimmed(mut out, x.to_f64(), 2u8) } else { out.push("0") }
+}
+
+/// Serializes `summary` as deterministic indented JSON.
+pub fn format_json(summary: AuditSummary) -> str {
+    let out = "{\n  \"status\": \"${escape_json(summary.status)}\",\n  \"total_findings\": ${summary.total_findings},\n  \"max_nodes\": ${summary.max_nodes},\n  \"scenarios\": ["
+    for i in 0..summary.scenarios.len() {
+        let sc = summary.scenarios[i]
+        if i > 0u64 { out.push(",") }
+        out.push("\n    {\"name\": \"${escape_json(sc.name)}\", \"nodes\": ${sc.nodes}, \"findings\": ${sc.findings}}")
+    }
+    if !summary.scenarios.is_empty() { out.push("\n  ") }
+    out.push("],\n  \"findings\": [")
+    for j in 0..summary.findings.len() {
+        let f = summary.findings[j]
+        if j > 0u64 { out.push(",") }
+        out.push("\n    {\"scenario\": \"${escape_json(f.scenario)}\", \"rule\": \"${escape_json(f.rule)}\", \"detail\": \"${escape_json(f.detail)}\", \"measured\": ")
+        push_json_f32(mut out, f.measured)
+        out.push(", \"limit\": ")
+        push_json_f32(mut out, f.limit)
+        out.push("}")
+    }
+    if !summary.findings.is_empty() { out.push("\n  ") }
+    out.push("]\n}")
+    out
+}
+
+/// Formats `summary` as a compact human-readable report.
+pub fn format_text(summary: AuditSummary) -> str {
+    let out = "ui_audit status=${summary.status} scenarios=${summary.scenarios.len()} total_findings=${summary.total_findings} max_nodes=${summary.max_nodes}"
+    for sc in summary.scenarios { out.push("\n  [${sc.name}] nodes=${sc.nodes} findings=${sc.findings}") }
+    for f in summary.findings {
+        out.push("\n  - ${f.scenario} ${f.rule}: ${f.detail} (measured=")
+        push_json_f32(mut out, f.measured)
+        out.push(", limit=")
+        push_json_f32(mut out, f.limit)
+        out.push(")")
+    }
+    out
+}

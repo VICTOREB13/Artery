@@ -4,32 +4,32 @@ pub const SCALE_PRESS: f32 = 0.97
 pub const SCALE_CHOICE: f32 = 0.985
 
 // Frequency-gated GPU spring tokens (Rule B1-B3).
-pub const SPRING_PRESS: ui.motion.Spring = ui.motion.Spring { duration: 0.12, bounce: 0.12 }
-pub const SPRING_POP: ui.motion.Spring = ui.motion.Spring { duration: 0.18, bounce: 0.10 }
-pub const SPRING_SELECTION: ui.motion.Spring = ui.motion.Spring { duration: 0.19, bounce: 0.04 }
-pub const SPRING_HIGHLIGHT: ui.motion.Spring = ui.motion.Spring { duration: 0.15, bounce: 0.0 }
-pub const SPRING_DIALOG: ui.motion.Spring = ui.motion.Spring { duration: 0.30, bounce: 0.0 }
-pub const SPRING_TOAST: ui.motion.Spring = ui.motion.Spring { duration: 0.18, bounce: 0.10 }
-pub const SPRING_THUMB: ui.motion.Spring = ui.motion.Spring { duration: 0.20, bounce: 0.10 }
-pub const SPRING_SIDEBAR: ui.motion.Spring = ui.motion.Spring { duration: 0.26, bounce: 0.0 }
-pub const SPRING_DISMISS: ui.motion.Spring = ui.motion.Spring { duration: 0.14, bounce: 0.0 }
+pub const SPRING_PRESS: motion.Spring = motion.Spring { duration: 0.12, bounce: 0.12 }
+pub const SPRING_POP: motion.Spring = motion.Spring { duration: 0.18, bounce: 0.10 }
+pub const SPRING_SELECTION: motion.Spring = motion.Spring { duration: 0.19, bounce: 0.04 }
+pub const SPRING_HIGHLIGHT: motion.Spring = motion.Spring { duration: 0.15, bounce: 0.0 }
+pub const SPRING_DIALOG: motion.Spring = motion.Spring { duration: 0.30, bounce: 0.0 }
+pub const SPRING_TOAST: motion.Spring = motion.Spring { duration: 0.18, bounce: 0.10 }
+pub const SPRING_THUMB: motion.Spring = motion.Spring { duration: 0.20, bounce: 0.10 }
+pub const SPRING_SIDEBAR: motion.Spring = motion.Spring { duration: 0.26, bounce: 0.0 }
+pub const SPRING_DISMISS: motion.Spring = motion.Spring { duration: 0.14, bounce: 0.0 }
 
 // Compatibility aliases mapped onto the frequency-gated catalog.
-pub const SPRING_SNAP: ui.motion.Spring = SPRING_PRESS
-pub const SPRING_CONTROL: ui.motion.Spring = SPRING_HIGHLIGHT
-pub const SPRING_PANEL: ui.motion.Spring = SPRING_DIALOG
-pub const SPRING_PILL: ui.motion.Spring = SPRING_SELECTION
+pub const SPRING_SNAP: motion.Spring = SPRING_PRESS
+pub const SPRING_CONTROL: motion.Spring = SPRING_HIGHLIGHT
+pub const SPRING_PANEL: motion.Spring = SPRING_DIALOG
+pub const SPRING_PILL: motion.Spring = SPRING_SELECTION
 
 // Rare/micro accents only (never frequent buttons or cards).
-pub const SPRING_BOUNCE_S: ui.motion.Spring = ui.motion.Spring { duration: 0.24, bounce: 0.28 }
-pub const SPRING_SPIN_S: ui.motion.Spring = ui.motion.Spring { duration: 0.44, bounce: 0.12 }
+pub const SPRING_BOUNCE_S: motion.Spring = motion.Spring { duration: 0.24, bounce: 0.28 }
+pub const SPRING_SPIN_S: motion.Spring = motion.Spring { duration: 0.44, bounce: 0.12 }
 
-pub const TOKEN_PRESS: ui.motion.Token = ui.motion.Token { enter: SPRING_PRESS, exit: SPRING_PRESS }
-pub const TOKEN_BOUNCE: ui.motion.Token = ui.motion.Token { enter: SPRING_BOUNCE_S, exit: SPRING_DISMISS }
-pub const TOKEN_SPIN: ui.motion.Token = ui.motion.Token { enter: SPRING_SPIN_S, exit: SPRING_SPIN_S }
-pub const TOKEN_PANEL: ui.motion.Token = ui.motion.Token { enter: SPRING_DIALOG, exit: SPRING_DISMISS }
-pub const TOKEN_SIDEBAR: ui.motion.Token = ui.motion.Token { enter: SPRING_SIDEBAR, exit: SPRING_DISMISS }
-pub const TOKEN_PILL: ui.motion.Token = ui.motion.Token { enter: SPRING_SELECTION, exit: SPRING_HIGHLIGHT }
+pub const TOKEN_PRESS: motion.Token = motion.Token { enter: SPRING_PRESS, exit: SPRING_PRESS }
+pub const TOKEN_BOUNCE: motion.Token = motion.Token { enter: SPRING_BOUNCE_S, exit: SPRING_DISMISS }
+pub const TOKEN_SPIN: motion.Token = motion.Token { enter: SPRING_SPIN_S, exit: SPRING_SPIN_S }
+pub const TOKEN_PANEL: motion.Token = motion.Token { enter: SPRING_DIALOG, exit: SPRING_DISMISS }
+pub const TOKEN_SIDEBAR: motion.Token = motion.Token { enter: SPRING_SIDEBAR, exit: SPRING_DISMISS }
+pub const TOKEN_PILL: motion.Token = motion.Token { enter: SPRING_SELECTION, exit: SPRING_HIGHLIGHT }
 
 /// Press-only scale helper (Rule B4): never scales on hover, returns 1.0 under reduced motion.
 pub fn scale_press(pressed: bool, is_card: bool, policy: MotionPolicy) -> f32 {

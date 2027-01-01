@@ -1,9 +1,9 @@
 Package {
     name: "artery.store_sqlite"
-    caps: [.Clock, .Fs, .Stdio]
+    caps: [.Clock, .Fs, .Random, .Stdio]
     test_caps: [.Env]
     deps: [
         Dep { name: "artery.core", source: .Path { path: "../../core" } }
-        Dep { name: "bsqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
+        Dep { name: "bsqlite", source: .Blood, caps: [.Clock, .Fs, .Random, .Stdio] }
     ]
 }

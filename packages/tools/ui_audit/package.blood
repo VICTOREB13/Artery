@@ -1,0 +1,21 @@
+Package {
+    name: "artery.ui_audit"
+    entry: "artery.ui_audit.main"
+    caps: [.Clock, .Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "artery.core", source: .Path { path: "../../core" } }
+        Dep { name: "artery.components", source: .Path { path: "../../components" } }
+        Dep { name: "artery.omnibox", source: .Path { path: "../../features/omnibox" } }
+        Dep { name: "artery.navigation", source: .Path { path: "../../features/navigation" } }
+        Dep { name: "artery.tabs", source: .Path { path: "../../features/tabs" } }
+        Dep { name: "artery.command_palette", source: .Path { path: "../../features/command_palette" } }
+        Dep { name: "artery.history", source: .Path { path: "../../features/history" } }
+        Dep { name: "artery.bookmarks", source: .Path { path: "../../features/bookmarks" } }
+        Dep { name: "artery.importer", source: .Path { path: "../../features/importer" } }
+        Dep { name: "artery.releases", source: .Path { path: "../../features/releases" } }
+        Dep { name: "artery.ui", source: .Path { path: "../../features/ui" } }
+        Dep { name: "artery.win_audit_win", source: .Path { path: "../../adapters/win_audit_win" }, allow_ffi: true }
+    ]
+}

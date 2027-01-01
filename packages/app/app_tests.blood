@@ -126,16 +126,10 @@ test "resolve_install_dir extracts parent directory from executable path" {
 // Domain Invariants / Edge Cases
 test "compute_physical_metrics honors dynamic sidebar width, compact strip, and DPI" {
     let m_std = compute_physical_metrics(1280.0, 820.0, 1.0, 52.0, 240.0, false)
-    assert m_std.rect.x == 240.0
-    assert m_std.rect.y == 52.0
-    assert m_std.rect.w == 1040.0
-    assert m_std.rect.h == 768.0
+    assert m_std.rect.x == 240.0 && m_std.rect.y == 52.0 && m_std.rect.w == 1040.0 && m_std.rect.h == 768.0
 
     let m_compact = compute_physical_metrics(1280.0, 820.0, 1.5, 6.0, 240.0, false)
-    assert m_compact.rect.x == 360.0
-    assert m_compact.rect.y == 9.0
-    assert m_compact.rect.w == 1560.0
-    assert m_compact.rect.h == 1221.0
+    assert m_compact.rect.x == 360.0 && m_compact.rect.y == 9.0 && m_compact.rect.w == 1560.0 && m_compact.rect.h == 1221.0
 
     let m_err = compute_physical_metrics(1280.0, 820.0, 1.25, 52.0, 0.0, true)
     assert m_err.rect.x == 0.0
@@ -289,4 +283,15 @@ test "build_chrome_frame propagates favicons, artery_mark_id, and nav spring non
     assert f.favicons.google == st.favicons.google && f.favicons.github == st.favicons.github
     assert f.favicons.blood_lang == st.favicons.blood_lang && f.favicons.globe == st.favicons.globe
     assert f.artery_mark_id == st.artery_mark_id && f.reload_nonce == 1u64 && f.home_nonce == 1u64
+}
+
+test "parse_cli_args sets headless for headless, offscreen, and smoke-test" {
+    let norm: Vec<str> = ["--url", "https://blood-lang.org"]
+    let h1: Vec<str> = ["--headless"]
+    let h2: Vec<str> = ["--offscreen"]
+    let s1: Vec<str> = ["--smoke-test", "https://example.com"]
+    let s2: Vec<str> = ["--smoke-test=https://example.com"]
+    assert !parse_cli_args(norm.view_of()).headless
+    assert parse_cli_args(h1.view_of()).headless && parse_cli_args(h2.view_of()).headless
+    assert parse_cli_args(s1.view_of()).headless && parse_cli_args(s2.view_of()).headless
 }

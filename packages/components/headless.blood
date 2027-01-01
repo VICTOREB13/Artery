@@ -30,24 +30,24 @@ priv fn clamp_tempo(tempo: f32) -> f32 {
     }
 }
 
-pub fn MotionPolicy.scale_spring(p: MotionPolicy, s: ui.motion.Spring) -> ui.motion.Spring {
+pub fn MotionPolicy.scale_spring(p: MotionPolicy, s: motion.Spring) -> motion.Spring {
     if p.reduced_motion {
-        return ui.motion.Spring { duration: 0.01, bounce: 0.0 }
+        return motion.Spring { duration: 0.01, bounce: 0.0 }
     }
     let t = clamp_tempo(p.tempo)
-    ui.motion.Spring { duration: s.duration * t, bounce: s.bounce }
+    motion.Spring { duration: s.duration * t, bounce: s.bounce }
 }
 
-pub fn MotionPolicy.fade_spring(p: MotionPolicy, s: ui.motion.Spring) -> ui.motion.Spring {
+pub fn MotionPolicy.fade_spring(p: MotionPolicy, s: motion.Spring) -> motion.Spring {
     if p.reduced_motion {
-        return ui.motion.Spring { duration: 0.14, bounce: 0.0 }
+        return motion.Spring { duration: 0.14, bounce: 0.0 }
     }
     let t = clamp_tempo(p.tempo)
-    ui.motion.Spring { duration: s.duration * t, bounce: 0.0 }
+    motion.Spring { duration: s.duration * t, bounce: 0.0 }
 }
 
-pub fn MotionPolicy.scale_token(p: MotionPolicy, tok: ui.motion.Token) -> ui.motion.Token {
-    ui.motion.Token {
+pub fn MotionPolicy.scale_token(p: MotionPolicy, tok: motion.Token) -> motion.Token {
+    motion.Token {
         enter: p.scale_spring(tok.enter)
         exit: p.scale_spring(tok.exit)
     }

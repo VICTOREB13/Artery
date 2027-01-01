@@ -226,12 +226,13 @@ int32_t artery_cef_init(uint64_t parent_hwnd_u64,
     InterlockedExchange(&g_cef.pump_posted, 0);
     InterlockedExchange64(&g_cef.next_pump_ms, 0);
     InterlockedExchange64(&g_cef.last_pump_ms, (LONGLONG)GetTickCount64());
+    artery_cef_osr_init(parent);
     artery_cef_init_handlers();
 
     WCHAR *wuser = utf8_to_wide_alloc(user_data_utf8, user_data_len);
     cef_settings_t settings = {
         .size = sizeof(cef_settings_t), .no_sandbox = 1,
-        .external_message_pump = 1,
+        .external_message_pump = 1, .windowless_rendering_enabled = (int)artery_cef_osr_enabled(),
         .log_severity = LOGSEVERITY_DISABLE, .background_color = 0xFF0E0E10u,
         .browser_subprocess_path = cef_str_view_w(sub_path),
         .resources_dir_path = cef_str_view_w(cef_dir),
@@ -242,6 +243,7 @@ int32_t artery_cef_init(uint64_t parent_hwnd_u64,
     int ok = g_cef.fn.initialize(&main_args, &settings, artery_cef_get_app(), NULL);
     if (wuser) HeapFree(GetProcessHeap(), 0, wuser);
     if (!ok) {
+        artery_cef_osr_destroy();
         artery_cef_host_destroy();
         FreeLibrary(mod); g_cef.libcef_mod = NULL; g_cef.mt_loop = 0u;
         memset(&g_cef.fn, 0, sizeof(g_cef.fn)); g_cef.parent_hwnd = NULL;
@@ -276,6 +278,7 @@ void artery_cef_shutdown(void) {
     InterlockedExchange64(&g_cef.next_pump_ms, 0);
     InterlockedExchange64(&g_cef.last_pump_ms, 0);
     g_cef.mt_loop = 0u;
+    artery_cef_osr_destroy();
     artery_cef_host_destroy();
     g_cef.parent_hwnd = NULL;
     AcquireSRWLockExclusive(&g_cef.tab_lock);

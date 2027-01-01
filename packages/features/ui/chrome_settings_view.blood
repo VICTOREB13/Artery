@@ -13,6 +13,7 @@ priv fn settings_btn_style(primary: bool, theme: ArteryTheme, mut v: ui.View<Chr
             transition: .Curve(SPRING_CONTROL)
             color: .Some(theme.accent_ink)
             font: font_medium(12.0)
+            text_align: .Some(.Center)
             text_trim: .Cap
         })
     } else {
@@ -26,10 +27,10 @@ priv fn settings_btn_style(primary: bool, theme: ArteryTheme, mut v: ui.View<Chr
             radius: CONTROL_RADIUS
             corners: .Rounded
             pad: ui.Insets.xy(12.0, 6.0)
-            pressed_opacity: .Some(0.84)
             transition: .Curve(SPRING_CONTROL)
             color: .Some(theme.ink_text)
             font: font_medium(12.0)
+            text_align: .Some(.Center)
             text_trim: .Cap
         })
     }
@@ -76,13 +77,13 @@ priv fn theme_swatch_card(
         transition: .Curve(policy.scale_spring(SPRING_PILL))
     })
     let stamp_txt = v.style(ui.Style { color: .Some(theme.accent_ink), font: font_bold(9.0), text_trim: .Cap })
-    let bg_sq = v.style(ui.Style { bg: .Some(preview.surface_sunken), border: .Some(preview.border_hairline), border_w: HAIRLINE_H, radius: CONTROL_RADIUS, corners: .Rounded })
-    let mid_sq = v.style(ui.Style { bg: .Some(preview.surface_raised), radius: CONTROL_RADIUS, corners: .Rounded })
+    let bg_sq = v.style(ui.Style { bg: .Some(preview.surface_sunken), border: .Some(preview.border_strong), border_w: HAIRLINE_H, radius: CONTROL_RADIUS, corners: .Rounded })
+    let mid_sq = v.style(ui.Style { bg: .Some(preview.surface_raised), border: .Some(preview.border_strong), border_w: HAIRLINE_H, radius: CONTROL_RADIUS, corners: .Rounded })
     let acc_sq = v.style(ui.Style { bg: .Some(preview.accent_pulse), radius: CONTROL_RADIUS, corners: .Rounded })
     let lbl_style = v.style(ui.Style { color: .Some(if active { theme.ink_text } else { theme.ink_quiet }), font: font_medium(11.5) })
-    v.col(key, ui.Box { w: .Fill, h: .Hug, gap: 6.0, pad: ui.Insets.xy(10.0, 8.0), align: .Start, style: card_style }) { mut v =>
+    v.col(key, ui.Box { w: .Fill, h: .Fixed { pt: 54.0 }, gap: 6.0, pad: ui.Insets.xy(10.0, 7.0), align: .Start, justify: .SpaceBetween, style: card_style }) { mut v =>
         v.on_click(.SelectTheme(tid))
-        v.row("swatches", ui.Box { w: .Fill, h: .Hug, gap: 4.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.row("swatches", ui.Box { w: .Fill, h: .Fixed { pt: 18.0 }, gap: 4.0, align: .Center, justify: .SpaceBetween }) { mut v =>
             v.row("bars", ui.Box { w: .Hug, h: .Hug, gap: 4.0, align: .Center }) { mut v =>
                 v.rect("d1", ui.Box { w: .Fixed { pt: 14.0 }, h: .Fixed { pt: 10.0 }, style: bg_sq })
                 v.decorative()
@@ -153,8 +154,9 @@ priv fn draw_brand_card(frame: ChromeFrame, theme: ArteryTheme, mut v: ui.View<C
 }
 
 priv fn draw_appearance_section(frame: ChromeFrame, theme: ArteryTheme, mut v: ui.View<ChromeAction>) {
+    let card_style = settings_card_style(false, theme, mut v)
     let section_style = v.style(ui.Style { color: .Some(theme.ink_faint), font: font_medium(10.5) })
-    v.col("appearance_section", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+    v.col("appearance_section", ui.Box { w: .Fill, h: .Hug, gap: 6.0, pad: ui.Insets.all(10.0), style: card_style }) { mut v =>
         v.text("appearance_heading", "APARIENCIA", section_style)
         v.row("theme_row", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
             theme_swatch_card("theme_dark", .EditorialDark, frame.theme_id, theme, frame.motion, mut v)

@@ -11,7 +11,7 @@
 </div>
 
 > [!WARNING]
-> **Artery is experimental (`v0.7.0`) and targets Blood `v0.0.23` on Windows x64.**
+> **Artery is experimental (`v0.8.2`) and targets Blood `v0.0.30` on Windows x64.**
 > Blood itself is early pre-alpha software; expect rapid iteration and breaking changes before `1.0`.
 
 <p align="center">
@@ -106,7 +106,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File benchmarks\run-benchmarks.ps
 
 ## Build from Source
 
-**Requirements (Windows x64):** [Blood `v0.0.23`](https://github.com/anomalyco/blood), `clang` (for building the tiny `88.5 KB` CEF subprocess helper), Python 3 (for embedding `artery.ico`), and PowerShell 5.1+.
+**Requirements (Windows x64):** [Blood `v0.0.30`](https://github.com/anomalyco/blood), `clang` (for building the tiny `88.5 KB` CEF subprocess helper), Python 3 (for embedding `artery.ico`), and PowerShell 5.1+.
 
 ```powershell
 # 1. Load the Blood toolchain environment
@@ -134,6 +134,22 @@ Useful flags:
 .\dist\artery.exe --engine cef --fresh --open-settings
 .\dist\artery.exe --engine cef --fresh --open-changelog
 .\dist\artery.exe --engine cef --fresh --multi-tab "https://example.com,https://blood-lang.org,https://github.com"
+```
+
+### Native Headless UI Audit (`artery-audit.exe`)
+
+Artery ships a 100%-Blood 4-layer frontend audit tool (`packages/tools/ui_audit/` + `packages/adapters/win_audit_win/`) with zero Python runtime dependency and zero desktop popups (runs off-screen via `CREATE_NO_WINDOW` and CEF 158 windowless OSR):
+
+```powershell
+# Build the native audit CLI
+blood build artery.ui_audit.main --release --opt z --lto thin -o dist/artery-audit.exe
+
+# Layer 1 & 2: deterministic caliper (layout, WCAG 2.2 AA contrast, hover invariance, <800 nodes)
+blood test -k caliper --show-output
+.\dist\artery-audit.exe caliper --format text
+
+# Layer 3: full headless capture matrix, 4x NN macro-crops, motion filmstrips, and OSR scroll bench
+.\dist\artery-audit.exe run-all --exe dist/artery.exe --out _workspace/audit
 ```
 
 ---

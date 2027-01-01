@@ -16,6 +16,7 @@
 #include "include/capi/cef_keyboard_handler_capi.h"
 #include "include/capi/cef_life_span_handler_capi.h"
 #include "include/capi/cef_load_handler_capi.h"
+#include "include/capi/cef_render_handler_capi.h"
 #include "include/capi/cef_request_capi.h"
 #include "include/capi/cef_request_handler_capi.h"
 #include "include/capi/cef_resource_request_handler_capi.h"
@@ -64,6 +65,7 @@ enum ArteryCefTaskKind {
 #define ARTERY_CEF_HOST_MAX     256u
 #define WM_ARTERY_CEF_PUMP      (WM_APP + 0x41)
 #define WM_ARTERY_CEF_ARM_TIMER (WM_APP + 0x42)
+#define WM_ARTERY_CEF_OSR_WHEEL (WM_APP + 0x43u)
 #define ARTERY_CEF_PUMP_TIMER   0x4142u
 
 // Public C23 FFI surface exported for Blood `extern service`.
@@ -248,6 +250,12 @@ void     artery_cef_drain_deferred_closes(void);
 BOOL     artery_cef_host_init(HWND parent);
 void     artery_cef_host_sync(void);
 void     artery_cef_host_destroy(void);
+void     artery_cef_osr_init(HWND parent);
+uint32_t artery_cef_osr_enabled(void);
+void     artery_cef_osr_sync_bounds(void);
+cef_render_handler_t *artery_cef_get_render_handler(void);
+void     artery_cef_osr_send_wheel(int32_t delta_y);
+void     artery_cef_osr_destroy(void);
 uint32_t artery_cef_any_tab_alive(void);
 
 // UI-thread task executors & dispatcher (c/artery_cef_tasks.c & tabs.c).

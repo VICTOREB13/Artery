@@ -92,6 +92,7 @@ static void CEF_CALLBACK ls_on_after_created(cef_life_span_handler_t *self, cef_
 
 static int CEF_CALLBACK ls_do_close(cef_life_span_handler_t *self, cef_browser_t *browser) {
     (void)self;
+    if (artery_cef_osr_enabled()) return 0;
     if (browser) {
         cef_browser_host_t *host = browser->get_host(browser);
         if (host) {
@@ -235,6 +236,7 @@ static cef_load_handler_t *CEF_CALLBACK cli_get_load(cef_client_t *s) { (void)s;
 static cef_display_handler_t *CEF_CALLBACK cli_get_disp(cef_client_t *s) { (void)s; return &g_display; }
 static cef_request_handler_t *CEF_CALLBACK cli_get_req(cef_client_t *s) { (void)s; return &g_request; }
 static cef_keyboard_handler_t *CEF_CALLBACK cli_get_kb(cef_client_t *s) { (void)s; return &g_keyboard; }
+static cef_render_handler_t *CEF_CALLBACK cli_get_render_handler(cef_client_t *s) { (void)s; return artery_cef_get_render_handler(); }
 
 void artery_cef_init_handlers(void) {
     memset(&g_bph, 0, sizeof(g_bph));
@@ -276,6 +278,7 @@ void artery_cef_init_handlers(void) {
         g_clients[i].client.get_display_handler = cli_get_disp;
         g_clients[i].client.get_request_handler = cli_get_req;
         g_clients[i].client.get_keyboard_handler = cli_get_kb;
+        g_clients[i].client.get_render_handler = artery_cef_osr_enabled() ? cli_get_render_handler : NULL;
 
         init_base(&g_clients[i].life.handler.base, sizeof(cef_life_span_handler_t));
         g_clients[i].life.handler.on_after_created = ls_on_after_created;
@@ -291,5 +294,6 @@ cef_client_t *artery_cef_get_tab_client(uint32_t slot, uint32_t gen) {
     if (slot >= ARTERY_CEF_MAX_TABS) return NULL;
     g_clients[slot].life.slot = slot;
     g_clients[slot].life.gen = gen;
+    g_clients[slot].client.get_render_handler = artery_cef_osr_enabled() ? cli_get_render_handler : NULL;
     return &g_clients[slot].client;
 }

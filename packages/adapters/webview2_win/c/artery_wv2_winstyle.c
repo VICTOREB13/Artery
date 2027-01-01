@@ -196,6 +196,14 @@ void artery_wv2_focus_host(uint64_t hwnd_u64) {
     if (hwnd && IsWindow(hwnd)) { (void)SetFocus(hwnd); }
 }
 
+void artery_wv2_park_offscreen(uint64_t hwnd_u64) {
+    HWND hwnd = (HWND)(uintptr_t)hwnd_u64;
+    if (!hwnd || !IsWindow(hwnd)) { return; }
+    LONG_PTR ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+    (void)SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (ex & ~WS_EX_TOPMOST) | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
+    (void)SetWindowPos(hwnd, HWND_BOTTOM, -8000, -8000, 1280, 820, SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+
 uint32_t artery_wv2_prefers_reduced_motion(void) {
     BOOL client_anim = TRUE;
     if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0u, &client_anim, 0u)) {

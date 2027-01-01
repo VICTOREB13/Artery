@@ -5,6 +5,7 @@ namespace artery.app
 pub struct CliArgs {
     pub initial_url: str = ""
     pub smoke_mode: bool = false
+    pub headless: bool = false
     pub theme_id: artery.core.ThemeId = .EditorialDark
     pub compact_mode: bool = false
     pub sidebar_open: bool = true
@@ -90,6 +91,7 @@ pub fn parse_cli_args(args: [str]) -> CliArgs {
         } else if arg == "--smoke-test" && i + 1u64 < n {
             out.initial_url = args[i + 1u64].clone()
             out.smoke_mode = true
+            out.headless = true
             i += 2u64
         } else if arg == "--theme" && i + 1u64 < n {
             out.theme_id = parse_theme_arg(args[i + 1u64])
@@ -101,6 +103,7 @@ pub fn parse_cli_args(args: [str]) -> CliArgs {
         } else if arg.starts_with("--smoke-test=") {
             out.initial_url = arg[13..arg.len()].clone()
             out.smoke_mode = true
+            out.headless = true
             i += 1u64
         } else if arg.starts_with("--theme=") {
             out.theme_id = parse_theme_arg(arg[8..arg.len()])
@@ -128,6 +131,9 @@ pub fn parse_cli_args(args: [str]) -> CliArgs {
             i += 1u64
         } else if arg == "--fresh" {
             out.fresh_start = true
+            i += 1u64
+        } else if arg == "--headless" || arg == "--offscreen" {
+            out.headless = true
             i += 1u64
         } else if arg == "--reduced-motion" {
             out.reduced_motion = true

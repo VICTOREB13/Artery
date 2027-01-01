@@ -1,5 +1,5 @@
 # Artery Blood toolchain environment loader (Windows x86_64-pc-windows-msvc)
-# Configures Blood v0.0.23, Scoop LLVM 23.x, and user-space xwin MSVC CRT + Windows SDK.
+# Configures Blood v0.0.30, Scoop LLVM 23.x, and user-space xwin MSVC CRT + Windows SDK.
 
 $bloodBin = Join-Path $env:LOCALAPPDATA "Programs\Blood\bin"
 $llvmBin  = Join-Path $env:USERPROFILE "scoop\apps\llvm\current\bin"

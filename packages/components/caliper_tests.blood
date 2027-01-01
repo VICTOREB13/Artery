@@ -1,0 +1,213 @@
+namespace artery.components
+
+@derive(Copy)
+priv struct CaliperDemoState {
+    light: bool = false
+    active: bool = false
+    checked: bool = true
+    reduced: bool = false
+    show_toast: bool = false
+    turns: u64 = 1u64
+}
+
+priv fn draw_caliper_demo(s: CaliperDemoState, mut v: ui.View<TestMsg>) {
+    let theme = if s.light { DesignTheme.light() } else { DesignTheme.dark() }
+    let policy = if s.reduced { MotionPolicy.reduced() } else { MotionPolicy.default() }
+    let empty_id = ui.ImageId.none()
+    let _scale = zoom_scale_with("zoom", s.active, 1.12, 1.0, policy, mut v)
+    let _angle = spin_angle_with("spin", s.turns, policy, mut v)
+    let card_style = overlay_card(false, theme, policy, mut v)
+    let panel_style = panel_card(true, theme, mut v)
+    let btn_style = action_btn_style(true, theme, policy, mut v)
+    let track_style = segment_track(theme, mut v)
+    let toast_layer_style = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.stack("cal_root", ui.Box { w: .Fill, h: .Fill, style: card_style }) { mut v =>
+        v.col("content", ui.Box { w: .Fill, h: .Fill, gap: 6.0, pad: ui.Insets.all(10.0) }) { mut v =>
+            v.col("panel", ui.Box { w: .Fill, h: .Hug, gap: 6.0, style: panel_style }) { mut v =>
+                stamp_badge("badge", "beta", true, theme, mut v)
+                kbd_chip("kbd", "Ctrl+K", theme, mut v)
+                hairline("sep_h", false, theme, mut v)
+                pulse_dot("pulse", false, theme.accent_pulse, policy, mut v)
+                loading_beam("beam", true, 240.0, theme.accent_pulse, policy, mut v)
+                reload_spinner_icon("reload_0", 0.0, 18.0, theme.ink_text, mut v)
+                reload_spinner_icon("reload_180", 180.0, 18.0, theme.accent_pulse, mut v)
+                icon_btn("ic_btn", empty_id, "+", 14.0, 32.0, true, s.active, true, true, TestMsg.Press, theme, policy, mut v)
+                media_or_monogram("media_box", empty_id, "G", 16.0, theme.surface_overlay, theme.ink_text, mut v)
+                v.button_box("act", "Run", .Fixed { pt: 64.0 }, .Fixed { pt: 28.0 }, btn_style, TestMsg.Press)
+            }
+            v.row("track", ui.Box { w: .Fill, h: .Hug, gap: 4.0, style: track_style }) { mut v =>
+                segmented_chip("seg_a", "A", !s.active, TestMsg.Toggle, theme, policy, mut v)
+                segmented_chip("seg_b", "B", s.active, TestMsg.Toggle, theme, policy, mut v)
+                hairline("sep_v", true, theme, mut v)
+            }
+            v.row("sliding_track", ui.Box { w: .Fill, h: .Hug, gap: 4.0, style: track_style }) { mut v =>
+                sliding_segment_item("sl_a", "Personal", "test_plate", 26.0, !s.active, TestMsg.Toggle, theme, policy, mut v)
+                sliding_segment_item("sl_b", "Trabajo", "test_plate", 26.0, s.active, TestMsg.Toggle, theme, policy, mut v)
+            }
+            toggle_row("tgl", "Compact", "Hide top bar", s.checked, TestMsg.Toggle, theme, policy, mut v)
+        }
+        if s.show_toast {
+            v.col("toast_layer", ui.Box { w: .Fill, h: .Fill, align: .End, justify: .End, pad: ui.Insets.all(12.0), style: toast_layer_style }) { mut v =>
+                toast_banner("toast", "Guardado", theme, policy, mut v)
+            }
+        }
+    }
+}
+
+priv fn node_label<Msg>(w: ui.Scene<Msg>, idx: u32) -> str {
+    let d = w.slab.v.decl
+    let i = idx.to_u64()
+    if i >= d.len() { return "<oob>" }
+    let tlen = d.text_len[i].to_u64()
+    if tlen > 0u64 {
+        let off = d.text_at[i].to_u64()
+        let end = off + tlen
+        if end <= d.bytes.len() {
+            return (try std.text.from_utf8_slice(d.bytes[off..end])).ok() ?? "<utf8>"
+        }
+    }
+    "<no-text>"
+}
+
+priv fn report_findings<Msg>(w: ui.Scene<Msg>, scenario: str, kind: str, findings: [ui.LayoutFinding]) {
+    for f in findings {
+        let txt = node_label(w, f.node)
+        let p = if f.node.to_u64() < w.slab.v.decl.len() { w.slab.v.decl.parent[f.node.to_u64()] } else { ui.NO_NODE }
+        let ptxt = if p != ui.NO_NODE { node_label(w, p) } else { "<root>" }
+        let line = "${scenario} [${kind}] rule=${f.rule.slug()} node=${f.node} text='${txt}' parent=${p}('${ptxt}') detail=${f.detail} measured="
+        line.push_f64_trimmed(f.measured.to_f64(), 4u8)
+        line.push(" limit=")
+        line.push_f64_trimmed(f.limit.to_f64(), 4u8)
+        dbg(line)
+    }
+}
+
+priv fn count_rule(findings: [ui.LayoutFinding], slug: str) -> u64 {
+    let n: u64 = 0u64
+    for f in findings {
+        if f.rule.slug() == slug { n += 1u64 }
+    }
+    n
+}
+
+priv fn check_caliper_state(scenario: str, s: CaliperDemoState, sh_theme: ui.tokens.Theme) {
+    let sh = ui.Window.headless(sh_theme)
+    let w = ui.Scene.open<TestMsg>(128u64, 640.0, 480.0)
+    let _fk = w.step_with(s, mut sh, ui.OutlineText {}, { st, mut v => draw_caliper_demo(st, mut v) })
+    let nodes = w.slab.v.decl.len()
+    dbg("${scenario} [metrics] nodes=${nodes}")
+    assert nodes > 0u64 && nodes < 800u64
+
+    let layout_cfg = ui.LayoutLintConfig { theme: sh_theme, ..ui.LayoutLintConfig.strict() }
+    let layout_out = ui.lint_layout(w, layout_cfg)
+    report_findings(w, scenario, "layout", layout_out.view_of())
+
+    let contrast_out: Vec<ui.LayoutFinding> = []
+    let contrast_cfg = ui.ContrastConfig { theme: sh_theme, min_text: 4.5, min_ui: 3.0 }
+    ui.lint_contrast(w, contrast_cfg, mut contrast_out)
+    report_findings(w, scenario, "contrast", contrast_out.view_of())
+
+    assert count_rule(layout_out.view_of(), "duplicate_sibling_key") == 0u64
+    assert count_rule(layout_out.view_of(), "zero_size_interactive") == 0u64
+    assert count_rule(layout_out.view_of(), "viewport_read") == 0u64
+    assert count_rule(layout_out.view_of(), "non_finite_draw") == 0u64
+    assert layout_out.len() == 0u64
+    assert contrast_out.len() == 0u64
+}
+
+priv fn noop_record(
+    mut _h: u64,
+    move _msg: TestMsg,
+    move cmds: ui.Cmds<TestMsg>,
+) -> ui.Cmds<TestMsg> {
+    move cmds
+}
+
+test "caliper: draw_demo dark strict lint, contrast, and node budget" {
+    let sh = ui.Window.headless(.Dark)
+    let w = ui.Scene.open<TestMsg>(128u64, 640.0, 480.0)
+    let _fk = w.step_with(DemoState {}, mut sh, ui.OutlineText {}, { s, mut v => draw_demo(s, MotionPolicy.default(), mut v) })
+    let nodes = w.slab.v.decl.len()
+    dbg("draw_demo_dark [metrics] nodes=${nodes}")
+    assert nodes > 0u64 && nodes < 800u64
+
+    let layout_out = ui.lint_layout(w, ui.LayoutLintConfig { theme: .Dark, ..ui.LayoutLintConfig.strict() })
+    report_findings(w, "draw_demo_dark", "layout", layout_out.view_of())
+
+    let contrast_out: Vec<ui.LayoutFinding> = []
+    ui.lint_contrast(w, ui.ContrastConfig { theme: .Dark, min_text: 4.5, min_ui: 3.0 }, mut contrast_out)
+    report_findings(w, "draw_demo_dark", "contrast", contrast_out.view_of())
+
+    assert count_rule(layout_out.view_of(), "duplicate_sibling_key") == 0u64
+    assert count_rule(layout_out.view_of(), "zero_size_interactive") == 0u64
+    assert count_rule(layout_out.view_of(), "viewport_read") == 0u64
+    assert count_rule(layout_out.view_of(), "non_finite_draw") == 0u64
+    assert layout_out.len() == 0u64
+    assert contrast_out.len() == 0u64
+}
+
+test "caliper: components across Dark, Light, and Reduced Motion" {
+    check_caliper_state("components_dark", CaliperDemoState { light: false, reduced: false }, .Dark)
+    check_caliper_state("components_light", CaliperDemoState { light: true, reduced: false }, .Light)
+    check_caliper_state("components_reduced", CaliperDemoState { light: false, reduced: true }, .Dark)
+    check_caliper_state("components_dark_toast", CaliperDemoState { light: false, show_toast: true }, .Dark)
+}
+
+test "caliper: hover, active, and toast transitions stay layout invariant" {
+    let sh = ui.Window.headless(.Dark)
+    let w = ui.Scene.open<TestMsg>(128u64, 640.0, 480.0)
+    let base = CaliperDemoState { light: false, active: false, show_toast: false }
+    let _ = w.step_with(base, mut sh, ui.OutlineText {}, { st, mut v => draw_caliper_demo(st, mut v) })
+
+    let root = ui.key("cal_root").child("content")
+    let panel = root.child("panel")
+    let ids: Vec<ui.Id> = [
+        panel,
+        panel.child("badge"),
+        panel.child("kbd"),
+        panel.child("ic_btn"),
+        panel.child("act"),
+        root.child("track"),
+        root.child("sliding_track"),
+        root.child("tgl"),
+    ]
+    let before = ui.snapshot_rects(w, ids.view_of())
+    assert before.len() == ids.len()
+
+    let sink: u64 = 0u64
+    if w.rect_of(panel.child("act")) is .Some(r) {
+        w.input_with(
+            mut sink,
+            .Move { x: r.x + r.w * 0.5, y: r.y + r.h * 0.5 },
+            { _st, mut v => draw_caliper_demo(base, mut v) },
+            { mut st, move m, move cmds => noop_record(mut st, move m, move cmds) },
+        )
+    }
+    let after_hover = ui.snapshot_rects(w, ids.view_of())
+    let inv_hover: Vec<ui.LayoutFinding> = []
+    ui.lint_layout_invariance(before.view_of(), after_hover.view_of(), 0.5, mut inv_hover)
+    report_findings(w, "components_hover", "invariance", inv_hover.view_of())
+    assert inv_hover.len() == 0u64
+
+    let active_state = CaliperDemoState { light: false, active: true, show_toast: false }
+    w.invalidate()
+    let fk_a = w.step_with(active_state, mut sh, ui.OutlineText {}, { st, mut v => draw_caliper_demo(st, mut v) })
+    assert !(fk_a is ui.engine.FrameKind.Idle)
+    let after_active = ui.snapshot_rects(w, ids.view_of())
+    let inv_active: Vec<ui.LayoutFinding> = []
+    ui.lint_layout_invariance(before.view_of(), after_active.view_of(), 0.5, mut inv_active)
+    report_findings(w, "components_active", "invariance", inv_active.view_of())
+    assert inv_active.len() == 0u64
+
+    let toast_state = CaliperDemoState { light: false, active: false, show_toast: true }
+    w.invalidate()
+    let fk_t = w.step_with(toast_state, mut sh, ui.OutlineText {}, { st, mut v => draw_caliper_demo(st, mut v) })
+    assert !(fk_t is ui.engine.FrameKind.Idle)
+    let tid = ui.key("cal_root").child("toast_layer").child("toast")
+    assert w.rect_of(tid) is .Some(_)
+    let after_toast = ui.snapshot_rects(w, ids.view_of())
+    let inv_toast: Vec<ui.LayoutFinding> = []
+    ui.lint_layout_invariance(before.view_of(), after_toast.view_of(), 0.5, mut inv_toast)
+    report_findings(w, "components_toast", "invariance", inv_toast.view_of())
+    assert inv_toast.len() == 0u64
+}

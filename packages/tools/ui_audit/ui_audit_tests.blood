@@ -1,0 +1,101 @@
+namespace artery.ui_audit
+
+test "parse_audit_args parses caliper defaults, formats, output path, warn-only, and help" {
+    let empty: [str] = []
+    let d = parse_audit_args(empty)
+    assert d.cmd == .Caliper
+    assert d.format == .Text
+    assert d.out_path.is_empty()
+    assert d.strict
+    assert !d.show_help
+    assert d.error.is_empty()
+
+    let a = parse_audit_args(["caliper", "--format", "json", "--out", "caliper.json", "--warn-only"])
+    assert a.cmd == .Caliper && a.format == .Json && a.out_path == "caliper.json" && !a.strict
+
+    let b = parse_audit_args(["--format=text", "--out=out/report.txt", "--strict"])
+    assert b.format == .Text && b.out_path == "out/report.txt" && b.strict
+
+    assert parse_audit_args(["--help"]).show_help
+    assert parse_audit_args(["-h"]).show_help
+}
+
+test "parse_audit_args parses visual subcommands and enforces required flags" {
+    let m = parse_audit_args(["capture-matrix", "--exe", "dist/artery.exe", "--out", "out"])
+    assert m.cmd == .CaptureMatrix && m.exe_path == "dist/artery.exe" && m.out_path == "out" && m.error.is_empty()
+
+    let fs = parse_audit_args(["filmstrip", "--exe", "a.exe", "--scenario", "star", "--out", "out"])
+    assert fs.cmd == .Filmstrip && fs.scenario == "star" && fs.error.is_empty()
+
+    let bs = parse_audit_args(["bench-scroll", "--exe", "a.exe", "--url", "https://example.com", "--duration", "2.5", "--out", "out"])
+    assert bs.cmd == .BenchScroll && bs.url == "https://example.com" && bs.duration_s == 2.5 && bs.error.is_empty()
+
+    let ra = parse_audit_args(["run-all", "--exe=a.exe", "--out=out"])
+    assert ra.cmd == .RunAll && ra.error.is_empty()
+
+    assert !parse_audit_args(["unknown-cmd"]).error.is_empty()
+    assert !parse_audit_args(["--bogus"]).error.is_empty()
+    assert !parse_audit_args(["--format", "xml"]).error.is_empty()
+    assert !parse_audit_args(["run-all", "--out", "out"]).error.is_empty()
+    assert !parse_audit_args(["capture-matrix", "--exe", "a.exe"]).error.is_empty()
+    assert !parse_audit_args(["filmstrip", "--exe", "a.exe", "--out", "out"]).error.is_empty()
+    assert !parse_audit_args(["filmstrip", "--exe", "a.exe", "--scenario", "bogus", "--out", "out"]).error.is_empty()
+    assert !parse_audit_args(["bench-scroll", "--exe", "a.exe", "--duration", "-1", "--out", "out"]).error.is_empty()
+}
+
+test "escape_json escapes quotes, backslashes, and control whitespace" {
+    assert escape_json("plain text") == "plain text"
+    assert escape_json("a\"b\\c\nd\re\tf") == "a\\\"b\\\\c\\nd\\re\\tf"
+    let ctrl = std.bytes.Bytes.new()
+    ctrl.push_str("ok")
+    ctrl.push_byte(8u8)
+    let ctrl_s = (try ctrl.to_str()).ok() ?? ""
+    assert escape_json(ctrl_s) == "ok\\u0008"
+}
+
+test "format_json and format_text serialize PASS and FAIL summaries cleanly" {
+    let pass_sum = AuditSummary {
+        status: "PASS"
+        scenarios: [ScenarioResult { name: "startpage_dark", nodes: 84u64, findings: 0u64 }]
+        total_findings: 0u64
+        max_nodes: 84u64
+        findings: []
+    }
+    let pass_json = format_json(pass_sum)
+    assert pass_json.contains("\"status\": \"PASS\"")
+    assert pass_json.contains("\"findings\": []")
+
+    let fail_sum = AuditSummary {
+        status: "FAIL"
+        scenarios: [ScenarioResult { name: "palette", nodes: 120u64, findings: 1u64 }]
+        total_findings: 1u64
+        max_nodes: 120u64
+        findings: [AuditFinding { scenario: "palette", rule: "content_overflow", detail: "line \"x\"\nclipped", measured: std.f32.NAN, limit: 100.0 }]
+    }
+    let fail_json = format_json(fail_sum)
+    assert fail_json.contains("\"rule\": \"content_overflow\"") && fail_json.contains("\"measured\": 0")
+    assert format_text(fail_sum).contains("[palette] nodes=120 findings=1")
+}
+
+test "png_canvas crops, resizes, draws text, detects blank and delta, and encodes valid PNG" {
+    let base = image_solid(16u32, 12u32, 20u8, 30u8, 40u8)
+    assert !is_blank_image(base)
+    assert is_blank_image(image_solid(4u32, 4u32, 2u8, 3u8, 1u8))
+    let c = image_crop(base, 2u32, 2u32, 10u32, 8u32)
+    assert c.width == 8u32 && c.height == 6u32
+    let up = image_upscale_nn(c, 4u32)
+    assert up.width == 32u32 && up.height == 24u32
+    let rs = image_resize_nn(base, 4u32, 4u32)
+    assert rs.width == 4u32 && rs.height == 4u32
+    let d0 = pixel_delta(base, base)
+    assert d0.mad == 0.0 && d0.changed_pct == 0.0
+    let painted = base.clone()
+    draw_text(mut painted, 1u32, 2u32, "A", 250u8, 250u8, 250u8)
+    let d1 = pixel_delta(base, painted)
+    assert d1.changed_pct > 0.0 && d1.mad > 0.0
+    let png = encode_png(painted)
+    assert png.len() > 50u64
+    assert png[0] == 0x89u8 && png[1] == 0x50u8 && png[2] == 0x4Eu8 && png[3] == 0x47u8
+    assert png[12] == 'I' && png[13] == 'H' && png[14] == 'D' && png[15] == 'R'
+    assert png[png.len() - 8u64] == 'I' && png[png.len() - 7u64] == 'E' && png[png.len() - 6u64] == 'N' && png[png.len() - 5u64] == 'D'
+}

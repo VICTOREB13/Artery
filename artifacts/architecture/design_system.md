@@ -76,3 +76,10 @@ Paquete puro *Extract-Ready* `artery.components` (`caps: []`, cero símbolos de 
 - **StartPage (`chrome_startpage_view.blood`):** isotipo `40×40` + marca `Artery.` (`54pt`), sello inclinable `CHROMIUM · BLOOD`, subtítulo `"Web nativa. Cero lastre."`, buscador con botón `IR` centrado, 3 tarjetas rápidas con favicons SVG y píldora `VE · Artery v0.7.0`.
 - **Ajustes y Novedades (`chrome_settings_view.blood` + `chrome_changelog_view.blood`):** tarjetas de tema con `[ACTIVO]` deslizante, switches animados, `Eco | Balanceado` deslizante, estado dinámico del motor y reglas de bloqueo desde el arranque, actualizaciones GitHub y cronología `Novedades` filtrable (`Todas | Velocidad | Diseño | Estabilidad`).
 - **Toast Flotante (`chrome_shell_view.blood`):** capa `overlay: true, blocks_input: false` en esquina inferior derecha que no altera la raíz `"chrome"`.
+
+## Auditoría Caliper y Visual (4 Capas — v0.8.2)
+
+- **Caliper estricto (`pkg/ui/inspect` + `artery-audit.exe caliper`):** verifica los 13 escenarios principales con `0` hallazgos de layout, contraste WCAG 2.2 AA (`>= 4.5:1` texto, `>= 3.0:1` bordes fuertes/foco), invariancia de layout en *hover*/activo/toast y presupuesto `< 800` nodos (`max_nodes = 245`).
+- **Iconos animados en GPU canvas:** `reload_spinner_icon` (`packages/components/fx.blood`) rota en GPU canvas (`0°..360°`) para garantizar giro real en Windows DX12 sin depender de `rotation_supported`.
+- **Capturas y filmstrips headless (`artery-audit.exe run-all`):** matriz HiDPI de 7 vistas, 7 macro-recortes `4× NN` (incluyendo `crop_focus_ring.png` y `crop_settings_cards.png`), 3 filmstrips (`star`, `nav-reload`, `theme-toast`, `f0` pre-disparo) y `scroll_bench.json` fail-closed sobre CEF 158 windowless OSR sin ventanas ni terminales.
+- **Revisión ciega (`W2-blind-critic`):** cada iteración visual importante pasa una revisión independiente de PNGs y JSONs sin acceso al código fuente.

@@ -1,0 +1,281 @@
+namespace artery.ui_audit
+
+/// One sampled frame metric inside a motion filmstrip.
+@derive(Copy, Eq, Show)
+pub struct FilmstripFrame {
+    pub frame: u64
+    pub t_ms: u64
+    pub mad: f64
+    pub changed_pct: f64
+}
+
+/// Contact-sheet metadata emitted by `run_filmstrip`.
+@derive(Eq, Show)
+pub struct FilmstripReport {
+    pub status: str
+    pub reason: str
+    pub scenario: str
+    pub image_path: str
+    pub frames: Vec<FilmstripFrame> = []
+}
+
+/// CEF mouse-wheel scrolling and process-tree telemetry emitted by `run_bench_scroll`.
+@derive(Eq, Show)
+pub struct ScrollReport {
+    pub status: str
+    pub occluded: bool
+    pub url: str
+    pub duration_s: f64
+    pub scroll_events: u64
+    pub scroll_frames_changed: u64
+    pub est_fps: f64
+    pub delta_p50_ms: f64
+    pub delta_p95_ms: f64
+    pub delta_p99_ms: f64
+    pub stalls_over_33ms: u64
+    pub ws_mb: f64
+    pub priv_mb: f64
+    pub cpu_ms: f64
+}
+
+/// Aggregated result of `run_all_bundle`.
+@derive(Eq, Show)
+pub struct BundleReport {
+    pub ok: bool
+    pub json: str
+}
+
+priv fn btn_cx(idx: f32) -> f32 {
+    SIDEBAR_W + BAR_PAD_X + idx * (CONTROL_SIZE + CONTROL_GAP) + CONTROL_SIZE * 0.5
+}
+
+priv fn scenario_roi(sc: str, lw: f32, lh: f32) -> (f32, f32, f32, f32) {
+    if sc == "star" { return (lw - 96.0, 0.0, lw, TOP_BAR_H + 12.0) }
+    if sc == "nav-reload" { return (SIDEBAR_W + 76.0, 0.0, SIDEBAR_W + 132.0, TOP_BAR_H) }
+    if sc == "nav-home" { return (SIDEBAR_W + 112.0, 0.0, SIDEBAR_W + 170.0, TOP_BAR_H) }
+    if sc == "theme-toast" { return (lw - 340.0, std.num.max(0.0, lh - 104.0), lw, lh) }
+    (SIDEBAR_W + 160.0, 56.0, std.num.min(lw, SIDEBAR_W + 840.0), 400.0)
+}
+
+priv fn scenario_init(sc: str) -> (str, bool, u64) {
+    if sc == "star" { return ("--fresh --headless --engine cef --url https://blood-lang.org", true, 5000u64) }
+    if sc == "nav-reload" || sc == "nav-home" { return ("--fresh --headless --engine cef --url https://blood-lang.org", true, 4500u64) }
+    ("--fresh --headless", false, 900u64)
+}
+
+priv fn trigger_scenario(sc: str, hwnd: u64, lw: f32, lh: f32) needs { artery.win_audit_win.ArteryAuditWinRaw } {
+    if sc == "star" { artery.win_audit_win.click_logical(hwnd, lw - 27.0, BAR_H * 0.5) }
+    else if sc == "nav-reload" { artery.win_audit_win.click_logical(hwnd, btn_cx(2.0), BAR_H * 0.5) }
+    else if sc == "nav-home" { artery.win_audit_win.click_logical(hwnd, btn_cx(3.0), BAR_H * 0.5) }
+    else if sc == "theme-toast" { artery.win_audit_win.click_logical(hwnd, SIDEBAR_W * 0.5, lh - 24.0) }
+    else { artery.win_audit_win.press_key(hwnd, VK_K, true) }
+}
+
+/// Captures a 6-frame motion filmstrip with Frame 0 strictly before the trigger.
+pub fn run_filmstrip(
+    exe: str,
+    scenario: str,
+    out_dir: str,
+) -> FilmstripReport needs { std.sys.Clock, std.sys.Env, std.sys.Fs, artery.win_audit_win.ArteryAuditWinRaw } {
+    ensure_dir_all(out_dir)
+    let png_p = join_path(out_dir, "filmstrip_$scenario.png")
+    let json_p = join_path(out_dir, "filmstrip_$scenario.json")
+    let (init_args, use_screen, wait_ms) = scenario_init(scenario)
+    let tmp = make_temp_profile("fs")
+    let sess_opt = artery.win_audit_win.launch_and_wait(exe, init_args, parent_dir(exe), tmp, 15000u32)
+    let .Some(sess) = sess_opt else {
+        artery.win_audit_win.remove_dir(tmp)
+        let rep = FilmstripReport { status: "FAIL", reason: "launch_failed", scenario: scenario.clone(), image_path: png_p }
+        let _ = try std.sys.write_text(json_p, "${format_filmstrip_json(rep)}\n")
+        return rep
+    }
+    sleep_ms(wait_ms)
+    let reason = if use_screen && artery.win_audit_win.is_occluded(sess.hwnd, sess.pid) { "window_occluded" } else { "" }
+    let geom = artery.win_audit_win.client_geom(sess.hwnd) ?? artery.win_audit_win.WindowGeom { sx: 0, sy: 0, cw: 1280, ch: 820, scale: 1.0 }
+    let lw = geom.cw.to_f32() / geom.scale
+    let lh = geom.ch.to_f32() / geom.scale
+    let (rx0, ry0, rx1, ry1) = scenario_roi(scenario, lw, lh)
+    let f0_full = capture_frame(sess.hwnd, use_screen) ?? image_solid(1u32, 1u32, 0u8, 0u8, 0u8)
+    let f0 = crop_box(f0_full, geom.scale, rx0, ry0, rx1, ry1)
+    let crops: Vec<RgbImage> = [f0.clone()]
+    let times: Vec<u64> = [0u64]
+    let targets: [u64; 6] = [0u64, 40u64, 80u64, 140u64, 220u64, 360u64]
+    if reason.is_empty() {
+        let timer = std.time.Timer.start()
+        trigger_scenario(scenario, sess.hwnd, lw, lh)
+        for i in 1..6u64 {
+            let elapsed = timer.elapsed_ms()
+            if targets[i] > elapsed { sleep_ms(targets[i] - elapsed) }
+            let full = capture_frame(sess.hwnd, use_screen) ?? image_solid(1u32, 1u32, 0u8, 0u8, 0u8)
+            times.push(timer.elapsed_ms())
+            crops.push(crop_box(full, geom.scale, rx0, ry0, rx1, ry1))
+        }
+    } else {
+        for i in 1..6u64 {
+            times.push(targets[i])
+            crops.push(f0.clone())
+        }
+    }
+    artery.win_audit_win.close_session(sess)
+    artery.win_audit_win.remove_dir(tmp)
+    let tw = crops[0].width * 3u32
+    let th = crops[0].height * 3u32
+    let sheet = image_solid(tw * 6u32, th + 24u32, 14u8, 14u8, 17u8)
+    let frames: Vec<FilmstripFrame> = []
+    let any_blank = false
+    let max_pct = 0.0
+    for i in 0..6u64 {
+        let c = crops[i]
+        if is_blank_image(c) { any_blank = true }
+        let up = image_resize_nn(c, tw, th)
+        image_paste(mut sheet, up, i.to_u32() * tw, 24u32)
+        let d = if i == 0u64 { PixelDelta { mad: 0.0, changed_pct: 0.0 } } else { pixel_delta(crops[i - 1u64], c) }
+        if i > 0u64 && d.changed_pct > max_pct { max_pct = d.changed_pct }
+        let pct_s = ""
+        push_f64_2(mut pct_s, d.changed_pct)
+        let lbl = if i == 0u64 { "f0 0ms (ref)" } else { "f$i ${times[i]}ms d=${pct_s}%" }
+        let (tr, tg, tb) = if i == 0u64 { (227u8, 225u8, 221u8) } else if d.changed_pct > 0.5 { (255u8, 64u8, 87u8) } else { (155u8, 152u8, 145u8) }
+        draw_text(mut sheet, i.to_u32() * tw + 6u32, 8u32, lbl, tr, tg, tb)
+        frames.push(FilmstripFrame { frame: i, t_ms: times[i], mad: d.mad, changed_pct: d.changed_pct })
+    }
+    if reason.is_empty() && any_blank { reason = "blank_frame" }
+    if reason.is_empty() && max_pct < 0.05 { reason = "no_motion_detected" }
+    let _ = write_png(png_p, sheet)
+    let rep = FilmstripReport { status: if reason.is_empty() { "PASS" } else { "FAIL" }, reason, scenario: scenario.clone(), image_path: png_p, frames }
+    let _ = try std.sys.write_text(json_p, "${format_filmstrip_json(rep)}\n")
+    rep
+}
+
+priv fn percentile(mut vals: Vec<f64>, pct: f64) -> f64 {
+    if vals.is_empty() { return 0.0 }
+    vals.sort_by({ a, b => if a < b { .Less } else if a > b { .Greater } else { .Equal } })
+    let n = vals.len()
+    let pos = (n - 1u64).to_f64() * (pct / 100.0)
+    let lo = pos.to_u64()
+    let hi = if lo + 1u64 < n { lo + 1u64 } else { lo }
+    let frac = pos - lo.to_f64()
+    vals[lo] + (vals[hi] - vals[lo]) * frac
+}
+
+/// Benchmarks CEF mouse-wheel scrolling and records process-tree memory/CPU totals.
+pub fn run_bench_scroll(
+    exe: str,
+    url: str,
+    duration_s: f64,
+    out_dir: str,
+) -> ScrollReport needs { std.sys.Clock, std.sys.Env, std.sys.Fs, artery.win_audit_win.ArteryAuditWinRaw } {
+    ensure_dir_all(out_dir)
+    let tmp = make_temp_profile("scroll")
+    let sess_opt = artery.win_audit_win.launch_and_wait(exe, "--fresh --headless --engine cef --url \"$url\"", parent_dir(exe), tmp, 15000u32)
+    let .Some(sess) = sess_opt else {
+        artery.win_audit_win.remove_dir(tmp)
+        let fail = ScrollReport { status: "FAIL", occluded: false, url: url.clone(), duration_s: 0.0, scroll_events: 0u64, scroll_frames_changed: 0u64, est_fps: 0.0, delta_p50_ms: 0.0, delta_p95_ms: 0.0, delta_p99_ms: 0.0, stalls_over_33ms: 0u64, ws_mb: 0.0, priv_mb: 0.0, cpu_ms: 0.0 }
+        let _ = try std.sys.write_text(join_path(out_dir, "scroll_bench.json"), "${format_scroll_json(fail)}\n")
+        return fail
+    }
+    sleep_ms(5000u64)
+    let occluded = artery.win_audit_win.is_occluded(sess.hwnd, sess.pid)
+    let stats0 = artery.win_audit_win.sample_tree_stats(sess.pid)
+    let stats1 = stats0
+    let elapsed = 0.0
+    let events: u64 = 0u64
+    let changes: Vec<f64> = []
+    if !occluded {
+        let geom = artery.win_audit_win.client_geom(sess.hwnd) ?? artery.win_audit_win.WindowGeom { sx: 0, sy: 0, cw: 1280, ch: 820, scale: 1.0 }
+        let lw = geom.cw.to_f32() / geom.scale
+        let lh = geom.ch.to_f32() / geom.scale
+        let scr_x = geom.sx + ((SIDEBAR_W + (lw - SIDEBAR_W) * 0.5) * geom.scale + 0.5).to_i32()
+        let scr_y = geom.sy + ((TOP_BAR_H + (lh - TOP_BAR_H) * 0.5) * geom.scale + 0.5).to_i32()
+        let first = capture_frame(sess.hwnd, true) ?? image_solid(240u32, 160u32, 0u8, 0u8, 0u8)
+        let prev = image_resize_nn(crop_box(first, geom.scale, SIDEBAR_W + 20.0, TOP_BAR_H + 20.0, lw - 20.0, lh - 20.0), 240u32, 160u32)
+        let dur_ms = (duration_s * 1000.0).to_u64()
+        let timer = std.time.Timer.start()
+        while timer.elapsed_ms() < dur_ms {
+            artery.win_audit_win.post_wheel(sess.hwnd, scr_x, scr_y, WHEEL_DELTA)
+            events += 1u64
+            sleep_ms(12u64)
+            let cur_full = capture_frame(sess.hwnd, true) ?? image_solid(240u32, 160u32, 0u8, 0u8, 0u8)
+            let cur = image_resize_nn(crop_box(cur_full, geom.scale, SIDEBAR_W + 20.0, TOP_BAR_H + 20.0, lw - 20.0, lh - 20.0), 240u32, 160u32)
+            if pixel_delta(prev, cur).changed_pct > 0.5 {
+                changes.push(timer.elapsed_ms().to_f64())
+                prev = cur
+            }
+        }
+        elapsed = std.num.max(0.001, timer.elapsed_ms().to_f64() / 1000.0)
+        stats1 = artery.win_audit_win.sample_tree_stats(sess.pid)
+    }
+    artery.win_audit_win.close_session(sess)
+    artery.win_audit_win.remove_dir(tmp)
+    let deltas: Vec<f64> = []
+    let stalls: u64 = 0u64
+    for i in 1..changes.len() {
+        let d = changes[i] - changes[i - 1u64]
+        if d > 33.33 { stalls += 1u64 }
+        deltas.push(d)
+    }
+    let status = if occluded { "INVALID_OCCLUDED" } else if changes.len() >= 5u64 { "PASS" } else { "FAIL" }
+    let rep = ScrollReport {
+        status, occluded, url: url.clone(), duration_s: elapsed, scroll_events: events,
+        scroll_frames_changed: changes.len(), est_fps: if elapsed > 0.0 { changes.len().to_f64() / elapsed } else { 0.0 },
+        delta_p50_ms: percentile(mut deltas, 50.0), delta_p95_ms: percentile(mut deltas, 95.0),
+        delta_p99_ms: percentile(mut deltas, 99.0), stalls_over_33ms: stalls,
+        ws_mb: stats1.ws_mb, priv_mb: stats1.priv_mb, cpu_ms: std.num.max(0.0, stats1.cpu_ms - stats0.cpu_ms),
+    }
+    let _ = try std.sys.write_text(join_path(out_dir, "scroll_bench.json"), "${format_scroll_json(rep)}\n")
+    rep
+}
+
+/// Serializes `FilmstripReport` as JSON.
+pub fn format_filmstrip_json(r: FilmstripReport) -> str {
+    let out = "{\"status\": \"${escape_json(r.status)}\", \"reason\": \"${escape_json(r.reason)}\", \"scenario\": \"${escape_json(r.scenario)}\", \"image\": \"${escape_json(r.image_path)}\", \"frames\": ["
+    for i in 0..r.frames.len() {
+        if i > 0u64 { out.push(", ") }
+        let f = r.frames[i]
+        out.push("{\"frame\": ${f.frame}, \"t_ms\": ${f.t_ms}, \"mean_abs_diff\": ")
+        push_f64_2(mut out, f.mad)
+        out.push(", \"changed_pct\": ")
+        push_f64_2(mut out, f.changed_pct)
+        out.push("}")
+    }
+    out.push("]}")
+    out
+}
+
+/// Serializes `ScrollReport` as JSON.
+pub fn format_scroll_json(r: ScrollReport) -> str {
+    let out = "{\"status\": \"${escape_json(r.status)}\", \"occluded\": ${if r.occluded { "true" } else { "false" }}, \"url\": \"${escape_json(r.url)}\", \"duration_s\": "
+    push_f64_2(mut out, r.duration_s)
+    out.push(", \"scroll_events\": ${r.scroll_events}, \"scroll_frames_changed\": ${r.scroll_frames_changed}, \"est_fps\": ")
+    push_f64_2(mut out, r.est_fps)
+    out.push(", \"delta_p50_ms\": ")
+    push_f64_2(mut out, r.delta_p50_ms)
+    out.push(", \"delta_p95_ms\": ")
+    push_f64_2(mut out, r.delta_p95_ms)
+    out.push(", \"delta_p99_ms\": ")
+    push_f64_2(mut out, r.delta_p99_ms)
+    out.push(", \"stalls_over_33ms\": ${r.stalls_over_33ms}, \"ws_mb\": ")
+    push_f64_2(mut out, r.ws_mb)
+    out.push(", \"priv_mb\": ")
+    push_f64_2(mut out, r.priv_mb)
+    out.push(", \"cpu_ms\": ")
+    push_f64_2(mut out, r.cpu_ms)
+    out.push("}")
+    out
+}
+
+/// Runs caliper, capture matrix, 3 motion filmstrips, and CEF scroll benchmark into `out_dir`.
+pub fn run_all_bundle(exe: str, out_dir: str) -> BundleReport needs { std.sys.Clock, std.sys.Env, std.sys.Fs, artery.win_audit_win.ArteryAuditWinRaw } {
+    ensure_dir_all(out_dir)
+    let cal_path = join_path(out_dir, "caliper.json")
+    let cal = run_all_audits()
+    let _ = try std.sys.write_text(cal_path, "${format_json(cal)}\n")
+    let mat = run_capture_matrix(exe, out_dir)
+    let fs_star = run_filmstrip(exe, "star", out_dir)
+    let fs_rel = run_filmstrip(exe, "nav-reload", out_dir)
+    let fs_toast = run_filmstrip(exe, "theme-toast", out_dir)
+    let scroll = run_bench_scroll(exe, "https://blood-lang.org", 4.0, out_dir)
+    let ok = cal.total_findings == 0u64 && mat.status == "PASS" && scroll.status == "PASS" && fs_star.status == "PASS" && fs_rel.status == "PASS" && fs_toast.status == "PASS"
+    let json = "{\n  \"status\": \"${if ok { "PASS" } else { "FAIL" }}\",\n  \"caliper_findings\": ${cal.total_findings},\n  \"caliper_json\": \"${escape_json(cal_path)}\",\n  \"capture_matrix\": ${format_matrix_json(mat)},\n  \"filmstrips\": {\n    \"star\": ${format_filmstrip_json(fs_star)},\n    \"nav-reload\": ${format_filmstrip_json(fs_rel)},\n    \"theme-toast\": ${format_filmstrip_json(fs_toast)}\n  },\n  \"scroll_bench\": ${format_scroll_json(scroll)}\n}\n"
+    let _ = try std.sys.write_text(join_path(out_dir, "audit_bundle.json"), json)
+    BundleReport { ok, json }
+}

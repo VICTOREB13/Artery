@@ -1,0 +1,200 @@
+namespace artery.win_audit_win
+
+/// Logical and physical geometry for a Win32 client rectangle.
+@derive(Copy, Eq, Show)
+pub struct WindowGeom {
+    pub sx: i32
+    pub sy: i32
+    pub cw: i32
+    pub ch: i32
+    pub scale: f32
+}
+
+/// Process-tree memory and CPU totals for a launched browser instance.
+@derive(Copy, Eq, Show)
+pub struct TreeStats {
+    pub ws_mb: f64
+    pub priv_mb: f64
+    pub cpu_ms: f64
+}
+
+/// Live launched process and its top-level window handle.
+@derive(Copy, Eq, Show)
+pub struct WinSession {
+    pub pid: u32
+    pub hwnd: u64
+}
+
+/// Captured RGB8 frame buffer and dimensions.
+@derive(Eq, Show)
+pub struct RawFrame {
+    pub width: u32
+    pub height: u32
+    pub rgb: Vec<u8>
+}
+
+/// Raw C23 Win32 process/window/capture ABI implemented in `c/artery_audit_*.c`.
+pub extern service ArteryAuditWinRaw {
+    fn launch(
+        exe: [u8],
+        cmd: [u8],
+        workdir: [u8],
+        localappdata: [u8],
+    ) -> u32 = "artery_audit_win_launch"
+
+    fn find_window(root_pid: u32, timeout_ms: u32) -> u64 = "artery_audit_win_find_window"
+
+    fn close_process(root_pid: u32, hwnd: u64) -> () = "artery_audit_win_close_process"
+
+    fn sample_tree(
+        root_pid: u32,
+        @ptr mut out_ws: [u64],
+        @ptr mut out_priv: [u64],
+        @ptr mut out_cpu_100ns: [u64],
+    ) -> i32 = "artery_audit_win_sample_tree"
+
+    fn remove_dir(dir: [u8]) -> () = "artery_audit_win_remove_dir"
+
+    fn enable_dpi() -> () = "artery_audit_win_enable_dpi"
+
+    fn client_geom(
+        hwnd: u64,
+        @ptr mut out_sx: [i32],
+        @ptr mut out_sy: [i32],
+        @ptr mut out_cw: [i32],
+        @ptr mut out_ch: [i32],
+        @ptr mut out_dpi: [u32],
+    ) -> i32 = "artery_audit_win_client_geom"
+
+    fn is_occluded(hwnd: u64, root_pid: u32) -> u32 = "artery_audit_win_is_occluded"
+
+    fn capture_rgb(
+        hwnd: u64,
+        composite_owned: u32,
+        mut out_rgb: [u8],
+        @ptr mut out_w: [u32],
+        @ptr mut out_h: [u32],
+    ) -> i32 = "artery_audit_win_capture_rgb"
+
+    fn click_logical(hwnd: u64, lx: f32, ly: f32) -> () = "artery_audit_win_click_logical"
+
+    fn press_key(hwnd: u64, vk: u8, with_ctrl: u32) -> () = "artery_audit_win_press_key"
+
+    fn post_wheel(hwnd: u64, sx: i32, sy: i32, delta: i32) -> () = "artery_audit_win_post_wheel"
+}
+
+/// Enables Per-Monitor DPI awareness v2 for accurate HiDPI capture scaling.
+pub fn enable_dpi() needs { ArteryAuditWinRaw } {
+    ArteryAuditWinRaw.enable_dpi()
+}
+
+/// Launches `exe` with full command line and isolated `LOCALAPPDATA`, returning its HWND.
+/// Cleans up the process immediately if window discovery times out.
+pub fn launch_and_wait(
+    exe: str,
+    args_str: str,
+    workdir: str,
+    localappdata: str,
+    timeout_ms: u32,
+) -> Option<WinSession> needs { ArteryAuditWinRaw } {
+    let cmd = if args_str.is_empty() { "\"$exe\"" } else { "\"$exe\" $args_str" }
+    let pid = ArteryAuditWinRaw.launch(exe, cmd, workdir, localappdata)
+    if pid == 0u32 {
+        return .None
+    }
+    let hwnd = ArteryAuditWinRaw.find_window(pid, timeout_ms)
+    if hwnd == 0u64 {
+        ArteryAuditWinRaw.close_process(pid, 0u64)
+        return .None
+    }
+    .Some(WinSession { pid, hwnd })
+}
+
+/// Closes the target window gracefully and terminates any lingering tree processes.
+pub fn close_session(sess: WinSession) needs { ArteryAuditWinRaw } {
+    ArteryAuditWinRaw.close_process(sess.pid, sess.hwnd)
+}
+
+/// Removes a temporary directory tree on a best-effort basis.
+pub fn remove_dir(path: str) needs { ArteryAuditWinRaw } {
+    ArteryAuditWinRaw.remove_dir(path)
+}
+
+/// Reads client-area screen origin, pixel size, and DPI scale for `hwnd`.
+pub fn client_geom(hwnd: u64) -> Option<WindowGeom> needs { ArteryAuditWinRaw } {
+    let sx: [i32; 1] = [0]
+    let sy: [i32; 1] = [0]
+    let cw: [i32; 1] = [0]
+    let ch: [i32; 1] = [0]
+    let dpi: [u32; 1] = [96u32]
+    if ArteryAuditWinRaw.client_geom(hwnd, mut sx, mut sy, mut cw, mut ch, mut dpi) != 0 {
+        return .None
+    }
+    let scale = if dpi[0] > 0u32 { dpi[0].to_f32() / 96.0 } else { 1.0 }
+    .Some(WindowGeom { sx: sx[0], sy: sy[0], cw: cw[0], ch: ch[0], scale })
+}
+
+/// Always returns false because capture runs off-screen via `PrintWindow`.
+pub fn is_occluded(hwnd: u64, root_pid: u32) -> bool needs { ArteryAuditWinRaw } {
+    ArteryAuditWinRaw.is_occluded(hwnd, root_pid) != 0u32
+}
+
+/// Captures `hwnd` off-screen as packed RGB8 pixels via `PrintWindow`, optionally compositing owned popups.
+pub fn capture_rgb(hwnd: u64, composite_owned: bool) -> Option<RawFrame> needs { ArteryAuditWinRaw } {
+    let geom = client_geom(hwnd) ?? WindowGeom { sx: 0, sy: 0, cw: 1280, ch: 820, scale: 1.0 }
+    let w_est = if geom.cw > 0 { geom.cw.to_u64() } else { 1280u64 }
+    let h_est = if geom.ch > 0 { geom.ch.to_u64() } else { 820u64 }
+    let cap = w_est * h_est * 3u64
+    if cap < 16u64 { cap = 16u64 }
+    let buf: Vec<u8> = Vec.filled<u8>(cap, 0u8)
+    let out_w: [u32; 1] = [0u32]
+    let out_h: [u32; 1] = [0u32]
+    let flag = if composite_owned { 1u32 } else { 0u32 }
+    let rc = ArteryAuditWinRaw.capture_rgb(hwnd, flag, mut buf.items.slice_mut(0u64, cap), mut out_w, mut out_h)
+    if rc == -2 {
+        let retry_cap = out_w[0].to_u64() * out_h[0].to_u64() * 3u64
+        if retry_cap == 0u64 { return .None }
+        let retry_buf: Vec<u8> = Vec.filled<u8>(retry_cap, 0u8)
+        let rc2 = ArteryAuditWinRaw.capture_rgb(hwnd, flag, mut retry_buf.items.slice_mut(0u64, retry_cap), mut out_w, mut out_h)
+        if rc2 != 0 { return .None }
+        return .Some(RawFrame { width: out_w[0], height: out_h[0], rgb: retry_buf })
+    }
+    if rc != 0 {
+        return .None
+    }
+    let need = out_w[0].to_u64() * out_h[0].to_u64() * 3u64
+    if need == 0u64 || need > buf.len() {
+        return .None
+    }
+    let rgb = if need == buf.len() { buf } else { buf.slice(0u64, need) }
+    .Some(RawFrame { width: out_w[0], height: out_h[0], rgb })
+}
+
+/// Samples summed WS MB, Private MB, and cumulative CPU ms across `root_pid` and descendants.
+pub fn sample_tree_stats(root_pid: u32) -> TreeStats needs { ArteryAuditWinRaw } {
+    let ws: [u64; 1] = [0u64]
+    let priv_b: [u64; 1] = [0u64]
+    let cpu: [u64; 1] = [0u64]
+    let _ = ArteryAuditWinRaw.sample_tree(root_pid, mut ws, mut priv_b, mut cpu)
+    let mib = 1048576.0
+    TreeStats {
+        ws_mb: ws[0].to_f64() / mib
+        priv_mb: priv_b[0].to_f64() / mib
+        cpu_ms: cpu[0].to_f64() / 10000.0
+    }
+}
+
+/// Posts a click at logical coordinates `(lx, ly)` directly to `hwnd`.
+pub fn click_logical(hwnd: u64, lx: f32, ly: f32) needs { ArteryAuditWinRaw } {
+    ArteryAuditWinRaw.click_logical(hwnd, lx, ly)
+}
+
+/// Posts a key press directly to `hwnd` (optionally posting Ctrl).
+pub fn press_key(hwnd: u64, vk: u8, with_ctrl: bool) needs { ArteryAuditWinRaw } {
+    ArteryAuditWinRaw.press_key(hwnd, vk, if with_ctrl { 1u32 } else { 0u32 })
+}
+
+/// Posts a `WM_MOUSEWHEEL` event to the target window (or deepest owned CEF child) at `(sx, sy)`.
+pub fn post_wheel(hwnd: u64, sx: i32, sy: i32, delta: i32) needs { ArteryAuditWinRaw } {
+    ArteryAuditWinRaw.post_wheel(hwnd, sx, sy, delta)
+}
